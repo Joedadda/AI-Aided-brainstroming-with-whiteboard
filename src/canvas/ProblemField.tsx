@@ -1,3 +1,5 @@
+import { HelpCircleIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type * as Y from 'yjs';
 import { PROBLEM_NODE_ID } from '../../shared/ydoc.ts';
@@ -9,7 +11,7 @@ import { cx } from '../ui/cx.ts';
  * WB-7: one collaborative plain-text field, shown on the board and in the sidebar.
  * Bound to a Y.Text, so two people can edit it at once without losing words.
  */
-export function ProblemField({ variant = 'board' }: { variant?: 'board' | 'sidebar' }) {
+export function ProblemField({ variant = 'board', starter = false }: { variant?: 'board' | 'sidebar'; starter?: boolean }) {
   const problem = useStore((s) => s.problem);
   const synced = useStore((s) => s.synced);
   const inSidebar = variant === 'sidebar';
@@ -91,7 +93,7 @@ export function ProblemField({ variant = 'board' }: { variant?: 'board' | 'sideb
           id={id}
           ref={ref}
           rows={1}
-          aria-label="Core question"
+          aria-label="Problem"
           value={value}
           disabled={!synced}
           placeholder="What problem is this board for? Write it as a question."
@@ -110,16 +112,23 @@ export function ProblemField({ variant = 'board' }: { variant?: 'board' | 'sideb
     );
   }
 
+  const Heading = starter ? 'h3' : 'h2';
   return (
     <section
       aria-labelledby="problem-label"
       tabIndex={-1}
       data-route-focus
-      className="problem-card rounded-[14px] border border-line bg-surface px-5 py-4 shadow-card outline-none focus-within:border-line-strong"
+      className={cx(
+        'problem-card outline-none',
+        starter
+          ? 'px-5 py-4'
+          : 'rounded-[14px] border border-line bg-surface px-5 py-4 shadow-card focus-within:border-line-strong',
+      )}
     >
-      <h2 id="problem-label" className="mb-1.5 text-[13px] font-semibold text-ink">
+      <Heading id="problem-label" className={cx('mb-1.5 text-[13px] font-semibold text-ink', starter && 'flex items-center gap-2')}>
+        {starter && <HugeiconsIcon icon={HelpCircleIcon} aria-hidden size={16} className="text-ink-2" />}
         Problem
-      </h2>
+      </Heading>
       <textarea
         id={id}
         ref={ref}

@@ -75,7 +75,7 @@ export async function openPrivateCanvas(
   } catch (e) {
     const route = useRoute.getState().route;
     if (useAgent.getState().workspace === state.workspace && route.name === 'board' && route.boardId === boardId) {
-      alert(e instanceof Error ? e.message : 'Could not open the private canvas.');
+      alert(e instanceof Error ? e.message : 'Could not open the private session.');
     }
   } finally {
     if (useAgent.getState().workspace === state.workspace) useAgent.setState({ openingCanvas: false });

@@ -47,9 +47,16 @@ const notFound = (res: Response) => res.status(404).json({ error: 'Not found.' }
 function sse(res: Response) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders();
+  // A comment line every 10 s while the model works, so the client can tell a slow answer from a dead
+  // connection (a long meeting draft takes about a minute with no other event).
+  const beat = setInterval(() => res.write(': ping' + '\n\n'), 10_000);
+  res.on('close', () => clearInterval(beat));
   return {
     send: (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
-    end: () => res.end(),
+    end: () => {
+      clearInterval(beat);
+      res.end();
+    },
   };
 }
 
@@ -521,7 +528,7 @@ app.post(
   h((req, res) => {
     const e = ownEx(req);
     if (!e) return notFound(res);
-    if (e.status !== 'open') return res.status(409).json({ error: 'This canvas is closed.' });
+    if (e.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
     appendAgentMessages(e.id, agentMessages.parse(req.body));
     res.json({ messages: messagesOf(e.id) });
   }),
@@ -550,7 +557,7 @@ app.post(
   h(async (req, res) => {
     const e = ownEx(req);
     if (!e) return notFound(res);
-    if (e.status !== 'open') return res.status(409).json({ error: 'This canvas is closed.' });
+    if (e.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
     const { type, value } = z.object({ type: z.enum(['link', 'text']), value: z.string().min(1).max(20000) }).parse(req.body);
     const r = await summarise(req, e.board_id, type, value.trim());
     const chip: Snapshot['chips'][number] =
@@ -573,7 +580,7 @@ app.post(
   h(async (req, res) => {
     const e = ownEx(req);
     if (!e) return notFound(res);
-    if (e.status !== 'open') return res.status(409).json({ error: 'This canvas is closed.' });
+    if (e.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
     if (conversationsReplying.has(e.id) || (e.kind === 'decide' && reportsDrafting.has(e.id))) return res.status(409).json({ error: 'The Agent is already working in this conversation.' });
     const { content, ideas, noteIds } = z.object({
       content: z.string().trim().min(1).max(4000),
@@ -734,7 +741,7 @@ app.post(
     const e = ownEx(req);
     if (!e) return notFound(res);
     if (e.kind === 'decide') return res.status(400).json({ error: 'Draft a decision for this session.' });
-    if (e.status !== 'open') return res.status(409).json({ error: 'This canvas is closed.' });
+    if (e.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
     if (reportsDrafting.has(e.id) || conversationsReplying.has(e.id)) return res.status(409).json({ error: 'The Agent is already working in this conversation.' });
     reportsDrafting.add(e.id);
     try {
@@ -766,7 +773,7 @@ app.post(
           open_questions: data.open_questions.slice(0, brief ? 2 : 4),
         };
       }
-      if (ownEx(req)?.status !== 'open') return res.status(409).json({ error: 'This canvas is closed.' });
+      if (ownEx(req)?.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
       const decision = draftOf(e.id)?.body.decision;
       if (decision) body.decision = decision;
       const reportId = newId();

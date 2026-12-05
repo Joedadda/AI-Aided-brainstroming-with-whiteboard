@@ -191,6 +191,7 @@ export function applyPlan(doc: Y.Doc, plan: AgentPlan, choices: Choices, actor: 
       authorName: actor.name,
       authorColor: actor.color,
       origin: 'ai', // the AI never owns a note: credited to the person who pressed Apply
+      source: 'agent',
       sectionId,
       createdAt: t0 + order++,
     });

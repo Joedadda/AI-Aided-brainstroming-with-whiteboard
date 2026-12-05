@@ -15,6 +15,8 @@ import { TypingHint } from './TypingHint.tsx';
 export type UpdateConversation = (fn: (e: Exploration | null) => Exploration | null) => void;
 type PlaceIdea = (idea: Pick<Suggestion, 'id' | 'text'>) => void;
 const SUGGESTIONS = ['Give me some ideas', 'What are the strongest objections?', 'What are we not seeing?'];
+// Once there is a conversation, the box also suggests the report (design review, 5 Dec: the way to a first report).
+const AFTER_TALK = ['Draft a report', 'What are the strongest objections?', 'What are we not seeing?'];
 
 export function useAgentTranscript(ex: Exploration | null, setEx: UpdateConversation, replying: boolean) {
   const log = useAgent((s) => s.log);
@@ -151,6 +153,7 @@ export function AgentChat({
     const staged = log.filter((m) => ex && m.explorationId === ex.id && !saved.some((s) => s.id === `${ex.id}-agent-${m.id}`));
     return [...saved, ...justSent, ...staged];
   }, [ex, result, log]);
+  const talked = messages.some((m) => m.role === 'assistant');
 
   useEffect(() => {
     if (!ex || result?.status !== 'sent' || result.explorationId !== ex.id) return;
@@ -293,7 +296,7 @@ export function AgentChat({
               }}
               className={cx('block w-full resize-none bg-transparent px-2.5 pt-2 pb-9 text-[13px] leading-snug outline-none focus-visible:outline-none', hinting ? 'placeholder:text-transparent' : 'placeholder:text-ink-3')}
             />
-            {hinting && <TypingHint phrases={SUGGESTIONS} onPhrase={onPhrase} />}
+            {hinting && <TypingHint phrases={talked ? AFTER_TALK : SUGGESTIONS} onPhrase={onPhrase} />}
             <div className="absolute end-1.5 bottom-1.5 flex items-center gap-1">
               {!clarified && draft.trim() && ex?.kind !== 'decide' && (
                 <Button type="button" variant="ghost" size="sm" disabled={disabled || draft.trim().length > AGENT_LIMITS.instruction} onClick={() => void submit(true)}>

@@ -43,10 +43,25 @@ export interface DraftDecision {
   conflictLine: string;
 }
 
-/** A checked draft. `decisions` and the conflict fields are missing on drafts saved before 26 Nov. */
+/** An action item from the meeting: who does what. Never capped away (design review, 5 Dec). */
+export interface DraftStep {
+  owner: string;
+  text: string;
+  sourceIds: string[];
+}
+
+/** A topic the meeting covered that is not in the sections. Offered in the sheet, not added unless chosen. */
+export interface DraftTopic {
+  title: string;
+  notes: { text: string; kind: NoteKind; sourceIds: string[] }[];
+}
+
+/** A checked draft. `decisions` and the conflict fields are missing on drafts saved before 26 Nov; `nextSteps` and `moreTopics` before 5 Dec. */
 export type MeetingDraft = Omit<z.infer<typeof MeetingDraftSchema>, 'sections'> & {
   sections: { title: string; notes: { text: string; kind: NoteKind; sourceIds: string[]; conflictsWith?: string | null; conflictLine?: string }[] }[];
   decisions?: DraftDecision[];
+  nextSteps?: DraftStep[];
+  moreTopics?: DraftTopic[];
 };
 
 export interface Passage {
@@ -67,6 +82,8 @@ export interface MeetingDraftView {
   problem: string;
   sections: { title: string; notes: { text: string; kind: NoteKind; sourceIds: string[]; passages: Passage[]; conflictsWith?: string | null; conflictLine?: string }[] }[];
   decisions?: (DraftDecision & { passages: Passage[] })[];
+  nextSteps?: (DraftStep & { passages: Passage[] })[];
+  moreTopics?: { title: string; notes: { text: string; kind: NoteKind; sourceIds: string[]; passages: Passage[] }[] }[];
 }
 
 /** What the person approved in the review sheet, for placement. */
@@ -114,13 +131,32 @@ export const MeetingDraftLoose = z.object({
     )
     .optional()
     .describe('Decisions the meeting clearly agreed. At most 5. Empty when nothing was agreed'),
+  nextSteps: z
+    .array(
+      z.object({
+        owner: z.string().describe('Who does it, as named in the meeting, or empty'),
+        text: z.string().describe('What they will do, and by when if said, at most 200 characters'),
+        sourceIds: z.array(z.string()),
+      }),
+    )
+    .optional()
+    .describe('Every action item from the meeting, one per owner and task. All of them, none left out'),
+  moreTopics: z
+    .array(
+      z.object({
+        title: z.string().describe('Topic label, at most 5 words'),
+        notes: z.array(z.object({ text: z.string(), kind: NoteKind, sourceIds: z.array(z.string()) })),
+      }),
+    )
+    .optional()
+    .describe('Every other topic the meeting covered that is not in sections, with up to 4 notes each'),
 });
 export type MeetingDraftLooseT = z.infer<typeof MeetingDraftLoose>;
 
-/** Also covers older saved drafts with an empty Problem and offline model output. */
+/** Normalise the suggested Problem, including in older saved meeting drafts. */
 export function meetingProblem(draft: { problem: string; title: string; sections: { title: string }[] }) {
-  const question = draft.problem.trim();
+  const question = draft.problem.trim().replace(/(?:,\s*|\s+)and what (?:still )?needs to be clarified\b[^?]*\??$/i, '?');
   if (question) return question.slice(0, 300);
-  const topics = [...new Set(draft.sections.map(({ title }) => title.trim()).filter(Boolean))].slice(0, 3);
-  return `What should we take forward from the discussion on ${topics.join(', ') || draft.title.trim() || 'the meeting topic'}?`;
+  const topic = draft.sections.map(({ title }) => title.trim()).find(Boolean) || draft.title.trim() || 'the meeting topic';
+  return `What should we do about ${topic}?`;
 }

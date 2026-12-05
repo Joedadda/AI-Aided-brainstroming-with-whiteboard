@@ -29,7 +29,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeout = T
     res = await fetch(path, { method, headers: headers(), body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'TimeoutError') throw new ApiError('The AI took too long to answer. Check your connection and try again.');
-    throw new ApiError('Could not reach the server. Check that it is running and try again.');
+    throw new ApiError('Could not connect. Check your internet connection and try again.');
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.code);
@@ -40,19 +40,46 @@ async function call<T>(method: string, path: string, body?: unknown, timeout = T
  * POST that answers with Server-Sent Events: `delta` events carry text, then `done` or `error`.
  * EventSource only does GET, so this reads the stream by hand.
  */
+/** No bytes for this long means the connection is gone: the server sends a heartbeat every 10 s. */
+const STREAM_IDLE = 30_000;
+const DROPPED = 'The connection dropped while the AI was working. Nothing was lost. Try again.';
+
 async function stream<D>(path: string, body: unknown, onDelta: (t: string) => void, onEvent?: (event: string, payload: unknown) => void, timeout = TIMEOUT.ai): Promise<D> {
+  // A dropped connection can leave the request open with nothing arriving (seen when the server
+  // restarted mid-answer behind the dev proxy). Stop waiting after a silence, not only at the overall limit.
+  const idle = new AbortController();
+  let silence = window.setTimeout(() => idle.abort(), STREAM_IDLE);
+  const heard = () => {
+    window.clearTimeout(silence);
+    silence = window.setTimeout(() => idle.abort(), STREAM_IDLE);
+  };
   let res: Response;
   try {
-    res = await fetch(path, { method: 'POST', headers: headers(), body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
+    res = await fetch(path, { method: 'POST', headers: headers(), body: JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(timeout), idle.signal]) });
   } catch (err) {
+    window.clearTimeout(silence);
+    if (idle.signal.aborted) throw new ApiError(DROPPED);
     if (err instanceof DOMException && err.name === 'TimeoutError') throw new ApiError('The AI took too long to answer. Check your connection and try again.');
-    throw new ApiError('Could not reach the server. Check that it is running and try again.');
+    throw new ApiError('Could not connect. Check your internet connection and try again.');
   }
+  try {
+    return await readStream<D>(res, onDelta, onEvent, heard, idle.signal);
+  } catch (err) {
+    if (idle.signal.aborted) throw new ApiError(DROPPED);
+    throw err;
+  } finally {
+    window.clearTimeout(silence);
+  }
+}
+
+async function readStream<D>(res: Response, onDelta: (t: string) => void, onEvent: ((event: string, payload: unknown) => void) | undefined, heard: () => void, quiet: AbortSignal): Promise<D> {
   if (!res.ok || !res.body) {
     const data = await res.json().catch(() => ({}));
     throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.code);
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  // Stop the read itself on silence, so a stuck read ends even if the body ignores the fetch's signal.
+  quiet.addEventListener('abort', () => void reader.cancel().catch(() => {}), { once: true });
   let buf = '';
   let done: D | undefined;
   for (;;) {
@@ -63,6 +90,7 @@ async function stream<D>(path: string, body: unknown, onDelta: (t: string) => vo
       throw new ApiError('The connection dropped while the AI was answering. Try again.');
     }
     if (chunk.done) break;
+    heard();
     buf += chunk.value;
     let i;
     while ((i = buf.indexOf('\n\n')) >= 0) {

@@ -63,7 +63,7 @@ export function Select({
                   className="flex h-8 cursor-pointer items-center justify-between gap-6 rounded-[6px] pr-2 pl-2.5 text-[13px] text-ink outline-none select-none data-[highlighted]:bg-surface-2"
                 >
                   <BaseSelect.ItemText>{o.label}</BaseSelect.ItemText>
-                  <BaseSelect.ItemIndicator className="flex text-accent">
+                  <BaseSelect.ItemIndicator className="flex text-ink">
                     <Check aria-hidden size={14} strokeWidth={2} className="size-3.5 shrink-0" />
                   </BaseSelect.ItemIndicator>
                 </BaseSelect.Item>

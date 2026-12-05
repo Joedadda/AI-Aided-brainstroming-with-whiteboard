@@ -46,12 +46,29 @@ export interface Card {
   reservedByName: string | null;
   reservedByColor: string | null;
   createdAt: number;
-  /** Meeting addendum: set on notes placed from a meeting draft. */
-  source?: 'meeting';
+  /** How an AI note reached the board (shown on its bottom line). Unset on people's notes and older AI notes. */
+  source?: NoteSource;
   meetingChipId?: string;
   kind?: 'idea' | 'question' | 'decision';
   sourceIds?: string[];
 }
+
+/**
+ * How an AI note reached the board (user decision, 5 Dec):
+ * meeting  a meeting session placed with Add to board
+ * chat     an idea from the Agent or a private session, placed or dragged on
+ * agent    an Agent board change, reviewed and applied
+ * answer   an Ask AI answer saved as a note
+ */
+export type NoteSource = 'meeting' | 'chat' | 'agent' | 'answer';
+
+/** The bottom line of an AI note. A person's note shows its author instead. */
+export const NOTE_SOURCE_LABEL: Record<NoteSource, string> = {
+  meeting: 'From meeting',
+  chat: 'Private brainstorm',
+  agent: 'Agent',
+  answer: 'Ask AI answer',
+};
 
 /** A labelled area. Notes belong to it by position, as in FigJam. */
 export interface Section {

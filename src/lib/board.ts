@@ -178,7 +178,7 @@ function sectionAt(x: number, y: number, w = STICKY, h = STICKY): string | null 
 
 export const board = {
   /** New note centred on a world point. Returns its id. */
-  addNote(at: { x: number; y: number }, opts: { text?: string; origin?: 'human' | 'ai'; color?: StickyColor } = {}) {
+  addNote(at: { x: number; y: number }, opts: { text?: string; origin?: 'human' | 'ai'; source?: 'chat' | 'agent' | 'answer'; color?: StickyColor } = {}) {
     const id = uid();
     const u = me();
     // Each person has a note colour (assigned, or picked in the profile menu).
@@ -196,6 +196,7 @@ export const board = {
         authorName: u.name,
         authorColor: u.color,
         origin: opts.origin ?? 'human',
+        source: opts.source,
         sectionId: sectionAt(x, y),
       }),
     );
@@ -401,7 +402,16 @@ export const board = {
 
   /** PC-6: only an approved report is written to the shared document. */
   addReport(r: BoardReport) {
-    doc?.transact(() => parts(doc!).reports.set(r.id, r));
+    if (!doc) return;
+    const { meta, reports } = parts(doc);
+    doc.transact(() => {
+      reports.set(r.id, r);
+      const title = r.body.title.trim().slice(0, 80).trimEnd();
+      if (title && !meta.get('title')) {
+        meta.set('title', title);
+        meta.set('titleSource', 'ai');
+      }
+    });
   },
 
   // ---- meeting addendum 9 ----

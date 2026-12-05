@@ -1,9 +1,11 @@
+import { Layout01Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { NodeResizer, type Node, type NodeProps } from '@xyflow/react';
 import { Lock } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { coverOf } from '../../shared/decision-schema.ts';
-import type { Card, Section } from '../../shared/types.ts';
+import { NOTE_SOURCE_LABEL, type Card, type Section } from '../../shared/types.ts';
 import { board } from '../lib/board.ts';
 import { checkLargeIdea, acceptLargeIdea } from '../lib/features.ts';
 import { openPrivateCanvas, useCanvasLaunchBusy } from '../lib/private-canvas.ts';
@@ -28,17 +30,10 @@ export function LockIcon({ className = 'size-3.5' }: { className?: string }) {
 // ---------- Sticky ----------
 
 const reservedLabel = (card: Card, me: string | undefined) =>
-  card.reservedBy === me ? 'You are exploring this in a private canvas' : `${card.reservedByName ?? 'Someone'} is exploring this in a private canvas`;
+  card.reservedBy === me ? 'You are exploring this in a private session' : `${card.reservedByName ?? 'Someone'} is exploring this in a private session`;
 
 export type StickyNodeData = { card: Card };
 export type StickyNodeType = Node<StickyNodeData, 'sticky'>;
-
-/** A small, stable tilt per note (-1.6 to 1.6 degrees), so the board looks hand-placed. */
-function tiltFor(id: string) {
-  let h = 0;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  return ((Math.abs(h) % 33) - 16) / 10;
-}
 
 export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
   const { card } = data;
@@ -106,7 +101,7 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
     <div
       className="sticky-note"
       data-color={card.color}
-      style={{ ['--tilt' as string]: `${tiltFor(id)}deg`, width: card.w, minHeight: card.h }}
+      style={{ width: card.w, minHeight: card.h }}
       onDoubleClick={() => useStore.setState({ editingId: id })}
     >
       {selectedBy.length > 0 && !highlighted && (
@@ -117,16 +112,15 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
           {selectedBy.map((p) => p.name).join(', ')}
         </span>
       )}
-      <div className="paper" style={{ ...(ring ? { outline: `2px solid ${ring}`, outlineOffset: 3 } : {}), paddingTop: card.reservedBy || card.source === 'meeting' || lockedBy ? 6 : undefined }}>
-        {(card.reservedBy || card.source === 'meeting' || lockedBy) && (
-          <div className="relative z-10 flex flex-wrap items-center gap-1.5">
-            {lockedBy && <span className="nodrag"><LockedPill d={lockedBy} /></span>}
+      <div className="paper" style={{ ...(ring ? { outline: `2px solid ${ring}`, outlineOffset: 3 } : {}), paddingTop: card.reservedBy || lockedBy ? 6 : undefined }}>
+        {(card.reservedBy || lockedBy) && (
+          <div className="relative z-10 flex items-center gap-1.5">
+            {lockedBy && <span className="nodrag"><LockedPill d={lockedBy} iconOnly /></span>}
             {card.reservedBy && (
               <span role="img" aria-label={reservedLabel(card, me)} title={reservedLabel(card, me)} className="note-ink flex size-5 items-center justify-center">
                 <LockIcon className="size-3.5" />
               </span>
             )}
-            {card.source === 'meeting' && <MeetingMark card={card} />}
           </div>
         )}
         {editing ? (
@@ -162,8 +156,15 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
             {card.text || 'Empty note'}
           </p>
         )}
-        {/* WB-4: author name in a darker shade of the note colour, so it reads as part of the note. */}
-        <span className="note-ink truncate text-[12px] font-medium">{card.origin === 'ai' ? 'AI' : card.author}</span>
+        {/* WB-4: author name in a darker shade of the note colour, so it reads as part of the note.
+            An AI note says how it got here instead; who placed it is in the tooltip (user decision, 5 Dec). */}
+        {card.source === 'meeting' ? (
+          <MeetingMark card={card} />
+        ) : (
+          <span className="note-ink truncate text-[12px] font-medium" title={card.origin === 'ai' ? placedBy(card) : undefined}>
+            {noteByline(card)}
+          </span>
+        )}
       </div>
       {large && card.authorId === me && (
         <div className="nodrag absolute -bottom-12 left-0 z-10 flex items-center gap-1 rounded-[11px] border border-ai-line bg-ai-bg p-1 pl-2.5 shadow-card">
@@ -190,9 +191,15 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
   );
 }
 
+/** The bottom line of a note: its author, or for an AI note how it reached the board. */
+export function noteByline(card: Card) {
+  if (card.origin !== 'ai') return card.author;
+  return card.source ? NOTE_SOURCE_LABEL[card.source] : 'AI';
+}
+const placedBy = (card: Card) => `Placed by ${card.author}`;
+
 /**
- * Meeting addendum 9: "From meeting" on notes drawn from a meeting. The person who added the meeting
- * sees the source passages; everyone else sees only the meeting's title and summary.
+ * A note drawn from a meeting links to its passages in the shared meeting context.
  */
 function MeetingMark({ card }: { card: Card }) {
   const [open, setOpen] = useState(false);
@@ -226,7 +233,7 @@ function MeetingMark({ card }: { card: Card }) {
   };
 
   return (
-    <div ref={wrap} className="nodrag nowheel relative">
+    <div ref={wrap} className="nodrag nowheel relative self-start">
       <button
         type="button"
         onClick={(e) => {
@@ -235,12 +242,13 @@ function MeetingMark({ card }: { card: Card }) {
         }}
         onDoubleClick={(e) => e.stopPropagation()}
         aria-expanded={open}
-        className="pressable key-tint inline-flex h-5 items-center rounded-sm bg-ink/[0.07] px-1.5 text-[11px] font-semibold text-ink hover:bg-ink/[0.12]"
+        title={placedBy(card)}
+        className="note-ink text-left text-[12px] font-medium underline-offset-2 hover:underline"
       >
-        From meeting{card.kind && card.kind !== 'idea' ? ` · ${card.kind === 'question' ? 'Question' : 'Decision'}` : ''}
+        {NOTE_SOURCE_LABEL.meeting}
       </button>
       {open && (
-        <div role="note" className="absolute top-full left-0 z-30 mt-1 w-[280px] rounded-md border border-line bg-surface p-3 text-left text-[12px] leading-relaxed text-ink-2 shadow-raised">
+        <div role="note" className="absolute bottom-full left-0 z-30 mb-1 w-[280px] rounded-md border border-line bg-surface p-3 text-left text-[12px] leading-relaxed text-ink-2 shadow-raised">
           {!chip ? (
             <p>Source no longer available.</p>
           ) : hasSource ? (
@@ -254,7 +262,7 @@ function MeetingMark({ card }: { card: Card }) {
                 <ul className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
                   {passages.map((p) => (
                     <li key={p.id}>
-                      <span className="font-semibold text-ink">{p.speaker ?? `Part ${p.id.slice(1)}`}: </span>
+                      {p.speaker && <span className="font-semibold text-ink">{p.speaker}: </span>}
                       {p.text}
                     </li>
                   ))}
@@ -364,7 +372,7 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
                 <LockGlyph className="size-4" />
               </LockDecision>
             )}
-            <Button variant="ai" size="sm" className="nodrag" disabled={memberIds.length === 0 || canvasLaunchBusy} onClick={() => void takeNotes(memberIds)}>
+            <Button variant="primary" size="sm" className="nodrag" disabled={memberIds.length === 0 || canvasLaunchBusy} onClick={() => void takeNotes(memberIds)}>
               Take section with you
               <span className="tabular-nums opacity-80">{memberIds.length}</span>
             </Button>
@@ -427,7 +435,7 @@ export function ReportsNode() {
       {error && <p role="alert" className="mb-2 text-[13px] text-danger">{error}</p>}
       {approved.length === 0 && (
         <p className="rounded-md border border-dashed border-line-strong px-4 py-5 text-[13px] leading-relaxed text-ink-2">
-          No reports yet. Take notes into a private canvas, explore them with the AI, and approve a report. It lands here with your name on it.
+          No reports yet. Take notes into a private session, explore them with the AI, and approve a report. It lands here with your name on it.
         </p>
       )}
       <ul className="flex flex-col gap-3">
@@ -468,7 +476,7 @@ export function ReportsNode() {
                   <span aria-hidden className="size-2.5 rounded-full" style={{ background: r.approvedByColor }} />
                   From {r.approvedBy === me ? 'you' : r.approvedByName}
                 </span>
-                <span className="text-[13px] font-medium text-accent">Read</span>
+                <span className="text-[13px] font-medium text-ink">Read</span>
               </span>
             </button>
           </li>
@@ -494,21 +502,32 @@ function ProblemNode({ selected }: NodeProps) {
   const boardId = useStore((s) => s.boardId);
   const kind = useStore((s) => s.meta.kind);
   const viewer = useProfile((s) => s.profile?.userId);
+  const starter = kind === 'blank';
   return (
-    <>
-      <div className="relative">
-        <ProblemField />
-        {selected && (
-          <div aria-hidden className="problem-card-selection">
-            <span className="top-0 left-0" />
-            <span className="top-0 left-full" />
-            <span className="top-full left-0" />
-            <span className="top-full left-full" />
+    <div className={cx('relative', starter && 'rounded-[18px] border border-[#d2d2d2] bg-[#e7e7e7] p-0.5 shadow-card [--color-accent:var(--color-ink)] [--color-selection:var(--color-ink-2)]')}>
+      {starter ? (
+        <section aria-labelledby="board-setup-label">
+          <h2 id="board-setup-label" className="flex min-h-10 items-center gap-2 px-[17px] py-2 text-[14px] leading-5 font-semibold text-ink">
+            <HugeiconsIcon icon={Layout01Icon} aria-hidden size={18} />
+            Board setup
+          </h2>
+          <div className="rounded-[14px] bg-surface">
+            <ProblemField starter />
+            {boardId && viewer && <StarterContext key={`${viewer}:${boardId}`} storageKey={`starter-context:${viewer}:${boardId}`} />}
           </div>
-        )}
-      </div>
-      {kind === 'blank' && boardId && viewer && <StarterContext key={`${viewer}:${boardId}`} storageKey={`starter-context:${viewer}:${boardId}`} />}
-    </>
+        </section>
+      ) : (
+        <ProblemField />
+      )}
+      {selected && (
+        <div aria-hidden className={cx('problem-card-selection', starter && 'rounded-[18px]')}>
+          <span className="top-0 left-0" />
+          <span className="top-0 left-full" />
+          <span className="top-full left-0" />
+          <span className="top-full left-full" />
+        </div>
+      )}
+    </div>
   );
 }
 

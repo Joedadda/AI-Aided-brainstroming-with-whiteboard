@@ -57,8 +57,8 @@
   --shadow-tactile:
     inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -2px 4px rgb(28 27 25 / 0.04),
     0 1px 0 rgb(28 27 25 / 0.04), 0 8px 24px -8px rgb(28 27 25 / 0.18);
-  /* The chosen canvas tool, held down on the accent fill. */
-  --shadow-pressed: inset 0 1px 4px rgb(12 24 64 / 0.28), inset 0 -1px 1px rgb(255 255 255 / 0.1);
+  /* The chosen canvas tool, held down on the dark fill. */
+  --shadow-pressed: inset 0 1px 4px rgb(0 0 0 / 0.28), inset 0 -1px 1px rgb(255 255 255 / 0.1);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -94,6 +94,9 @@ body {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
+  html[data-keys] :where(button, [role='button']):focus-visible {
+    outline-color: var(--color-ink);
+  }
 }
 
 ::selection {
@@ -120,8 +123,7 @@ body {
   moves to the top edge and the drop shadow goes, so the button sits below the surface.
   Only for buttons that do or open something. Not for headings, labels or renaming.
     key         light or bordered buttons
-    key-accent  on the blue fill
-    key-ai      on the purple AI tint
+    key-primary for black action buttons
     key-tint    on a coloured fill (note and profile colours, "From meeting")
     key-dark    on the dark toasts
     key-quiet   no fill: flat at rest, soft key on hover, sinks when pressed
@@ -133,18 +135,13 @@ body {
 :root {
   --key: inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -2px 4px rgb(28 27 25 / 0.05), 0 1px 2px rgb(28 27 25 / 0.05);
   --key-down: inset 0 1px 4px rgb(28 27 25 / 0.11), inset 0 -1px 1px rgb(255 255 255 / 0.6), 0 0 0 rgb(28 27 25 / 0);
-  --key-accent: inset 0 1px 1px rgb(255 255 255 / 0.14), inset 0 -2px 4px rgb(12 24 64 / 0.18), 0 1px 2px rgb(12 24 64 / 0.12);
-  --key-accent-down: inset 0 1px 4px rgb(12 24 64 / 0.3), inset 0 -1px 1px rgb(255 255 255 / 0.08), 0 0 0 rgb(12 24 64 / 0);
-  --key-ai: inset 0 1px 1px rgb(255 255 255 / 0.8), inset 0 -2px 4px rgb(75 63 160 / 0.08), 0 1px 2px rgb(75 63 160 / 0.06);
-  --key-ai-down: inset 0 1px 4px rgb(75 63 160 / 0.18), inset 0 -1px 1px rgb(255 255 255 / 0.6), 0 0 0 rgb(75 63 160 / 0);
   --key-tint: inset 0 1px 1px rgb(255 255 255 / 0.3), inset 0 -2px 4px rgb(0 0 0 / 0.08), 0 1px 2px rgb(28 27 25 / 0.06);
   --key-tint-down: inset 0 1px 4px rgb(0 0 0 / 0.16), inset 0 -1px 1px rgb(255 255 255 / 0.2), 0 0 0 rgb(0 0 0 / 0);
   --key-dark: inset 0 1px 1px rgb(255 255 255 / 0.1), inset 0 -2px 4px rgb(0 0 0 / 0.2), 0 1px 2px rgb(0 0 0 / 0.2);
   --key-dark-down: inset 0 1px 4px rgb(0 0 0 / 0.4), inset 0 -1px 1px rgb(255 255 255 / 0.06), 0 0 0 rgb(0 0 0 / 0);
 }
 .key { box-shadow: var(--key); }
-.key-accent { box-shadow: var(--key-accent); }
-.key-ai { box-shadow: var(--key-ai); }
+.key-primary { box-shadow: var(--key-dark); }
 .key-tint { box-shadow: var(--key-tint); }
 .key-dark { box-shadow: var(--key-dark); }
 @media (hover: hover) and (pointer: fine) {
@@ -162,11 +159,10 @@ body {
 .key-quiet:active:not(:disabled, [data-disabled], [data-pressed]) {
   background-color: var(--color-surface-2);
 }
-.key-accent:active:not(:disabled, [data-disabled]) {
-  box-shadow: var(--key-accent-down);
-  background-color: var(--color-accent-hover);
+.key-primary:active:not(:disabled, [data-disabled]),
+.key-primary.key-latch:is([aria-expanded='true'], [aria-current='page']) {
+  box-shadow: var(--key-dark-down);
 }
-.key-ai:is(:active, [data-popup-open]):not(:disabled, [data-disabled]) { box-shadow: var(--key-ai-down); }
 .key-tint:is(:active, [aria-expanded='true']):not(:disabled) { box-shadow: var(--key-tint-down); }
 .key-dark:active,
 .key-quiet.key-dark-quiet:active {
@@ -180,7 +176,7 @@ body {
 }
 
 /* A disabled button is flat: there is nothing to press. */
-:is(.key, .key-accent, .key-ai, .key-tint, .key-quiet):is(:disabled, [data-disabled]) {
+:is(.key, .key-primary, .key-tint, .key-quiet):is(:disabled, [data-disabled]) {
   box-shadow: none;
 }
 
@@ -360,29 +356,14 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
 }
 
 /*
-  Sticky note. Three layers so the curl shadow can sit *behind* the paper:
-  .sticky-note (tilt, stacking context) > ::before (curl shadow, z -1) > .paper.
+  Sticky note: a flat plane, as in FigJam (user request, 5 Dec). One even fill, square corners,
+  no tilt, curl or adhesive strip, and a soft shadow underneath.
 */
 .sticky-note {
   position: relative;
   width: 200px;
   min-height: 200px;
-  transform: rotate(var(--tilt, 0deg));
-  transition: transform 220ms var(--ease-out);
   isolation: isolate;
-}
-.sticky-note::before {
-  /* The lifted bottom-right corner casts a longer, softer shadow. */
-  content: '';
-  position: absolute;
-  z-index: -1;
-  right: 10px;
-  bottom: 8px;
-  width: 55%;
-  height: 24%;
-  box-shadow: 0 14px 12px rgb(28 27 25 / 0.2);
-  transform: rotate(4deg) skewX(10deg);
-  transition: box-shadow 220ms var(--ease-out);
 }
 .paper {
   position: relative;
@@ -391,18 +372,13 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
   flex-direction: column;
   justify-content: space-between;
   gap: 12px;
-  padding: 26px 18px 14px;
-  background: linear-gradient(
-    172deg,
-    var(--paper) 0%,
-    var(--paper) 62%,
-    color-mix(in oklab, var(--paper), #000 5%) 100%
-  );
-  border-radius: 2px 2px 2px 2px / 2px 2px 2px 2px;
-  border-bottom-right-radius: 36px 5px;
+  padding: 18px 18px 14px;
+  background: var(--paper);
+  border-radius: 0;
   box-shadow:
-    0 1px 1px rgb(28 27 25 / 0.08),
-    0 3px 6px -2px rgb(28 27 25 / 0.12);
+    0 1px 2px rgb(28 27 25 / 0.06),
+    0 4px 10px -2px rgb(28 27 25 / 0.12);
+  transition: box-shadow 220ms var(--ease-out);
   /* Forced-colours mode drops shadows: keep an edge. */
   border: 1px solid transparent;
 }
@@ -411,15 +387,6 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
   line-height: 1.375;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.paper::before {
-  /* The adhesive strip: a slightly denser band along the top. */
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 18px;
-  background: rgb(28 27 25 / 0.035);
-  border-radius: 2px 2px 0 0;
 }
 .sticky-note[data-color='yellow'] { --paper: var(--color-paper-yellow); }
 .sticky-note[data-color='pink'] { --paper: var(--color-paper-pink); }
@@ -432,21 +399,15 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
   color: oklch(from var(--paper) calc(l - 0.5) calc(c * 1.8) h);
 }
 
-/* Picked up: straighten and cast a deeper shadow. No size change (user decision, 24 Nov). */
-.react-flow__node.dragging .sticky-note {
-  transform: rotate(0deg);
-}
-.react-flow__node.dragging .sticky-note::before {
-  box-shadow: 0 26px 18px rgb(28 27 25 / 0.22);
+/* Picked up: a deeper shadow, no size change (user decision, 24 Nov). */
+.react-flow__node.dragging .sticky-note .paper {
+  box-shadow:
+    0 2px 4px rgb(28 27 25 / 0.08),
+    0 14px 28px -6px rgb(28 27 25 / 0.22);
 }
 .react-flow__node.selected .sticky-note .paper {
   outline: 2px solid var(--color-selection);
   outline-offset: 3px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .react-flow__node:not(.dragging) .sticky-note:hover {
-    transform: rotate(var(--tilt, 0deg)) translateY(-1px);
-  }
 }
 
 .swatch {
@@ -548,12 +509,8 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
 @media (prefers-reduced-motion: reduce) {
   .accordion-panel,
   .accordion-chevron,
-  .sticky-note,
-  .sticky-note::before {
+  .paper {
     transition: none;
-  }
-  .react-flow__node.dragging .sticky-note {
-    transform: rotate(var(--tilt, 0deg));
   }
   .sheet,
   .sheet[data-starting-style],

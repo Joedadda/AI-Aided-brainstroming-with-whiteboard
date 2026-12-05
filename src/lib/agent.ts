@@ -194,7 +194,7 @@ export async function startRun(boardId: string, instruction: string, opts: { ref
     if (controller !== ctl) return;
     if (ctl.signal.aborted && ctl.signal.reason !== 'timeout') return;
     const code = (e as { code?: string }).code;
-    const msg = ctl.signal.reason === 'timeout' ? 'The agent took too long. Nothing changed.' : e instanceof TypeError ? 'Could not reach the server. Check that it is running and try again.' : (e as Error).message;
+    const msg = ctl.signal.reason === 'timeout' ? 'The agent took too long. Nothing changed.' : e instanceof TypeError ? 'Could not connect. Check your internet connection and try again.' : (e as Error).message;
     if (gotPlan) patchRun({ ideasPending: false });
     else patchRun({ status: 'error', error: { code, text: msg } });
   } finally {

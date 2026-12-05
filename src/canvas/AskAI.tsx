@@ -63,7 +63,7 @@ export function AskAI({ boardId, noteIds }: { boardId: string; noteIds: string[]
                       key={a.id}
                       type="button"
                       onClick={() => ask(a.id)}
-                      className="pressable key-quiet rounded-md px-2.5 py-2 text-left text-[14px] text-ink hover:bg-ai-bg hover:text-ai"
+                      className="pressable key-quiet rounded-md px-2.5 py-2 text-left text-[14px] text-ink hover:bg-surface-2"
                     >
                       {a.label}
                     </button>
@@ -92,7 +92,7 @@ export function AskAI({ boardId, noteIds }: { boardId: string; noteIds: string[]
                 setOpen(false);
                 openAgent();
               }}
-              className="pressable key-quiet flex items-center gap-2 rounded-md border-t border-line px-2.5 pt-3 pb-2 text-left text-[14px] text-ink hover:bg-ai-bg hover:text-ai"
+              className="pressable key-quiet flex items-center gap-2 rounded-md border-t border-line px-2.5 pt-3 pb-2 text-left text-[14px] text-ink hover:bg-surface-2"
             >
               <Sparkles aria-hidden className="size-4 shrink-0 text-ai" strokeWidth={1.75} />
               <span>

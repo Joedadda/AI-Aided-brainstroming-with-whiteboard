@@ -57,6 +57,8 @@ interface State {
   largeIdea: Record<string, { sectionTitle: string; reason: string }>;
   sessions: PrivateSession[];
   sessionScope?: string;
+  /** The Problem card is on screen and readable, so the sidebar need not repeat it. */
+  problemInView: boolean;
   opinion: OpinionState | null;
   /** Which left sidebar panel is showing (Board, Context, AI ideas, Answer). */
   dock: 'board' | 'context' | 'ideas' | 'answer';
@@ -100,6 +102,7 @@ export const initialBoardState = {
   lockToast: undefined,
   largeIdea: {},
   sessions: [] as PrivateSession[],
+  problemInView: true,
   opinion: null,
   dock: 'board' as State['dock'],
   dockOpen: true,

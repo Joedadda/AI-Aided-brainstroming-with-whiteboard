@@ -54,7 +54,7 @@ agentRouter.post('/api/boards/:boardId/agent', requireUser, async (req: Request,
   const session = body.sessionId
     ? q.get<{ id: string; snapshot_json: string }>("SELECT id, snapshot_json FROM explorations WHERE id = ? AND user_id = ? AND board_id = ? AND status = 'open'", body.sessionId, user.id, boardId)
     : undefined;
-  if (body.sessionId && !session) return err(res, 404, 'not_found', 'This private canvas is no longer open.');
+  if (body.sessionId && !session) return err(res, 404, 'not_found', 'This private session is no longer open.');
 
   // 6.3 rule 10: an empty or over-long instruction never reaches a model.
   const refining = Boolean(body.runId);

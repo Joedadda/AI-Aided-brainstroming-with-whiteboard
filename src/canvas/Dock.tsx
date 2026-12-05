@@ -1,3 +1,5 @@
+import { AiChat02Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowUp, Check, ChevronDown, ChevronRight, Ellipsis, FileText, LocateFixed, Maximize2, MessageSquareText, PanelLeftClose, Paperclip, Plus, Scan, Sparkles, Users, X, type LucideIcon } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
@@ -36,7 +38,7 @@ export type DockTab = 'board' | 'context' | 'ideas' | 'answer' | 'agent';
 
 // `look`: the icon's filled state while its panel is open (styles.css).
 const PANELS: { id: DockTab; label: string; icon: LucideIcon; look: IconLook }[] = [
-  { id: 'board', label: 'Core question', icon: Scan, look: 'icon-bold' },
+  { id: 'board', label: 'Problem', icon: Scan, look: 'icon-bold' },
   { id: 'context', label: 'Context', icon: Paperclip, look: 'icon-bold' },
   // One AI tab (user request, 25 Nov): ask for ideas, or tell it what to do with the board. It is the
   // agent panel, with the private idea cards inside. Its open state lives in src/lib/agent.ts.
@@ -145,8 +147,8 @@ export function SidebarRail({ tab, onSelect, controls }: { tab?: DockTab; onSele
               aria-current={!controls && on ? 'page' : undefined}
               aria-label={count ? `${name}, ${count} ${count === 1 ? 'item' : 'items'}` : name}
               className={cx(
-                'pressable key-quiet key-latch relative flex size-10 items-center justify-center rounded-[10px]',
-                on ? 'bg-accent-soft text-accent' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+                'pressable key-latch relative flex size-10 items-center justify-center rounded-[10px]',
+                on ? 'key-primary bg-ink text-white' : 'key-quiet text-ink-2 hover:bg-surface-2 hover:text-ink',
               )}
             >
               <Icon aria-hidden size={20} strokeWidth={1.5} className={look} />
@@ -155,7 +157,7 @@ export function SidebarRail({ tab, onSelect, controls }: { tab?: DockTab; onSele
                   aria-hidden
                   className={cx(
                     'absolute end-0.5 top-0.5 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold tabular-nums',
-                    on ? 'bg-accent text-white' : 'bg-ink text-white',
+                    on ? 'bg-white text-ink' : 'bg-ink text-white',
                   )}
                 >
                   {count}
@@ -212,7 +214,14 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
       >
         <ResizeHandle width={panelWidth} onChange={setPanelWidth} />
         <header className="flex h-12 shrink-0 items-center justify-between gap-2 pr-2 pl-4">
-          {tab === 'context' ? <ContextHeading value={contextView} onChange={(value) => useStore.setState({ contextView: value })} /> : <h2 className="text-[14px] font-semibold">{title}</h2>}
+          {tab === 'context' ? (
+            <ContextHeading value={contextView} onChange={(value) => useStore.setState({ contextView: value })} />
+          ) : (
+            <h2 className="flex items-center gap-2 text-[14px] font-semibold">
+              {tab === 'agent' && <HugeiconsIcon icon={AiChat02Icon} aria-hidden size={16} />}
+              {title}
+            </h2>
+          )}
           <span className="flex items-center gap-1">
           {tab === 'board' && (
             <Tooltip label="Find Problem card">
@@ -227,11 +236,11 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
             </Tooltip>
           )}
           {tab === 'agent' && (
-            <Tooltip label="Open private canvas">
+            <Tooltip label="Open private session">
               <button
                 type="button"
                 onClick={() => void openPrivateCanvas(boardId, useStore.getState().selected, { expandSidebar: true })}
-                aria-label="Open private canvas"
+                aria-label="Open private session"
                 disabled={canvasLaunchBusy}
                 className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-3 hover:bg-surface-2 hover:text-ink disabled:opacity-50"
               >
@@ -303,9 +312,18 @@ function BoardPanel({ boardId }: { boardId: string }) {
   }, [cards, me]);
 
   const heading = 'px-1 text-[13px] font-semibold text-ink';
+  const problemInView = useStore((s) => s.problemInView);
+  // Kept while someone is typing in it, so panning the card into view never takes the field away.
+  const [typing, setTyping] = useState(false);
   return (
     <div className="flex flex-col gap-5">
-      <ProblemField variant="sidebar" />
+      {(!problemInView || typing) ? (
+        <div onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}>
+          <ProblemField variant="sidebar" />
+        </div>
+      ) : (
+        <p className="px-1 text-[13px] leading-relaxed text-ink-3">The question is on the board.</p>
+      )}
 
       <section aria-labelledby="side-notes" className="flex flex-col gap-1.5">
         <h3 id="side-notes" className={heading}>
@@ -434,7 +452,7 @@ function ContextHeading({ value, onChange }: { value: ContextView; onChange: (v:
             >
               <Icon aria-hidden size={14} strokeWidth={1.75} className="shrink-0 text-ink-2" />
               <span className="flex-1">{label}</span>
-              <Check aria-hidden size={14} strokeWidth={2} className={cx('ml-3 shrink-0 text-accent', v !== value && 'invisible')} />
+              <Check aria-hidden size={14} strokeWidth={2} className={cx('ml-3 shrink-0 text-ink', v !== value && 'invisible')} />
             </button>
           </li>
         ))}
@@ -531,7 +549,7 @@ function ContextPanel({ boardId, mode }: { boardId: string; mode: ContextView })
                 type="submit"
                 aria-label="Add"
                 disabled={!value.trim()}
-                className="pressable key-accent flex size-8 items-center justify-center rounded-[8px] bg-accent text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
+                className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-ink text-white hover:bg-ink-2 disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
               >
                 <ArrowUp aria-hidden size={16} strokeWidth={2} />
               </button>
@@ -539,14 +557,6 @@ function ContextPanel({ boardId, mode }: { boardId: string; mode: ContextView })
           </div>
         </div>
         <span role="status" className="text-[12px] text-ink-3">{fileNote || (value.trim() ? (isLink ? 'Adds a link. The AI reads the page.' : 'Adds text. The AI writes a short summary.') : 'Everyone on the board sees it.')}</span>
-        {/* CX-6: other inputs, so the intent is visible. */}
-        <div className="flex gap-2" aria-label="More ways to add context">
-          {['Image', 'Voice'].map((k) => (
-            <button key={k} type="button" disabled className="flex h-7 cursor-not-allowed items-center gap-1.5 rounded-sm border border-dashed border-line-strong px-2 text-[12px] text-ink-3">
-              {k} <span className="text-[11px]">Coming later</span>
-            </button>
-          ))}
-        </div>
       </form>
 
       {chips.length === 0 ? (
@@ -656,7 +666,7 @@ function AnswerPanel() {
       const c = cards.find((x) => x.id === o.citations[`N${n}`]);
       return c ? `(${c.author}'s note)` : '';
     });
-    board.addNote({ x, y }, { text: `${o.ask}: ${text}`.slice(0, 600), origin: 'ai' });
+    board.addNote({ x, y }, { text: `${o.ask}: ${text}`.slice(0, 600), origin: 'ai', source: 'answer' });
   };
 
   return (
@@ -699,7 +709,7 @@ function AnswerPanel() {
             Save as note
           </Button>
           <Button size="sm" variant="primary" disabled={canvasLaunchBusy} onClick={() => void takeNotes(o.noteIds, o.opinionId)}>
-            Take these into a canvas
+            Take these into a private session
           </Button>
           <Button size="sm" variant="ghost" onClick={() => useStore.setState({ opinion: null, dock: 'ideas', highlight: [] })}>
             Discard answer
@@ -731,7 +741,7 @@ function withCitations(text: string, citations: Record<string, string>): ReactNo
         onMouseLeave={() => useStore.setState({ highlight: [] })}
         onFocus={() => useStore.setState({ highlight: [id] })}
         onBlur={() => useStore.setState({ highlight: [] })}
-        className="pressable key-ai mx-0.5 rounded-sm border border-ai-line bg-surface px-1 text-[12px] font-semibold text-ai hover:border-ai"
+        className="pressable key mx-0.5 rounded-sm border border-line bg-surface px-1 text-[12px] font-semibold text-ink hover:border-line-strong"
       >
         {m[1]}
       </button>

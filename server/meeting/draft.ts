@@ -1,10 +1,10 @@
-import type { DraftDecision, MeetingDraft, MeetingDraftLooseT, MeetingDraftView } from '../../shared/meeting-schema.ts';
+import type { DraftDecision, DraftStep, DraftTopic, MeetingDraft, MeetingDraftLooseT, MeetingDraftView, NoteKind } from '../../shared/meeting-schema.ts';
 import { meetingProblem } from '../../shared/meeting-schema.ts';
 import type { Segment } from './segment.ts';
 
 // Meeting addendum 7: checks after the draft parses. Pure, tested in draft.test.ts.
 
-export const CAPS = { sections: 6, perSection: 8, total: 25, minNotes: 3, decisions: 5 };
+export const CAPS = { sections: 6, perSection: 8, total: 25, minNotes: 3, decisions: 5, nextSteps: 40, moreTopics: 10, perTopic: 6 };
 
 /** Locked decisions in force as the prompt named them: per-call id (D1) and the real id. */
 export type KnownDecision = { id: string; realId: string; text: string };
@@ -71,18 +71,36 @@ export function checkDraft(d: MeetingDraftLooseT | MeetingDraft, segments: Segme
   // 4. Empty sections go.
   sections = sections.filter((s) => s.notes.length > 0 && s.title.length > 0);
   // 5. Caps: 6 sections, 8 a section, 25 in all, trimmed from the end of the longest sections.
-  sections = sections.slice(0, CAPS.sections).map((s) => ({ ...s, notes: s.notes.slice(0, CAPS.perSection) }));
+  // Nothing trimmed is lost (design review, 5 Dec): it moves to moreTopics, which the sheet offers.
+  const spill: DraftTopic[] = sections.slice(CAPS.sections).map((s) => ({ title: s.title, notes: s.notes.map(plainNote) }));
+  const spillTo = (title: string, n: { text: string; kind: NoteKind; sourceIds: string[] }) => {
+    let t = spill.find((x) => x.title === title);
+    if (!t) spill.push((t = { title, notes: [] }));
+    t.notes.unshift(plainNote(n));
+  };
+  sections = sections.slice(0, CAPS.sections).map((s) => {
+    s.notes.slice(CAPS.perSection).reverse().forEach((n) => spillTo(s.title, n));
+    return { ...s, notes: s.notes.slice(0, CAPS.perSection) };
+  });
   let total = sections.reduce((a, s) => a + s.notes.length, 0);
   while (total > CAPS.total) {
     const longest = sections.reduce((m, s) => (s.notes.length > m.notes.length ? s : m));
-    longest.notes.pop();
+    spillTo(longest.title, longest.notes.pop()!);
     total--;
   }
   // 6. Too little left.
   if (total < CAPS.minNotes || sections.length < 1)
     throw new InvalidDraft(`Only ${total} usable notes were left after checking source ids and duplicates. Return at least ${CAPS.minNotes} notes, each with sourceIds that appear in the meeting.`);
   const title = cleanText(d.title).slice(0, 60);
-  return { title, problem: meetingProblem({ title, problem: cleanText(d.problem), sections }), sections, decisions: checkDecisions(d, sections, ids, known) };
+  const decisions = checkDecisions(d, sections, ids, known);
+  return {
+    title,
+    problem: meetingProblem({ title, problem: cleanText(d.problem), sections }),
+    sections,
+    decisions,
+    nextSteps: checkSteps(d, ids),
+    moreTopics: checkTopics([...spill, ...(((d as MeetingDraftLooseT).moreTopics ?? []) as DraftTopic[])], ids, [...sections.flatMap((s) => s.notes.map((n) => n.text)), ...decisions.map((x) => x.text)]),
+  };
 }
 
 /**
@@ -112,6 +130,41 @@ function checkDecisions(d: MeetingDraftLooseT | MeetingDraft, sections: { title:
   return out.slice(0, CAPS.decisions);
 }
 
+const plainNote = (n: { text: string; kind: NoteKind; sourceIds: string[] }) => ({ text: n.text, kind: n.kind, sourceIds: n.sourceIds });
+const realIds = (xs: string[] | undefined, ids: Set<string>, max: number) => [...new Set((xs ?? []).map((x) => x.trim().toUpperCase()))].filter((x) => ids.has(x)).slice(0, max);
+
+/** Every action item, plain text, real source ids, no duplicates. Not counted in the note caps. */
+function checkSteps(d: MeetingDraftLooseT | MeetingDraft, ids: Set<string>): DraftStep[] {
+  const out: DraftStep[] = [];
+  for (const x of ((d as MeetingDraftLooseT).nextSteps ?? []) as DraftStep[]) {
+    const text = cleanText(x.text ?? '').slice(0, 200);
+    const sourceIds = realIds(x.sourceIds, ids, 3);
+    if (!text || !sourceIds.length || out.some((o) => norm(o.text) === norm(text))) continue;
+    out.push({ owner: cleanText(x.owner ?? '').slice(0, 40), text, sourceIds });
+  }
+  return out.slice(0, CAPS.nextSteps);
+}
+
+/** Topics left out of the sections: merged by title, without repeats of anything already in the draft. */
+function checkTopics(raw: DraftTopic[], ids: Set<string>, already: string[]): DraftTopic[] {
+  const seen = already.map(norm);
+  const out: DraftTopic[] = [];
+  for (const t of raw) {
+    const title = cleanText(t.title ?? '').slice(0, 40);
+    if (!title) continue;
+    let topic = out.find((o) => norm(o.title) === norm(title));
+    for (const n of t.notes ?? []) {
+      const text = cleanText(n.text ?? '').slice(0, 220);
+      const sourceIds = realIds(n.sourceIds, ids, 3);
+      if (!text || !sourceIds.length || seen.includes(norm(text))) continue;
+      seen.push(norm(text));
+      if (!topic) out.push((topic = { title, notes: [] }));
+      if (topic.notes.length < CAPS.perTopic) topic.notes.push({ text, kind: n.kind === 'question' && /[?？]/.test(text) ? 'question' : 'idea', sourceIds });
+    }
+  }
+  return out.slice(0, CAPS.moreTopics);
+}
+
 /** 7. Each note gets its source passages. Only ever sent to the owner. */
 export function withPassages(d: MeetingDraft, segments: Segment[]): MeetingDraftView {
   const byId = new Map(segments.map((s) => [s.id, s]));
@@ -121,6 +174,11 @@ export function withPassages(d: MeetingDraft, segments: Segment[]): MeetingDraft
     sections: d.sections.map((s) => ({
       ...s,
       notes: s.notes.map((n) => ({ ...n, passages: n.sourceIds.map((id) => byId.get(id)).filter((p): p is Segment => Boolean(p)) })),
+    })),
+    nextSteps: (d.nextSteps ?? []).map((x) => ({ ...x, passages: x.sourceIds.map((id) => byId.get(id)).filter((p): p is Segment => Boolean(p)) })),
+    moreTopics: (d.moreTopics ?? []).map((t) => ({
+      ...t,
+      notes: t.notes.map((n) => ({ ...n, passages: n.sourceIds.map((id) => byId.get(id)).filter((p): p is Segment => Boolean(p)) })),
     })),
   };
 }

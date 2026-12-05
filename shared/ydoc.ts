@@ -1,5 +1,5 @@
 import * as Y from 'yjs';
-import type { BoardDecision, BoardMeta, BoardReport, Card, ContextChip, Section, StickyColor } from './types.ts';
+import type { BoardDecision, BoardMeta, BoardReport, Card, ContextChip, NoteSource, Section, StickyColor } from './types.ts';
 import { decisionsMap, readDecisions } from './decision-schema.ts';
 
 /*
@@ -89,6 +89,7 @@ export function readNote(id: string, m: Y.Map<unknown>): Card {
     reservedByName: strOrNull(m, 'reservedByName'),
     reservedByColor: strOrNull(m, 'reservedByColor'),
     createdAt: num(m, 'createdAt'),
+    ...(['chat', 'agent', 'answer'].includes(m.get('source') as string) ? { source: m.get('source') as NoteSource } : {}),
     ...(m.get('source') === 'meeting'
       ? {
           source: 'meeting' as const,
@@ -182,6 +183,8 @@ export interface NewNote {
   sectionId?: string | null;
   reservedBy?: { id: string; name: string; color: string } | null;
   createdAt?: number;
+  /** How an AI note reached the board. Meeting notes use `meeting` below instead. */
+  source?: Exclude<NoteSource, 'meeting'>;
   /** Meeting addendum: notes drawn from a meeting. */
   meeting?: { chipId: string; kind: 'idea' | 'question' | 'decision'; sourceIds: string[] };
 }
@@ -206,6 +209,7 @@ export function writeNote(doc: Y.Doc, n: NewNote) {
   m.set('reservedByName', n.reservedBy?.name ?? null);
   m.set('reservedByColor', n.reservedBy?.color ?? null);
   m.set('createdAt', n.createdAt ?? Date.now());
+  if (n.source) m.set('source', n.source);
   if (n.meeting) {
     m.set('source', 'meeting');
     m.set('meetingChipId', n.meeting.chipId);

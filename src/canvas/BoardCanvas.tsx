@@ -34,7 +34,7 @@ import { AskAI } from './AskAI.tsx';
 import { Sidebar } from './Dock.tsx';
 import { LockGlyph, shorten } from './LockPanel.tsx';
 import { NoteColorPicker } from './ColorPicker.tsx';
-import { nodeTypes, takeNotes } from './nodes.tsx';
+import { nodeTypes, noteByline, takeNotes } from './nodes.tsx';
 import { Toolbar, type Tool } from './Toolbar.tsx';
 import { MeetingSheet } from '../screens/MeetingSheet.tsx';
 import { openSheet } from '../lib/meeting.ts';
@@ -118,7 +118,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
         initialHeight: c.h,
         zIndex: 10,
         data: { card: c },
-        ariaLabel: `Note from ${c.origin === 'ai' ? 'AI' : c.author}: ${c.text || 'empty'}${reserved}`,
+        ariaLabel: `${c.origin === 'ai' ? `${noteByline(c)}, placed by ${c.author}` : `Note from ${c.author}`}: ${c.text || 'empty'}${reserved}`,
       };
     });
     // Case boards show the Reports and Decision slots from the start (spec section 8).
@@ -302,6 +302,32 @@ function CanvasInner({ boardId }: { boardId: string }) {
   // ---- Presence: my selection is visible to others (WB-10). ----
   useEffect(() => setSelectionPresence(selected), [selected]);
 
+  /*
+    Design review, 5 Dec: the sidebar repeats the question only when the Problem card cannot be
+    read on the board: scrolled away, or zoomed out too far to read.
+  */
+  const trackProblem = useCallback(
+    (vp: { x: number; y: number; zoom: number }) => {
+      const el = wrapRef.current;
+      const p = flow.getNode(PROBLEM_NODE_ID);
+      if (!el || !p) return;
+      const w = (p.measured?.width ?? PROBLEM_CARD_WIDTH) * vp.zoom;
+      const h = (p.measured?.height ?? 120) * vp.zoom;
+      const left = p.position.x * vp.zoom + vp.x;
+      const top = p.position.y * vp.zoom + vp.y;
+      const shownW = Math.min(left + w, el.clientWidth) - Math.max(left, 0);
+      const shownH = Math.min(top + h, el.clientHeight) - Math.max(top, 0);
+      const inView = vp.zoom >= 0.5 && shownW >= w * 0.5 && shownH >= Math.min(h * 0.5, 80);
+      if (useStore.getState().problemInView !== inView) useStore.setState({ problemInView: inView });
+    },
+    [flow],
+  );
+  useEffect(() => {
+    if (!synced) return;
+    const t = window.setTimeout(() => trackProblem(flow.getViewport()), 300);
+    return () => window.clearTimeout(t);
+  }, [synced, trackProblem, flow]);
+
   /** Frame given nodes. When the problem is the starting point, keep its text readable. */
   const frameNodes = useCallback(
     (ids: string[], duration = 500, preferProblem = false) => {
@@ -331,9 +357,23 @@ function CanvasInner({ boardId }: { boardId: string }) {
     if (!synced || !nodesReady || !flow.getNode(PROBLEM_NODE_ID) || framed.current) return;
     framed.current = true;
     if (reveal?.length) return; // the reveal effect frames instead
+    // The finished example is about its outcome (design review, 5 Dec): open on the reports and
+    // decisions, readable, top edge in view. Fit still shows the whole board.
+    if (kind === 'example' && reports.length && flow.getNode('reports')) {
+      requestAnimationFrame(() => {
+        const el = wrapRef.current;
+        const r = flow.getNode('reports');
+        if (!el || !r) return;
+        const d = flow.getNode('decision');
+        const end = d ? d.position.x + (d.measured?.width ?? 360) : r.position.x + (r.measured?.width ?? 360);
+        const zoom = Math.max(0.6, Math.min(1, (el.clientWidth - 80) / (end - r.position.x)));
+        void flow.setViewport({ x: 40 - r.position.x * zoom, y: 40 - r.position.y * zoom, zoom }, { duration: 0 });
+      });
+      return;
+    }
     // The decision card is tall; leaving it out keeps the notes readable. It sits just to the right, and Fit shows everything.
     requestAnimationFrame(() => frameNodes(nodesRef.current.filter((n) => n.id !== 'decision').map((n) => n.id), 0, true));
-  }, [synced, nodesReady, flow, reveal, frameNodes]);
+  }, [synced, nodesReady, flow, reveal, frameNodes, kind, reports.length]);
 
   // ---- When a report lands, bring it into view. ----
   const landedFramed = useRef<string | undefined>(undefined);
@@ -455,7 +495,10 @@ function CanvasInner({ boardId }: { boardId: string }) {
     >
       <ReactFlow
         // Selection outlines and handles keep a constant on-screen size.
-        onMove={(_, vp) => wrapRef.current?.style.setProperty('--rf-zoom', String(vp.zoom))}
+        onMove={(_, vp) => {
+          wrapRef.current?.style.setProperty('--rf-zoom', String(vp.zoom));
+          trackProblem(vp);
+        }}
         nodes={nodes}
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
@@ -549,7 +592,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
         </NodeToolbar>
 
         <Panel position="bottom-center" className="!mb-5">
-          <Toolbar tool={tool} onChange={setTool} />
+          <Toolbar tool={tool} noteColor={nextColor} onChange={setTool} />
           <p className="sr-only" aria-live="polite">
             {tool === 'sticky'
               ? 'Sticky tool. Click the canvas to place a note, or press Enter to place one in the middle.'

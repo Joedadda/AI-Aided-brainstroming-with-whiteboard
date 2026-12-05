@@ -1,3 +1,5 @@
+import { AiChat02Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowUp, ChevronLeft, Minimize2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Exploration, SnapshotChip } from '../../shared/types.ts';
@@ -37,7 +39,7 @@ export function Canvas({ boardId, explorationId, initialExploration, reviewRepor
     api
       .exploration(explorationId)
       .then((result) => {
-        if (result.boardId !== boardId) throw new ApiError('This private canvas belongs to a different board.', 404);
+        if (result.boardId !== boardId) throw new ApiError('This private session belongs to a different board.', 404);
         setEx(result);
       })
       .catch((e) => setError({ status: e instanceof ApiError ? e.status : 0, message: e instanceof Error ? e.message : 'Could not load.' }));
@@ -50,7 +52,7 @@ export function Canvas({ boardId, explorationId, initialExploration, reviewRepor
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 bg-surface px-8 text-center">
         <p className="max-w-[420px] text-ink-2">
-          {error.status === 404 ? 'This private canvas belongs to someone else, or no longer exists. You will see its report on the board once they approve it.' : error.message}
+          {error.status === 404 ? 'This private session belongs to someone else, or no longer exists. You will see its report on the board once they approve it.' : error.message}
         </p>
         <Button onClick={() => go({ name: 'board', boardId })}>Back to the board</Button>
       </div>
@@ -59,7 +61,7 @@ export function Canvas({ boardId, explorationId, initialExploration, reviewRepor
   if (!ex) {
     return (
       <p role="status" className="flex flex-1 items-center justify-center bg-surface text-ink-3">
-        Opening your canvas…
+        Opening your session…
       </p>
     );
   }
@@ -160,7 +162,7 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
   if (ex.status === 'closed') {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
-        <p className="text-ink-2">{ex.decisionId ? 'Decision locked' : 'This canvas is closed. If you approved a report, it is on the board.'}</p>
+        <p className="text-ink-2">{ex.decisionId ? 'Decision locked' : 'This session is closed. If you approved a report, it is on the board.'}</p>
         {ex.decisionId && (
           <>
             <p className="max-w-lg">{ex.decisionDraft?.text}</p>
@@ -175,7 +177,10 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
   return (
     <div className="agent-expanded-panel flex min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center justify-between gap-4 ps-4 pe-2">
-        <h1 className="text-[14px] font-semibold">Agent</h1>
+        <h1 className="flex items-center gap-2 text-[14px] font-semibold">
+          <HugeiconsIcon icon={AiChat02Icon} aria-hidden size={16} />
+          Agent
+        </h1>
         <div className="flex items-center gap-1">
           <p className="me-2 text-[13px] text-ink-3">{deciding ? 'Your chat and draft are private. Locking shares your decision with the board.' : 'Only you see this until you apply a plan or approve a report.'}</p>
           <Tooltip label="Minimise Agent chat">
@@ -183,8 +188,8 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
               <Minimize2 aria-hidden size={24} strokeWidth={2} className="shrink-0" />
             </button>
           </Tooltip>
-          <Tooltip label="Close canvas">
-            <button type="button" className={HEADER_ICON_BUTTON} aria-label="Close canvas" onClick={closeCanvas}>
+          <Tooltip label="Close session">
+            <button type="button" className={HEADER_ICON_BUTTON} aria-label="Close session" onClick={closeCanvas}>
               <X aria-hidden size={24} strokeWidth={2} className="shrink-0" />
             </button>
           </Tooltip>
@@ -361,7 +366,7 @@ function SavedCanvas({ boardId, ex }: { boardId: string; ex: Exploration }) {
           </Tooltip>
           <div className="flex items-center gap-2">
             <span aria-hidden className="size-2.5 rounded-full" style={{ background: ex.ownerColor }} />
-            <h1 className="text-[15px] font-semibold">{ex.ownerName}'s private canvas</h1>
+            <h1 className="text-[15px] font-semibold">{ex.ownerName}'s private session</h1>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -462,7 +467,7 @@ function AddOwnContext({
 
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="text-[13px] font-medium text-accent hover:underline">
+      <button type="button" onClick={() => setOpen(true)} className="text-[13px] font-medium text-ink hover:underline">
         Add your own context
       </button>
     );
@@ -496,7 +501,7 @@ function AddOwnContext({
             type="submit"
             aria-label="Add"
             disabled={!value.trim() || busy}
-            className="pressable key-accent absolute right-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-[8px] bg-accent text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
+            className="pressable key-primary absolute right-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-[8px] bg-ink text-white hover:bg-ink-2 disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
           >
             <ArrowUp aria-hidden size={16} strokeWidth={2} />
           </button>
@@ -509,7 +514,7 @@ function AddOwnContext({
       )}
       <div className="flex items-center justify-between gap-2">
         <span role="status" className="text-[12px] text-ink-3">
-          {busy ? (isLink ? 'Reading the page…' : 'Adding…') : 'Only you and the AI in this canvas see it.'}
+          {busy ? (isLink ? 'Reading the page…' : 'Adding…') : 'Only you and the AI in this session see it.'}
         </span>
         <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
           Cancel

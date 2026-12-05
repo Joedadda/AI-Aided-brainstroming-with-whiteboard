@@ -70,7 +70,7 @@ export function LockedBlock({ boardId, seen }: { boardId: string; seen: Map<stri
                       <p className="text-ink-3">
                         {lockedLine(d, me)} {'·'} {scope.sectionId ? `Section: ${scope.label}` : 'Whole problem'}
                       </p>
-                      <button type="button" onClick={() => viewOnBoard(d)} className="font-medium text-accent underline-offset-2 hover:underline">
+                      <button type="button" onClick={() => viewOnBoard(d)} className="font-medium text-ink underline-offset-2 hover:underline">
                         View on board
                       </button>
                     </div>

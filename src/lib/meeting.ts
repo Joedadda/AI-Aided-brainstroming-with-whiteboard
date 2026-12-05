@@ -14,11 +14,13 @@ const setBuild = (sourceId: string, b: MeetingBuild | null) =>
     return { meetingBuilds: next };
   });
 
-/** Opens the sheet if the Context panel is open; otherwise a toast, without taking focus (3.3). */
+/**
+  Never opens the sheet by itself (design review, 5 Dec): it slid over the board while people were
+  reading. With the Context panel open the chip says "Draft ready" with Review; otherwise a toast.
+*/
 function announceReady(sourceId: string, chipId: string) {
   const s = useStore.getState();
-  if (s.dockOpen && s.dock === 'context') useStore.setState({ meetingSheet: { sourceId, chipId }, meetingToast: undefined });
-  else useStore.setState({ meetingToast: { sourceId, chipId } });
+  if (!(s.dockOpen && s.dock === 'context')) useStore.setState({ meetingToast: { sourceId, chipId } });
 }
 
 export async function buildSession(sourceId: string, chipId: string) {

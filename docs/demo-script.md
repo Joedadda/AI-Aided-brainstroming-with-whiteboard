@@ -2,7 +2,7 @@
 
 About 9 minutes, on the **Mid-session example**, in two windows. Source: `Adithya added docs/Locked decisions and updated agent/Demo_Whiteboard_PRD.md`, section 8.
 
-The start screen has four buttons, in this order: **Start a fresh case**, **Start mid-session**, **See a finished example**, **New whiteboard**. Each click makes a fresh copy, so a board in a strange state is one click from new.
+The start screen has two buttons, **Start a new board** and **See a finished example**. **More demo boards** under them shows **Start a sample case** and **Start mid-session**. Each click makes a fresh copy, so a board in a strange state is one click from new.
 
 Handouts for live sessions are in `docs/handouts.md`. The planning call for step 5 is `fixtures/meetings/split-buddy-planning-call.txt`.
 
@@ -13,7 +13,7 @@ Handouts for live sessions are in `docs/handouts.md`. The planning call for step
 - [ ] `.env` has `SARVAM_API_KEY`, and `npm run check:models` passed today. Without a key the app runs on canned replies and shows **Offline demo** in the header.
 - [ ] `npm run check:meeting -- fixtures/meetings/split-buddy-planning-call.txt` passed today (answer-key lines all PASS).
 - [ ] `npm run dev`, then open http://localhost:5173 in a **normal window** (Asha) and a **private window** (Dev). Each makes its own temporary profile.
-- [ ] Asha: click **Start mid-session**. Copy the board link into Dev's window.
+- [ ] Asha: click **More demo boards**, then **Start mid-session**. Copy the board link into Dev's window.
 - [ ] Have the planning call open in a text editor, ready to copy.
 
 ## The run
@@ -30,7 +30,7 @@ Handouts for live sessions are in `docs/handouts.md`. The planning call for step
 
 **6. Lock by command (1 min).** Type: *Lock the Not this problem section: pricing, brand and dark mode are out of this sprint.* The section is locked. Then: *Add three notes in a section called Measures: Retained means a second expense within 7 days; Count sign-ups from this sprint only; Report Android and iPhone separately. Then lock those decisions.* One Ctrl+Z undoes the lot.
 
-**7. Private canvas (2 min).** In Dev's window: select the four Android notes, **Explore privately**. Show the Locked decisions block above the chips row, separate from the taken notes. Ask: *Should we ship reminders this sprint to bring people back?* The answer opens with "This goes against a locked decision". Then: *What would the typed group code screen show?* No warning. **Make report**, **Approve and share**: the report lands on the board.
+**7. Private session (2 min).** In Dev's window: select the four Android notes, **Explore privately**. Show the Locked decisions block above the chips row, separate from the taken notes. Ask: *Should we ship reminders this sprint to bring people back?* The answer opens with "This goes against a locked decision". Then: *What would the typed group code screen show?* No warning. **Make report**, **Approve and share**: the report lands on the board.
 
 **8. Ask the agent (30 s).** Type: *Do any of these go against what we locked?* It names the reminder notes. Click a chip to jump to the note.
 

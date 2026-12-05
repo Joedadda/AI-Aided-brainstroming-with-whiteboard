@@ -12,7 +12,7 @@ const reasoned = (what: string) =>
 
 export const GeneratedReportSchema = z.object({
   title: z.string().min(1).describe('Short title, under 70 characters'),
-  summary: z.string().min(1).describe('One or two sentences on what was explored and where the discussion ended.'),
+  summary: z.string().min(1).describe('One or two plain sentences naming the specific proposal, finding or concern, and any meaningful outcome or open question.'),
   findings: z.array(reasoned('What the exploration found')).describe('Only what the exploration supports. Uncertain items go to open_questions.'),
   evidence: z
     .array(
@@ -44,7 +44,7 @@ export function reportNotes(snapshot: Snapshot) {
 
 /** The report when the canvas has no conversation yet: nothing was explored, so nothing is claimed (RPT-1). */
 export const EMPTY_REPORT_TITLE = 'Nothing explored yet';
-const EMPTY_REPORT_SUMMARY = 'There was no conversation in this canvas, so there is nothing to report. Chat with the AI about your notes, then make the report again.';
+const EMPTY_REPORT_SUMMARY = 'There was no conversation in this session, so there is nothing to report. Chat with the AI about your notes, then make the report again.';
 export function emptyReport(): ReportBody {
   return {
     title: EMPTY_REPORT_TITLE,

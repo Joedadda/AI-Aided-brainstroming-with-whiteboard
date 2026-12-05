@@ -11,6 +11,7 @@ async function join(page: Page, url: string, name: string) {
 
 async function openCase(page: Page) {
   await join(page, '/', 'Report Author');
+  await page.getByRole('button', { name: 'More demo boards' }).click();
   await page.getByRole('button', { name: 'Start a sample case' }).click();
   await expect(page.getByRole('application', { name: 'Board canvas' })).toBeVisible();
   await expect(page).toHaveURL(/\/b\/[\w-]+$/);
@@ -40,6 +41,31 @@ async function expectSelectedNote(page: Page) {
   await expect(notes.getByRole('listitem')).toContainText(selectedNote);
 }
 
+test('the first approved report names an untitled board', async ({ page }) => {
+  await join(page, '/', 'Report Author');
+  await page.getByRole('button', { name: 'Start a new board' }).click();
+  const title = page.getByRole('textbox', { name: 'Board title' });
+  await expect(title).toBeEmpty();
+  const note = 'Where should the onboarding flow offer a skip link?';
+  await page.getByRole('button', { name: 'Sticky note (S)', exact: true }).click();
+  await page.locator('.react-flow__pane').click({ position: { x: 120, y: 120 } });
+  const editor = page.getByRole('textbox', { name: 'Sticky note text' });
+  await editor.fill(note);
+  await editor.press('Escape');
+  await page.getByText(note, { exact: true }).click();
+  await editor.press('Escape');
+  await page.getByRole('button', { name: 'Explore privately', exact: true }).click();
+  await discussObjections(page);
+  await send(page, 'Draft a report now.');
+  const draft = page.getByRole('dialog', { name: 'Draft report' });
+  await expect(draft.getByRole('textbox', { name: 'Summary', exact: true })).toHaveValue(/onboarding flow offer a skip link.*A fix aimed at the wrong cause/);
+  await draft.getByRole('textbox', { name: 'Report title' }).fill('Onboarding skip link');
+  await draft.getByRole('button', { name: 'Approve and share' }).click();
+  await expect(title).toHaveValue('Onboarding skip link');
+  await page.reload();
+  await expect(title).toHaveValue('Onboarding skip link');
+});
+
 test('report decision sessions stay private to their owner', async ({ page, browser }) => {
   await join(page, '/', 'Decision Author');
   await page.getByRole('button', { name: 'See a finished example' }).click();
@@ -65,7 +91,7 @@ test('report decision sessions stay private to their owner', async ({ page, brow
     const denied = other.waitForResponse((response) => response.url().endsWith(`/api/explorations/${sessionId}`));
     await other.goto(sessionUrl);
     expect((await denied).status()).toBe(404);
-    await expect(other.getByText(/This private canvas belongs to someone else/)).toBeVisible();
+    await expect(other.getByText(/This private session belongs to someone else/)).toBeVisible();
     expect(other.url()).toContain(sessionId);
   } finally {
     await other.close();
@@ -77,7 +103,7 @@ test('report decision sessions stay private to their owner', async ({ page, brow
   await page.getByRole('button', { name: 'Lock decision', exact: true }).click();
   await expect(page).toHaveURL(/\/decision\//);
   await page.goto(boardUrl);
-  const rail = page.getByRole('button', { name: /Core question, 1 item/ });
+  const rail = page.getByRole('button', { name: /Problem, 1 item/ });
   await expect(rail).toBeVisible();
   if ((await rail.getAttribute('aria-expanded')) === 'false') await rail.click();
   const sessions = page.getByRole('region', { name: 'Your sessions' });
@@ -89,7 +115,7 @@ test('report decision sessions stay private to their owner', async ({ page, brow
   await page.getByRole('button', { name: 'Draft now' }).click();
   await expect(page.getByRole('textbox', { name: 'Decision', exact: true })).not.toHaveValue('');
   const draftUrl = page.url();
-  await page.getByRole('button', { name: 'Close canvas' }).click();
+  await page.getByRole('button', { name: 'Close session' }).click();
   const draftRow = sessions.getByRole('listitem').filter({ hasText: 'Draft ready' });
   await expect(draftRow).toBeVisible();
   await draftRow.getByRole('button', { name: /^Options for/ }).click();
@@ -97,7 +123,7 @@ test('report decision sessions stay private to their owner', async ({ page, brow
   await page.getByRole('menuitem', { name: 'Discard' }).click();
   await expect(draftRow).toHaveCount(0);
   await page.goto(draftUrl);
-  await expect(page.getByText(/This private canvas belongs to someone else/)).toBeVisible();
+  await expect(page.getByText(/This private session belongs to someone else/)).toBeVisible();
 });
 
 test('a typed question from the sparkle popover continues in the Agent sidebar', async ({ page }) => {
@@ -159,7 +185,7 @@ test('a typed request opens a private, compact report and the decision survives 
   const observer = await browser.newPage();
   try {
     await join(observer, privateUrl, 'Board Reader');
-    await expect(observer.getByText(/This private canvas belongs to someone else/)).toBeVisible();
+    await expect(observer.getByText(/This private session belongs to someone else/)).toBeVisible();
     await observer.goto(boardUrl);
     await expect(observer.getByRole('application', { name: 'Board canvas' })).toBeVisible();
     await observer.getByRole('button', { name: 'Fit to content' }).click();

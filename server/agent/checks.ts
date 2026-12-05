@@ -325,7 +325,7 @@ export function checkPlan(m: ModelPlan, c: AgentContext): AgentPlan {
 
   for (const id of reservedSkipped) {
     const n = c.notes.find((x) => x.id === id)!;
-    warnings.push({ noteId: id, text: `${n.reservedByName ?? 'Someone'} is exploring "${short(n.text, 40)}" in a private canvas, so it stays where it is.` });
+    warnings.push({ noteId: id, text: `${n.reservedByName ?? 'Someone'} is exploring "${short(n.text, 40)}" in a private session, so it stays where it is.` });
   }
 
   const noteState: AgentPlan['noteState'] = {};

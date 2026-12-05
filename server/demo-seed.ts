@@ -130,7 +130,7 @@ export function seedCase(doc: Y.Doc, kind: CaseKind, makeId: () => string = rand
   const f = PEOPLE.facilitator;
   type Pos = ReturnType<typeof slot>;
   const note = (id: string, text: string, color: StickyColor, pos: Pos, by: { id: string; name: string; color: string }, t: number, origin: 'human' | 'ai' = 'human') =>
-    writeNote(doc, { id, text, color, x: pos.x, y: pos.y, sectionId: pos.sectionId, authorId: by.id, authorName: by.name, authorColor: by.color, origin, createdAt: t });
+    writeNote(doc, { id, text, color, x: pos.x, y: pos.y, sectionId: pos.sectionId, authorId: by.id, authorName: by.name, authorColor: by.color, origin, source: origin === 'ai' ? 'chat' : undefined, createdAt: t });
   const at = (sectionId: string, i: number, row = 0) => slot(sections, sectionId, i, row);
 
   doc.transact(() => {

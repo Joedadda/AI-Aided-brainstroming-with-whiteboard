@@ -53,7 +53,8 @@ export const TASKS = {
   // Meeting addendum 4. Condense makes the chip title and summary; session builds the draft.
   meetingCondense: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 700 },
   // DeepSeek with reasoning off (reasoning bills as output). glm5.3-flash cannot go below 'low'.
-  meetingSession: { primary: MODELS.deepseek, fallback: MODELS.glm, reasoning: 'off', maxTokens: 3500, temperature: 0.3 },
+  // 8000: next steps and left-out topics are returned too (design review, 5 Dec); 3500 cut long meetings off mid-answer.
+  meetingSession: { primary: MODELS.deepseek, fallback: MODELS.glm, reasoning: 'off', maxTokens: 8000, temperature: 0.3 },
   // Whiteboard agent (Whiteboard_Agent_PRD 6.2). The plan is one structured call; ideas are 3 parallel calls.
   agentPlan: { primary: MODELS.deepseek, fallback: MODELS.glm, reasoning: 'off', maxTokens: 3500, temperature: 0.2 },
   agentIdeas: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'low', maxTokens: 600 },

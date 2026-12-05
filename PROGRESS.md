@@ -2,7 +2,153 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated: Thu 26 Nov 2026 (sticky-note AI attribution).
+Last updated: Sat 5 Dec 2026 (meeting and report wording).
+
+## Meeting and report wording, Sat 5 Dec
+
+- The meeting prompt asks for one question the team can answer. Draft validation and the review sheet remove the known trailing "and what still needs to be clarified" clause from suggestions. Existing board Problems are untouched.
+- The report prompt and output schema ask for a specific proposal, finding or concern in the first sentence. The offline report now leads with what was discussed and the main takeaway rather than a description of the chat.
+- Typecheck and all 49 unit tests passed. Two targeted Chrome tests passed with mock AI, covering the cleaned Problem field and the report summary with a concrete topic and objection. Live model phrasing is unverified.
+
+## Design scope for meeting import, Sat 5 Dec
+
+The user wants to prioritise product experience and avoid spending much of the prototype on latency tuning. Keep live speed as an observed limitation. For design evaluation, check whether the suggested Problem is answerable and whether people understand the wait, can continue using the board, and can find the draft or retry. No app changes or tests in this turn.
+
+## Meeting wording and timing recap, Sat 5 Dec
+
+Explained the two-part suggested Problem question and the 50 to 60 second live meeting build recorded below. The 10 to 11 second draft-call measurements are from separate runs, so they do not account for the slow build. No app changes or tests in this turn.
+
+## Design review fixes and offline recheck, Sat 5 Dec
+
+- Meeting excerpts in the review sheet and on placed notes show the speaker when there is one. Unnamed excerpts show the text without a generated part number. The Problem prompt asks for one focused question, and the fallback uses one topic.
+- The sticky toolbar icon uses the same paper colour as the placement preview and new note. The first approved report supplies the title for an untitled board. Report summaries are prompted to lead with the topic and outcome in plain language.
+- The offline meeting mock now picks up explicit action items and named commitments. It still uses canned rules for the demo.
+- Verified in Chrome on isolated local ports with mock AI. All 11 Playwright tests and 48 unit tests passed, plus typecheck. Checks included a short pasted WebVTT meeting, its next step, Add to board, one Undo, Add them with controlled overflow, keyboard review and focus return, report naming after reload, and a second profile reading shared context while its draft request receives 404. A separate run paired a controlled conflict with a decision locked through the board UI. Stopping the actual local API mid-stream and restarting it showed Try again and reopened a complete draft on retry.
+- Latency check used historical timing rows without sending data. The three latest successful meeting draft calls in the demo database took about 10 to 11 seconds at 3,577 to 3,684 output tokens. The handoff describes a separate 50 to 60 second end-to-end build. The consent check blocked a new live timing run because it would send a bundled transcript to Sarvam. Model limits and coverage rules stay as written until a comparable live run can measure the slow case. Live report and Problem phrasing also remain to verify. See the offline follow-up in `docs/design-review-steve-jobs.md`.
+
+## Design review task recap, Sat 5 Dec
+
+Cross-checked the open design review tasks in the handoff below against the original review and the subsequent meeting fixes. Reported the remaining fixes, browser checks and re-review to the user. No app changes or tests in this turn.
+
+## Codex documentation review, Sat 5 Dec
+
+The user asked Codex to read the Markdown in `Prototype`. Scanned 665 Markdown files, including hidden skill references, backups and installed dependency docs. Reviewed the project document index, build and meeting specs, project background and recent handoff for working context. No app changes or tests in this turn.
+
+## Hand-off to Codex: Steve Jobs review leftovers, Sat 5 Dec (no code change)
+
+User is moving to Codex. Listed what is left from `docs/design-review-steve-jobs.md`: "Part 50:" source label and the long two-part suggested Problem question (meeting review, not fixed); sticky tool icon yellow but note green; board stays "Untitled board" after an approved report; awkward report summary wording; one-minute meeting build. Unverified: Add to board and "Add them" after the sheet redesign, Undo after placing, .vtt or speaker transcript, short meeting, offline mock (no next steps), keyboard-only sheet, conflict lines, second window privacy, real server restart mid-build. Then re-run both reviews to rescore. "!" badge kept by user choice. Nothing committed; another session was editing files at the same time.
+Codex install: `npx skills add https://github.com/wondelai/skills --skill steve-jobs-design-review --agent codex`.
+
+## Dropped AI streams no longer hang, Sat 5 Dec
+
+Fix for the stuck "Drafting the session..." (user: "Yes, fix it"). Backup of the two files in `backups/pre-sheet-simplify-2026-12-05/`.
+- `server/index.ts` `sse()`: writes a `: ping` comment every 10 s and stops on close or end. Covers every stream built with it (meeting build, private chat, opinions). The agent route has its own stream and is unchanged.
+- `src/lib/api.ts` `stream()`: if nothing arrives for 30 s it aborts the request and cancels the read, and throws "The connection dropped while the AI was working. Nothing was lost. Try again." The overall time limit is unchanged. Reading moved into `readStream()`.
+- The meeting chip already shows any build error with "Try again", so no UI change was needed.
+Checked on `build-demo`: a build with a response that never sends anything ended after 33 s with that message and Try again; a real build of the user's meeting took about 60 s and finished (20 next steps), so the heartbeat keeps long builds alive. Typecheck, `npm test` 48/48, `npm run test:e2e` 9/9. Not checked: a real server restart mid-build (the case first seen), private chat and opinions under a drop. Not committed.
+
+## Meeting review sheet simplified, Sat 5 Dec
+
+Rest of the meeting import review (user: "Yes, simplify it"). Backup: `backups/pre-sheet-simplify-2026-12-05/`.
+- `src/screens/MeetingSheet.tsx`: one-screen summary (counts, "Drafted by AI...", board name in one sentence); left-out points box ("Add them"); problem box grows to fit; decisions under "Decisions, locked when added" with one checkbox each (ticked locks, unticked is left out; "Start locked" and "Locks section" removed, section locking now follows the draft); Next steps and each section are folded groups (one checkbox for the group, indeterminate when partly ticked, title and count, open to see notes and rename the section). Notes are plain text that turns into a box on click (Enter or Escape to finish, focus returns). Only questions carry a tag. "From the meeting" shows only when the note is not just its source line (word overlap under 80%). Footer: "Adds N notes and locks N decisions. Undo takes it all back."
+- `src/lib/meeting.ts`: the sheet never opens by itself. With the Context panel open the chip shows "Draft ready, Review"; otherwise the existing toast.
+- `e2e/sticky-note.spec.ts`: clicks Review before checking the problem.
+Checked on `build-demo` with real clicks: rebuilt the user's meeting on board `spXCedepRDNLEA` (no auto-open; sheet fits one screen: 7 checkboxes, 11 buttons, 0 text boxes, was 32 / 31 / 29); unticking a note gives "3 of 4" and an indeterminate group tick; edit and Escape work; the older draft on `1Vp5JJI9BR6bRd` shows problem and decisions on one screen. Nothing added to either board this time. Typecheck, `npm test` 48/48, `npm run test:e2e` 9/9. Not checked: Add to board after the redesign (the earlier run placed fine; the add logic only changed for decisions), keyboard-only use, a meeting with a conflict line, Add them in the new layout.
+
+## Meeting import: nothing dropped silently, next steps kept, Sat 5 Dec
+
+Meeting review fix 1 (user: "Yes, fix that first"). Backup: `backups/pre-meeting-steps-2026-12-05/`.
+- `shared/meeting-schema.ts`: drafts carry `nextSteps` (owner, text, sourceIds) and `moreTopics` (title, notes); the model schema asks for both.
+- `server/prompts.ts` session prompt: nothing the meeting covered may be lost; every action item goes in `nextSteps` (rule 13), every topic that does not fit goes in `moreTopics`.
+- `server/meeting/draft.ts`: notes trimmed by the 6 section / 8 per section / 25 note caps now move to `moreTopics` under their section title instead of being dropped. Next steps are checked (real source ids, no repeats, max 40) and not counted in the caps. New unit test in `draft.test.ts`.
+- `server/models.config.ts`: `meetingSession` maxTokens 3500 to 8000; 3500 cut the longer answer off mid-JSON.
+- `src/screens/MeetingSheet.tsx`: summary line counts next steps; a box says "N more points from the meeting did not fit this draft, under ..." with "Add them too", which merges points into the matching section or adds a new one; a "Next steps" group under Decisions (rows "Owner: task"), placed on the board as a "Next steps" section.
+Checked live on `build-demo` with the user's marketing notes (board `spXCedepRDNLEA`): draft showed 25 notes in 6 sections, 3 decisions, 20 next steps and "25 more points ... did not fit"; Add them too gave 50 notes in 8 sections with no duplicate sections; Add to board placed 9 sections (70 notes incl. Next steps 20) and 3 locked decisions. Build took about 50 seconds. Typecheck, `npm test` 48/48, `npm run test:e2e` 9/9. Not checked: Undo after placing, a spoken transcript, a short meeting, the offline mock (it returns no next steps).
+**Found while testing:** another session was editing files at the same time (`server/demo-seed.ts`, `shared/ydoc.ts`, `src/styles.css`, `src/canvas/LockPanel.tsx`, `src/lib/agent-apply.ts`, `src/lib/board.ts`, `src/lib/conversation.ts`, `shared/types.ts` are not this session's changes). Its save restarted the API mid-build, and the sidebar then stayed on "Drafting the session..." until reload: the client does not notice a dropped build stream. Not fixed.
+
+## Design review of the meeting import, Sat 5 Dec (no code change)
+
+User asked to extend the Steve Jobs review to the meeting import, especially the review sheet, using their pasted marketing meeting notes (about 9,000 characters, 14 topics, 20 next steps, 3 decisions). Ran it live on `build-demo` (new blank board `1Vp5JJI9BR6bRd` in `data/demo.db`; text set into the box from script, submit by real click). Appended a second review to `docs/design-review-steve-jobs.md`: NOT DONE, 3/10.
+Main finding: `CAPS` in `server/meeting/draft.ts` (6 sections, 25 notes) silently dropped 8 topics and all 20 next steps, with no message. Sheet: 29 text boxes, 32 checkboxes, 31 buttons, about five screens; every note tagged "Idea"; "From the meeting" repeats the line as "Part 50:"; 4 clipped boxes; the sheet opens by itself. Nothing added to the board (closed the sheet); the meeting chip and summary remain on that test board. Not checked: Add to board, Undo, unticking, transcripts, short meetings.
+
+## AI notes say how they were added, Sat 5 Dec
+
+User approved the labels ("Yes, as proposed"). Changes:
+- `shared/types.ts`: `NoteSource = 'meeting' | 'chat' | 'agent' | 'answer'` and `NOTE_SOURCE_LABEL` (From meeting, Private brainstorm, Agent, Ask AI answer). `Card.source` uses it.
+- `shared/ydoc.ts`: `writeNote` stores `source` for chat/agent/answer; `readNote` reads it back. Meeting notes unchanged.
+- Writers set it: `placeChatIdea` (chat), `applyPlan` (agent), `AnswerPanel` Save as note (answer), `board.addNote` passes it through, `server/demo-seed.ts` seed AI notes = chat (Private brainstorm). Meeting placement already wrote `meeting`.
+- `src/canvas/nodes.tsx`: the top row only shows locks now (From meeting tag removed from it). The bottom line is the author for people's notes, otherwise the label (`noteByline`), with "AI" for older notes without a source. Defaults I picked for the open questions: the placer's name is in a tooltip ("Placed by ...") and the aria label; on meeting notes the bottom "From meeting" is the button that opens the source lines, pop-up now opens above the note; the "· Question/Decision" kind suffix was dropped.
+- `src/canvas/BoardCanvas.tsx`: aria label "<label>, placed by <name>: <text>".
+- Backup: `backups/pre-note-source-2026-12-05/`.
+- User decision, same day: "Keep them" for these defaults (name in the tooltip, From meeting on the bottom line opens the source lines, no kind suffix). Settled.
+
+**Checked** on `build-locked` (5201), finished example: 3 seed notes read Private brainstorm; an Agent idea placed with Place on board reads Private brainstorm; a meeting session added 10 notes reading From meeting, no top tag, a real click opens the passage pop-up above and does not start editing; an applied Agent plan added 2 notes reading Agent. Typecheck OK, `npm test` 48 pass, `npm run test:e2e` 7 passed (9 earlier today; another session has been editing e2e files, count not chased).
+
+**Not checked:** Ask AI then Save as note (label set in code only), a note both locked and from a meeting, older boards with AI notes that have no source (should read AI). Not committed.
+
+## Where AI notes come from: list for the user to vet, Sat 5 Dec (no code change)
+
+User: drop the "From meeting" tag on notes; the only non-user text on a note should be the bottom line, which now says "AI" (`nodes.tsx`, `card.origin === 'ai' ? 'AI' : card.author`). Replace "AI" with where the note came from, e.g. "From meeting", "Private brainstorm". Step 1 was to list every way, before changing labels. Found (every `origin: 'ai'` write):
+1. Meeting session: Context, Meeting, build, review sheet, Add to board (`board.placeSession`, `src/lib/board.ts`). Notes carry `source: 'meeting'`.
+2. An idea from a chat, placed with "Place on board" or dragged: sidebar Agent or the private session page (`placeChatIdea`, `src/lib/conversation.ts`, via `AgentChat` and `placeSuggestion` in `BoardCanvas.tsx`).
+3. An Agent board change, reviewed and applied: new notes (`addNotes`) and ticked ideas (`proposeIdeas`) in `applyPlan`, `src/lib/agent-apply.ts`. Moved notes keep their author.
+4. Ask AI about selected notes, then "Save as note" in the Answer panel (`AnswerPanel`, `src/canvas/Dock.tsx`).
+5. Seeded AI notes on the finished example (3, `{ ai: true }` in `server/cases/split-buddy.ts`).
+6. Older notes with no recorded way (fallback).
+Not notes: AI board title, large-idea section, reports.
+Proposed labels (sent to the user): From meeting, Private brainstorm, Agent, Ask AI answer, Private brainstorm (seed), AI (fallback). Open questions put to the user: keep the placer's name too; where the meeting source lines go once the From meeting tag is removed (only that tag opened them). Implementation will need a `source` value per way (today only `'meeting'` exists, in `shared/types.ts` and `shared/ydoc.ts`).
+
+## Flat sticky notes and an icon-only lock, Sat 5 Dec
+
+User sent two screenshots: a note with a "LOCKED" pill above "From meeting", and a FigJam note.
+- **Lock on notes:** `LockedPill` (`src/canvas/LockPanel.tsx`) has a new `iconOnly` prop: a 24 px square with the lock alone, same pop-up, same screen-reader label ("Locked decision: ..."). Notes use it; sections keep the "Locked" word (not asked). The note's top row no longer wraps (`flex-wrap` removed in `nodes.tsx`), so the order is decision lock, private-session lock, then From meeting, side by side. Same for any note, AI or person.
+- **Flat notes, FigJam style:** in `src/styles.css` the note is one flat fill with square corners and a soft shadow underneath. Removed: the per-note tilt (`tiltFor` in `nodes.tsx`), the curled-corner shadow, the bottom gradient, the curved bottom-right corner, the adhesive strip and the 1 px hover lift. Top padding 26 to 18 px, since the strip is gone. Dragging still deepens the shadow, with no size change.
+- Backup: `backups/pre-flat-notes-2026-12-05/`.
+
+**Checked** on `build-locked` (5201), new finished example, 1440x900: 58 notes compute no transform, plain fill, 0 radius and the new shadow; all 8 locked notes show the icon with no text; a real click on a note's lock opened the decision pop-up. Typecheck, `npm test`, `npm run test:e2e` 9/9 pass. No console errors.
+
+**Not checked:** a note that is both locked and from a meeting (no such note on the test board; the row is two small items on one line in 200 px, so it should fit), the drag shadow by eye, sections with a lock. Not committed.
+
+## Unfilled buttons flat until hover, Sat 5 Dec (no code change)
+
+User answered an old question from the 25 Nov tactile turn: "Flat until hover". Already built in an earlier session: `src/styles.css` has no resting shadow for `.key-quiet`; it gets `--key` only on hover (fine pointer) and `--key-down` when pressed or its pop-up is open. Checked by reading the CSS only, not in the browser. Nothing changed.
+
+## Review items 2 to 4: question once, one name, short path to a report, Sat 5 Dec
+
+User asked for everything except the "!" badge fix (they do not want a text tag there; the "!" stays). Phone screen dropped earlier.
+- **Question shown once:** new `problemInView` in `src/store.ts`, set from the viewport in `src/canvas/BoardCanvas.tsx` (`trackProblem`: card at least half on screen and zoom 0.5 or more). The sidebar's first panel (`BoardPanel`, `src/canvas/Dock.tsx`) shows the editable question only when the card is not readable, or while someone is typing in it; otherwise "The question is on the board." The panel, rail button and sidebar field are now called "Problem" (was "Core question").
+- **One name:** "private canvas" became "private session" in every user-facing string: tab title, report byline, session header, errors (client and server), "Close session", "Open private session", note tooltip, Reports empty state, start page line, empty-report summary, agent warning. "Explore privately" (the button) and "Agent" (the AI) stay. Code names (routes `/canvas/`, files) unchanged.
+- **Short path:** already worked from another session's rework: the sidebar Agent runs a private session on the whole board with no notes, and "Draft a report" in it opens the draft. Checked live on a blank board: question, Agent, ask, "Draft a report", draft opened (about 6 steps). Added: once the Agent has replied, its typed suggestions include "Draft a report" (`src/canvas/AgentChat.tsx`).
+- e2e tests updated for the new names. Backup: `backups/pre-review-rest-2026-12-05/`.
+Checked on `build-demo` with real clicks at 1440x900: blank board shows the note line; zoomed out to 0.33 the sidebar shows the field; typing in it; Agent answer on a notes-free board; report drafted with the new byline; suggestion cycle includes "Draft a report". Typecheck, `npm test` 47/47, `npm run test:e2e` 9/9. Not checked: panning the card away (only zoom tested), the finished example sidebar, approving that report. Not committed.
+
+## Remaining review items explained, Sat 5 Dec (no code change)
+
+User: no phone screen needed (dropped from the list). Asked for detail and suggested fixes on the rest. Suggested: (1) sidebar shows the question only when the Problem card is off screen, else drop it and keep "Find Problem card"; (2) one name, "private session", across UI copy (now mixes "private canvas", "Agent", "Your sessions", "Explore privately"); (3) shorten steps to a first report by letting the Agent start a private session on the whole board without a selected note; (4) replace the "!" badge with a text "Example" badge. Waiting on the user to pick.
+
+## Review cuts: start page and coming-soon boxes, Sat 5 Dec
+
+Design review cuts 1 and 2 (user: "Yes, cut them"). `src/screens/Home.tsx`: two buttons up front (Start a new board, See a finished example); "More demo boards" underlines on hover and shows Start a sample case and Start mid-session (small) with one line of explanation. The long paragraph is gone. Removed Image/Voice "Coming later" (`src/canvas/Dock.tsx`) and Wispr Flow / Granola "Coming soon" (`src/canvas/MeetingContext.tsx`). The e2e tests now click "More demo boards" first; `docs/demo-script.md` intro and the "Start mid-session" step updated.
+Checked on `build-demo` with real clicks: start page, the link reveals both buttons, Context panel has no coming-soon boxes. Meeting view not looked at (code removed). Typecheck, `npm test` 47/47, `npm run test:e2e` 9/9. Not committed.
+
+## Finished example opens on its outcome, Sat 5 Dec
+
+Design review fix 2 (user: "Yes, do that"). `src/canvas/BoardCanvas.tsx`, first-frame effect: on a board of kind `example` with reports, the view opens with the Reports and Decisions columns at the top left, zoomed to fit both across (between 0.6 and 1). Other boards keep the old framing; Fit still shows everything; the question stays in the sidebar.
+Checked on `build-demo` with a new finished example at 1440x900: Reports 3 and Decisions 6 open readable at full size. Typecheck passes, `npm test` 47/47, `npm run test:e2e` 9/9. Not checked: smaller windows (1024 wide), the mid-session board (unchanged). Not committed.
+
+## Review fixes: board not found, connection error wording, Sat 5 Dec
+
+From the design review (user said "Yes, fix both"). `src/App.tsx`: when the board server refuses the board (status `refused`), the app shows a "This board was not found" page with "Go to the start", and hides the board header items; tab title "Board not found". `src/lib/api.ts` and `src/lib/agent.ts`: "Could not reach the server. Check that it is running..." is now "Could not connect. Check your internet connection and try again." A refused profile token would show the same not-found page (not separately handled).
+Checked on `build-demo` (5221) with real clicks: `/b/doesnotexist` shows the page; the button returns home; an existing board then opens normally; a forced fetch failure in the Agent shows the new wording. Typecheck passes, `npm test` 47/47, `npm run test:e2e` 9/9. Not committed.
+
+## Steve Jobs design review, Sat 5 Dec
+
+Asked to run the review on the current product. Written to `docs/design-review-steve-jobs.md`: NOT DONE, 4/10. Top fixes: a bad board link stays on "Loading the board"; the finished example opens zoomed into a corner; ten steps to the first report; developer wording in the connection error. Cuts proposed: two start buttons, the coming-soon boxes, the duplicate question, extra names. No app code changed and nothing proposed has been approved by the user.
+Checked in the app on `build-demo` (port 5221, `data/demo.db`, live AI): join, blank board, note, private session, report, approve, finished example, forced fetch failure, bad link, 375px width. Left behind: two test boards in `data/demo.db`. Not tried: two people, meeting import, locks, Decide flow, keyboard only. No tests run.
+
+## Installed skill: steve-jobs-design-review, Sat 5 Dec
+
+Asked to install it (`npx skills add https://github.com/wondelai/skills --skill steve-jobs-design-review`). Installed at project level in `.claude/skills/steve-jobs-design-review/` (SKILL.md and 5 reference files, all Markdown); `skills-lock.json` gained its entry and had its keys reordered, no other values changed in the diff read. The installer rated it Safe / 0 alerts / Low Risk. Read SKILL.md in full and keyword-scanned the references; found nothing that asks to run commands or reach outside. Its book links carry an Amazon affiliate tag. No app code changed; no tests run. Not committed.
 
 ## Sticky-note AI attribution, Thu 26 Nov
 
@@ -1139,7 +1285,13 @@ TypeScript, the production bundle, and the diff check passed. Browser interactio
 
 ## Next steps
 
+- Verify generated report and Problem copy on a live example when available. Observe the waiting and recovery experience during a user test. Leave model latency tuning outside the current design pass. The offline follow-up and browser results are near the top of this log.
+
+0. AI note labels are in and the defaults are approved. Still to check in the browser: Ask AI, Save as note reads "Ask AI answer"; a note both locked and from a meeting. Not committed.
+-3. Design review (5 Dec): all items done except the "!" badge (user keeps it). `docs/demo-script.md` step 7 renamed; other docs may still say "private canvas".
+-2.5 Meeting import review (5 Dec): all fixes done, including dropped builds. Still open: a long meeting takes about a minute to draft.
 - Shut down the prototype's shared test launcher on 26 Nov. Verified no Funnel route, no listeners on the test ports, and no connection to the former public HTTPS URL.
+- Rechecked on 5 Dec. Funnel reported `No serve config`, none of the prototype test or rehearsal ports were listening, and the former public hostname did not resolve.
 
 - Railway preparation adds a Dockerfile and `npm start`. In production, Express serves the built frontend and API on Hocuspocus's HTTP server, using Railway's `PORT`. Mount a volume at `/data`, set `DATABASE_PATH=/data/app.db`, and set the server-side `SARVAM_API_KEY` on Railway. The local development launchers still work with their existing settings, and the local test launcher accepts `mock` for offline AI replies. The production build passed. The container itself has not been built locally because Docker Desktop's engine is unavailable.
 

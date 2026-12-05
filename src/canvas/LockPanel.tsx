@@ -304,7 +304,8 @@ export function LockDecision({
  * decision in force came from. It always carries the word, so it does not read as the private-canvas
  * note lock (icon only). Click or Enter opens the decision with Unlock.
  */
-export function LockedPill({ d }: { d: Decision }) {
+/** iconOnly: on a sticky note the lock alone is enough (user request, 5 Dec); sections keep the word. */
+export function LockedPill({ d, iconOnly = false }: { d: Decision; iconOnly?: boolean }) {
   const me = useProfile((s) => s.profile?.userId);
   return (
     <Popover.Root>
@@ -315,12 +316,12 @@ export function LockedPill({ d }: { d: Decision }) {
             title={`Locked decision: ${d.text}`}
             aria-label={`Locked decision: ${d.text.trim().replace(/[.!?]+$/, '')}. Locked by ${d.lockedByName}.`}
             onDoubleClick={(e) => e.stopPropagation()}
-            className="nodrag pressable key-tint inline-flex h-6 shrink-0 items-center gap-1 rounded-sm bg-ink/[0.08] px-1.5 text-[11px] font-semibold tracking-wide text-ink uppercase hover:bg-ink/[0.13]"
+            className={cx('nodrag pressable key-tint inline-flex h-6 shrink-0 items-center gap-1 rounded-sm bg-ink/[0.08] text-[11px]', iconOnly ? 'w-6 justify-center' : 'px-1.5', ' font-semibold tracking-wide text-ink uppercase hover:bg-ink/[0.13]')}
           />
         }
       >
         <LockGlyph className="size-3.5" />
-        Locked
+        {!iconOnly && 'Locked'}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={8} side="bottom" align="start" collisionPadding={12}>
@@ -360,7 +361,7 @@ export function ReportLinkList({ ids, heading }: { ids: string[]; heading?: stri
             <button
               type="button"
               onClick={() => go({ name: 'report', boardId, reportId: r.id })}
-              className="text-left text-accent underline decoration-accent/30 underline-offset-2 hover:decoration-accent"
+              className="text-left text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
             >
               {r.body.title}
             </button>

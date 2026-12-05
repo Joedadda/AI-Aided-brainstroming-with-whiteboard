@@ -39,8 +39,8 @@ export function ReportHeader({
         <span className="flex items-center gap-1.5 text-[13px] text-ink-3">
           {whoColor && <span aria-hidden className="size-2.5 rounded-full" style={{ background: whoColor }} />}
           {status === 'approved'
-            ? `${who}'s private canvas · drafted with AI, ${edited ? 'edited and approved' : 'approved'} by ${who} on ${fmt(at)}`
-            : `${who}'s private canvas · drafted by AI on ${fmt(at)}${edited ? ', edited by you' : ''}. Only you can see it until you approve it.`}
+            ? `${who}'s private session · drafted with AI, ${edited ? 'edited and approved' : 'approved'} by ${who} on ${fmt(at)}`
+            : `${who}'s private session · drafted by AI on ${fmt(at)}${edited ? ', edited by you' : ''}. Only you can see it until you approve it.`}
         </span>
       </div>
       {titleField ?? (
@@ -54,7 +54,7 @@ export function ReportHeader({
             Selected notes <span className="font-normal text-ink-3 tabular-nums">{notes.length}</span>
           </summary>
           {onShowNotes && notes.length > 1 && (
-            <button type="button" onClick={() => onShowNotes(notes.map((n) => n.id))} className="mt-2 text-[13px] font-medium text-accent hover:underline">
+            <button type="button" onClick={() => onShowNotes(notes.map((n) => n.id))} className="mt-2 text-[13px] font-medium text-ink hover:underline">
               Show all on the board
             </button>
           )}

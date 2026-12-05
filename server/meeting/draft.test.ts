@@ -27,6 +27,16 @@ test('markdown and bullet prefixes are stripped', () => {
   assert.deepEqual(d.sections[0].notes.map((n) => n.text), ['Bold idea one', 'Second idea code', 'Third idea']);
 });
 
+test('a generic second clause is removed from a suggested Problem question', () => {
+  const problem = 'How can we make the skip link easier to find';
+  const d = checkDraft({
+    title: 'Onboarding',
+    problem: `${problem}, and what still needs to be clarified before the next review?`,
+    sections: [{ title: 'Skip link', notes: [note('Review the welcome screen'), note('Check skip link placement', ['S2']), note('Test at the next review', ['S3'])] }],
+  }, segs);
+  assert.equal(d.problem, `${problem}?`);
+});
+
 test('near duplicates are removed', () => {
   const d = checkDraft(
     {
@@ -138,4 +148,34 @@ test('meeting decisions: real ids only, capped at 5, no duplicates of each other
   assert.equal(d.decisions![0].sectionIndex, 0);
   assert.ok(!d.decisions!.some((x) => /invite step|No source/.test(x.text)));
   assert.equal(d.decisions!.filter((x) => x.text === 'Android release by day six').length, 1);
+});
+
+test('notes trimmed by the caps move to moreTopics, and next steps are all kept', () => {
+  const many = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => note(`${prefix}${i} item${i} thing${i}`, [`S${(i % 10) + 1}`]));
+  const d = checkDraft(
+    {
+      title: 'T',
+      problem: '',
+      sections: [
+        { title: 'A', notes: many('Alpha', 10) },
+        { title: 'B', notes: many('Beta', 8) },
+        { title: 'C', notes: many('Gamma', 8) },
+        { title: 'D', notes: many('Delta', 2) },
+        { title: 'E', notes: many('Epsilon', 2) },
+        { title: 'F', notes: many('Zeta', 2) },
+        { title: 'G', notes: many('Eta', 3) },
+      ],
+      nextSteps: Array.from({ length: 22 }, (_, i) => ({ owner: i % 2 ? 'Disha' : '', text: `Do task ${i + 1}`, sourceIds: ['S1'] })),
+      moreTopics: [{ title: 'LinkedIn', notes: [note('LinkedIn plan is late', ['S9'])] }],
+    },
+    segs,
+  );
+  const kept = d.sections.reduce((a, s) => a + s.notes.length, 0);
+  const spilled = (d.moreTopics ?? []).reduce((a, t) => a + t.notes.length, 0);
+  assert.equal(kept, 25);
+  assert.equal(kept + spilled, 10 + 8 + 8 + 2 + 2 + 2 + 3 + 1);
+  assert.ok(d.moreTopics!.some((t) => t.title === 'G'));
+  assert.ok(d.moreTopics!.some((t) => t.title === 'LinkedIn'));
+  assert.equal(d.nextSteps!.length, 22);
+  assert.equal(d.nextSteps![1].owner, 'Disha');
 });

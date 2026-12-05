@@ -13,6 +13,7 @@ import { ProfileCard } from './screens/ProfileCard.tsx';
 import { ReportView } from './screens/ReportView.tsx';
 import { useStore } from './store.ts';
 import { Badge } from './ui/Badge.tsx';
+import { Button } from './ui/Button.tsx';
 import { BoardTitle, ConnectionState, People, ProfileMenu, ShareLink } from './ui/BoardHeader.tsx';
 import { Tooltip, TooltipProvider } from './ui/Tooltip.tsx';
 
@@ -50,20 +51,23 @@ export function App() {
     ? s.decisions.find((d) => d.id === route.decisionId)?.text ?? (route.decisionId === 'legacy' ? s.meta.decision?.title : undefined)
     : undefined);
   const boardTitle = useStore((s) => s.meta.title);
+  // The board server refuses unknown boards: show a page that says so, not an endless "Loading".
+  const notFound = useStore((s) => s.status === 'refused') && Boolean(boardId);
 
   // Client-side route changes reset nothing, so do it by hand: a title per view, and focus to its heading.
   const routeKey = route.name === 'home' ? 'home' : route.name === 'board' ? 'board' : route.name === 'canvas' ? route.explorationId : route.name === 'decision' ? route.decisionId : route.reportId;
   const firstRender = useRef(true);
   useEffect(() => {
-    const view =
-      route.name === 'home' ? 'Start' : route.name === 'board' ? boardTitle || 'Untitled board' : route.name === 'canvas' ? 'Private canvas' : route.name === 'decision' ? (decisionTitle ?? 'Decision') : (reportTitle ?? 'Report');
+    const view = notFound
+      ? 'Board not found'
+      : route.name === 'home' ? 'Start' : route.name === 'board' ? boardTitle || 'Untitled board' : route.name === 'canvas' ? 'Private session' : route.name === 'decision' ? (decisionTitle ?? 'Decision') : (reportTitle ?? 'Report');
     document.title = `${view} · Split, Explore, Merge`;
     if (firstRender.current) {
       firstRender.current = false;
       return;
     }
     if (route.name === 'board') requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-route-focus]')?.focus());
-  }, [routeKey, reportTitle, decisionTitle, route.name, boardTitle]);
+  }, [routeKey, reportTitle, decisionTitle, route.name, boardTitle, notFound]);
 
   if (!profile) {
     return (
@@ -99,7 +103,7 @@ export function App() {
             >
               S
             </a>
-            {boardId && (
+            {boardId && !notFound && (
               <>
                 <span aria-hidden className="h-5 w-px bg-line" />
                 <BoardTitle boardId={boardId} />
@@ -107,7 +111,7 @@ export function App() {
             )}
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            {boardId && <ConnectionState />}
+            {boardId && !notFound && <ConnectionState />}
             {mockAI && (
               <Tooltip label="No AI key on the server, so the AI replies are canned. Add SARVAM_API_KEY to .env for live replies.">
                 <span tabIndex={0} className="cursor-default">
@@ -115,14 +119,16 @@ export function App() {
                 </span>
               </Tooltip>
             )}
-            {boardId && <People />}
-            {boardId && <ShareLink boardId={boardId} />}
+            {boardId && !notFound && <People />}
+            {boardId && !notFound && <ShareLink boardId={boardId} />}
             <ProfileMenu />
           </div>
         </header>
         {/* scroll-pt clears the report view's sticky back bar for focused elements. */}
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pt-16">
-          {route.name === 'home' ? (
+          {notFound ? (
+            <BoardNotFound />
+          ) : route.name === 'home' ? (
             <Home />
           ) : route.name === 'board' ? (
             <BoardCanvas key={route.boardId} boardId={route.boardId} />
@@ -142,5 +148,17 @@ export function App() {
         </main>
       </div>
     </TooltipProvider>
+  );
+}
+
+function BoardNotFound() {
+  return (
+    <div className="screen-enter flex flex-1 flex-col items-center justify-center gap-4 px-8 text-center">
+      <h1 className="text-[17px] font-semibold">This board was not found</h1>
+      <p className="max-w-[420px] text-[14px] leading-relaxed text-ink-2">The link may be wrong, or the board was made on another computer. Ask whoever shared it to send the link again.</p>
+      <Button variant="primary" onClick={() => go({ name: 'home' })}>
+        Go to the start
+      </Button>
+    </div>
   );
 }

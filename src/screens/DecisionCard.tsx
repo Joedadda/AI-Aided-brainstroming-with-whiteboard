@@ -180,7 +180,7 @@ function DecisionRow({ d, boardId, detail = false }: { d: Decision; boardId: str
           <button
             type="button"
             onClick={() => reveal(d.sourceNoteIds)}
-            className="nodrag text-[12px] text-accent underline decoration-accent/30 underline-offset-2 hover:decoration-accent"
+            className="nodrag text-[12px] text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
           >
             {d.sourceNoteIds.length} {d.sourceNoteIds.length === 1 ? 'note' : 'notes'} behind it
           </button>
@@ -289,7 +289,7 @@ function AllReportLinks({ boardId }: { boardId: string }) {
             <button
               type="button"
               onClick={() => go({ name: 'report', boardId, reportId: r.id })}
-              className="text-left text-[13px] leading-snug text-accent underline decoration-accent/30 underline-offset-2 hover:decoration-accent"
+              className="text-left text-[13px] leading-snug text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
             >
               {r.body.title}
             </button>

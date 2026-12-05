@@ -213,14 +213,12 @@ export const mock = {
 
     const open_questions: ReportBody['open_questions'] = gaps.map((g) => ({ text: g }));
 
-    const parts = [
-      directions.length && `${directions.length} directions`,
-      objectionLines.length && 'the strongest objections',
-      gaps.length && 'what the notes do not cover',
-    ].filter(Boolean);
-    const summary = parts.length
-      ? `${contributor} explored ${parts.join(', ')} with the AI. ${findings[0] ? findings[0].text : 'No direction was chosen.'}`
-      : `${contributor} and the AI spoke briefly, but the conversation did not get to directions, objections or open questions, so there is little to report yet.`;
+    const focus = s.notes.find((note) => quoted(note.text));
+    const takeaway = findings[0]?.text ?? objections[0]?.reason ?? open_questions[0]?.text;
+    const summary = [
+      focus && `The discussion focused on ${q(focus.text)}.`,
+      takeaway,
+    ].filter(Boolean).join(' ') || 'The discussion is still at an early stage.';
 
     return {
       title: findings[0] ? `Directions from ${contributor}'s exploration` : `${contributor}'s exploration so far`,
@@ -237,6 +235,8 @@ export const mock = {
 // ---------- Meeting addendum 11: offline meeting replies, built from the real segments ----------
 
 type Seg = { id: string; speaker?: string; text: string };
+const actionHeading = /^(?:next steps|action items|follow[- ]ups)\s*:\s*/i;
+const namedAction = /^([A-Z][\p{L}'’-]+(?:\s+[A-Z][\p{L}'’-]+){0,2})\s+will\s+(.+)$/u;
 const STOP = new Set(['about', 'there', 'their', 'which', 'would', 'could', 'should', 'think', 'really', 'going', 'maybe', 'because', 'right', 'something', 'people', 'thing', 'things', 'these', 'those', 'where', 'other', 'still', 'first', 'after', 'before', 'being', 'every', 'never', 'actually', 'just', 'okay', 'yeah']);
 const topWord = (texts: string[]) => {
   const c: Record<string, number> = {};
@@ -244,15 +244,15 @@ const topWord = (texts: string[]) => {
   const w = Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0];
   return w ? w[0].toUpperCase() + w.slice(1) : '';
 };
-const sentencesOf = (s: Seg) =>
-  (s.text.match(/[^.!?।]+[.!?।]+|[^.!?।]+$/g) ?? [s.text]).map((t) => t.trim()).filter((t) => t.split(' ').length >= 5).map((text) => ({ text, id: s.id }));
+const sentencesOf = (s: Seg, minWords = 5) =>
+  (s.text.match(/[^.!?।]+[.!?।]+|[^.!?।]+$/g) ?? [s.text]).map((t) => t.trim()).filter((t) => t && t.split(' ').length >= minWords).map((text) => ({ text, id: s.id }));
 
 export const meetingMock = {
   condense(segments: Seg[], kind: 'transcript' | 'summary', name: string | null) {
     const speakers = [...new Set(segments.map((s) => s.speaker).filter(Boolean))];
     const topic = topWord(segments.map((s) => s.text));
     const title = name?.trim() || (kind === 'summary' ? 'Meeting summary' : 'Meeting transcript');
-    const open = segments.flatMap(sentencesOf).filter((x) => x.text.endsWith('?')).length;
+    const open = segments.flatMap((s) => sentencesOf(s)).filter((x) => x.text.endsWith('?')).length;
     return {
       title: title.split(/\s+/).slice(0, 6).join(' '),
       summary: `${speakers.length ? `${speakers.length} people talked` : 'The notes cover a discussion'}${topic ? ` mostly about ${topic.toLowerCase()}` : ''}, across ${segments.length} parts. ${open ? `${open} questions were raised and are not settled in the text.` : 'The text does not say what was left open.'}`,
@@ -265,22 +265,35 @@ export const meetingMock = {
     const third = Math.ceil(segments.length / 3);
     const parts = [segments.slice(0, third), segments.slice(third, third * 2), segments.slice(third * 2)].filter((p) => p.length);
     const used = new Set<string>();
+    // The offline demo recognises explicitly written action items and named commitments.
+    const candidates = segments.flatMap((s) => {
+      const heading = actionHeading.exec(s.text);
+      const text = s.text.slice(heading?.[0].length ?? 0).replace(/^Agreed:\s*/i, '');
+      return sentencesOf({ ...s, text }, 1).flatMap((line) => {
+        const assignment = namedAction.exec(line.text);
+        if (line.text.endsWith('?') || (!heading && !assignment)) return [];
+        return [{ owner: assignment?.[1] ?? '', text: assignment?.[2] ?? line.text, sourceIds: [line.id] }];
+      });
+    });
+    const actionIds = new Set(candidates.map((x) => x.sourceIds[0]));
     const sections = parts.map((p, i) => {
       const picks = p
-        .flatMap(sentencesOf)
+        .flatMap((s) => sentencesOf(s))
         .sort((a, c) => c.text.length - a.text.length)
+        .filter((x) => !actionIds.has(x.id) || !candidates.some((step) => step.sourceIds[0] === x.id && x.text.endsWith(step.text)))
         .filter((x) => !used.has(x.text.toLowerCase()) && (used.add(x.text.toLowerCase()), true))
         .slice(0, 5)
         .map((x) => ({ text: x.text.length > 200 ? `${x.text.slice(0, 196).trimEnd()}…` : x.text, kind: (x.text.endsWith('?') ? 'question' : 'idea') as 'idea' | 'question', sourceIds: [x.id] }));
       return { title: topWord(p.map((s) => s.text)) || ['Opening', 'Middle', 'Closing'][i], notes: picks };
     });
     const topic = topWord(segments.map((s) => s.text));
-    const firstQ = segments.flatMap(sentencesOf).find((x) => x.text.endsWith('?'));
+    const firstQ = segments.flatMap((s) => sentencesOf(s)).find((x) => x.text.endsWith('?'));
     return {
       title: b.title ? b.title : `Meeting on ${topic.toLowerCase() || 'the topic'}`.slice(0, 60),
       problem: firstQ && firstQ.text.length <= 300 ? firstQ.text : '',
       sections: sections.filter((s) => s.notes.length),
       decisions: meetingMock.decisions(segments, b),
+      nextSteps: candidates,
     };
   },
 

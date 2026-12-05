@@ -50,7 +50,7 @@ export function placeChatIdea(
   const problemRight = state.problemPosition ? state.problemPosition.x + PROBLEM_CARD_WIDTH : 0;
   const right = items.reduce((edge, item) => Math.max(edge, item.x + item.w), problemRight);
   const at = position ?? { x: right + 140, y: 100 + (state.problemPosition?.y ?? 0) };
-  const noteId = board.addNote(at, { text: idea.text, origin: 'ai' });
+  const noteId = board.addNote(at, { text: idea.text, origin: 'ai', source: 'chat' });
   if (!position) useStore.setState({ reveal: [noteId] });
   useConversation.setState((s) => ({ placed: { ...s.placed, [idea.id]: true } }));
   void api.markUsed(boardId, idea.id).catch(() => {});

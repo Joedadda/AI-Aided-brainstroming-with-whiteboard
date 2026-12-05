@@ -1,4 +1,5 @@
-import { ArrowRight, Paperclip, Users } from 'lucide-react';
+import { ArrowRight01Icon, Attachment01Icon, UserMultipleIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useAgent } from '../lib/agent.ts';
@@ -7,8 +8,8 @@ import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 
 const sources = [
-  { mode: 'meeting', title: 'Add meeting context', description: 'Bring in a meeting transcript or summary.', Icon: Users, field: 'meeting-text' },
-  { mode: 'plain', title: 'Add other context', description: 'Bring in research notes, links or files.', Icon: Paperclip, field: 'add-context' },
+  { mode: 'meeting', title: 'Add meeting context', description: 'Bring in a meeting transcript or summary.', icon: UserMultipleIcon, field: 'meeting-text' },
+  { mode: 'plain', title: 'Add other context', description: 'Bring in research notes, links or files.', icon: Attachment01Icon, field: 'add-context' },
 ] as const;
 
 export function StarterContext({ storageKey }: { storageKey: string }) {
@@ -48,7 +49,7 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
   );
 
   return (
-    <div className="nodrag nopan grid grid-cols-2 gap-x-3">
+    <div className="nodrag nopan flex flex-wrap">
       <AnimatePresence initial={false}>
         {visible.map((source) => (
           <motion.section
@@ -56,16 +57,16 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
             aria-label={source.title}
             exit={{ opacity: 0, y: reducedMotion ? 0 : -4 }}
             transition={{ duration: reducedMotion ? 0 : 0.14 }}
-            className="mt-3 flex flex-col gap-2 rounded-[14px] border border-line bg-surface px-4 py-3.5 shadow-card"
+            className="flex min-w-0 flex-1 flex-col gap-2 border-t border-line px-5 py-4 [&+section]:border-l"
           >
-            <h2 className="flex items-center gap-2 text-[13px] font-semibold">
-              <source.Icon aria-hidden size={16} className="text-ink-2" />
+            <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+              <HugeiconsIcon icon={source.icon} aria-hidden size={16} className="text-ink-2" />
               {source.title}
-            </h2>
+            </h3>
             <p className="text-[13px] leading-snug text-ink-2">{source.description}</p>
-            <div className="mt-auto flex flex-wrap items-center gap-1">
-              <Button size="sm" aria-label={source.title} onClick={() => open(source)}>
-                Add <ArrowRight aria-hidden size={14} />
+            <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
+              <Button size="sm" variant="primary" aria-label={source.title} onClick={() => open(source)}>
+                Add <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} />
               </Button>
               <Button size="sm" variant="ghost" aria-label={`Skip ${source.mode === 'meeting' ? 'meeting' : 'other'} context`} onClick={() => setDismissed((value) => [...value, source.mode])}>
                 Skip
@@ -78,7 +79,7 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
             key="sidebar-hint"
             exit={{ opacity: 0 }}
             transition={{ duration: reducedMotion ? 0 : 0.14 }}
-            className="col-span-2 mt-2 px-1 text-[13px] text-ink-2"
+            className="basis-full rounded-b-[14px] border-t border-line bg-surface-2 px-5 py-3 text-[13px] text-ink-2"
           >
             You can also add context later from the Context tab in the sidebar.
           </motion.p>

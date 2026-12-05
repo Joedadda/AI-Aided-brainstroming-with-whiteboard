@@ -98,7 +98,7 @@ export function MeetingForm({ boardId, onAdd }: { boardId: string; onAdd: () => 
               type="submit"
               aria-label="Add and build session"
               disabled={!text.trim() || busy}
-              className="pressable key-accent flex size-8 items-center justify-center rounded-[8px] bg-accent text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
+              className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-ink text-white hover:bg-ink-2 disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
             >
               <ArrowUp aria-hidden size={16} strokeWidth={2} />
             </button>
@@ -139,13 +139,6 @@ export function MeetingForm({ boardId, onAdd }: { boardId: string; onAdd: () => 
           {error}
         </p>
       )}
-      <ul className="flex flex-col gap-1.5" aria-label="Meeting tools you will be able to connect">
-        {['Wispr Flow Notetaker', 'Granola'].map((k) => (
-          <li key={k} aria-disabled className="flex h-8 cursor-not-allowed items-center justify-between rounded-sm border border-dashed border-line-strong px-2.5 text-[12px] text-ink-3">
-            {k} <span className="text-[11px]">Coming soon</span>
-          </li>
-        ))}
-      </ul>
     </form>
   );
 }
@@ -218,7 +211,7 @@ export function MeetingChipOwner({ chip }: { chip: ContextChip }) {
       ) : (
         <>
           <span className="text-[12px] text-ink-2">{built > 0 ? `Session built, ${built} ${built === 1 ? 'note' : 'notes'}` : 'Turn it into notes and sections'}</span>
-          <Button size="sm" variant="ai" className="h-7" onClick={() => void buildSession(sourceId, chip.id)}>
+          <Button size="sm" variant="primary" className="h-7" onClick={() => void buildSession(sourceId, chip.id)}>
             {built > 0 ? 'Build again' : 'Build a session'}
           </Button>
         </>

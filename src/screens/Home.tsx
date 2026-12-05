@@ -12,6 +12,8 @@ export function Home() {
   const profile = useProfile((s) => s.profile);
   const [busy, setBusy] = useState<BoardKind | null>(null);
   const [error, setError] = useState('');
+  // Design review, 5 Dec: two choices up front. The other demo boards stay one click away.
+  const [more, setMore] = useState(false);
 
   // Drop boards that no longer exist (for example the old demo boards), so the list never leads nowhere.
   useEffect(() => {
@@ -40,18 +42,12 @@ export function Home() {
       <div className="flex flex-col gap-3">
         <h1 className="text-[28px] font-semibold tracking-[-0.02em]">Hello, {profile?.name}</h1>
         <p className="max-w-[560px] text-[15px] leading-relaxed text-ink-2">
-          Frame a problem on a shared board, take notes into a private canvas to think them through with the AI, and bring back a report with reasons.
+          Frame a problem on a shared board, take notes into a private session to think them through with the AI, and bring back a report with reasons.
         </p>
       </div>
       <div className="flex flex-wrap gap-3">
         <Button variant="primary" onClick={() => void create('blank')} disabled={busy !== null}>
           {busy === 'blank' ? 'Creating…' : 'Start a new board'}
-        </Button>
-        <Button onClick={() => void create('case')} disabled={busy !== null}>
-          {busy === 'case' ? 'Creating…' : 'Start a sample case'}
-        </Button>
-        <Button onClick={() => void create('mid')} disabled={busy !== null}>
-          {busy === 'mid' ? 'Creating…' : 'Start mid-session'}
         </Button>
         <Button onClick={() => void create('example')} disabled={busy !== null}>
           {busy === 'example' ? 'Creating…' : 'See a finished example'}
@@ -62,9 +58,24 @@ export function Home() {
           {error}
         </p>
       )}
-      <p className="-mt-6 max-w-[600px] text-[13px] leading-relaxed text-ink-3">
-        The three case boards use Split Buddy, a fictional bill-splitting app that loses six in ten new users in week one. The fresh case starts with the problem, three options and the facts. Mid-session adds the team's pile of ideas, still unsorted. The finished example adds three explorations, their reports and the decisions the team locked. Each click makes a fresh copy.
-      </p>
+      <div className="-mt-6 flex flex-col items-start gap-3">
+        <button type="button" aria-expanded={more} onClick={() => setMore((m) => !m)} className="cursor-pointer text-[13px] text-ink-2 underline-offset-2 hover:text-ink hover:underline">
+          {more ? 'Fewer demo boards' : 'More demo boards'}
+        </button>
+        {more && (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-3">
+              <Button size="sm" onClick={() => void create('case')} disabled={busy !== null}>
+                {busy === 'case' ? 'Creating…' : 'Start a sample case'}
+              </Button>
+              <Button size="sm" onClick={() => void create('mid')} disabled={busy !== null}>
+                {busy === 'mid' ? 'Creating…' : 'Start mid-session'}
+              </Button>
+            </div>
+            <p className="max-w-[560px] text-[13px] leading-relaxed text-ink-3">The Split Buddy case at the start, or with the team's ideas already on the board. Each click makes a fresh copy.</p>
+          </div>
+        )}
+      </div>
 
       {recent.length > 0 && (
         <section aria-labelledby="recent-heading" className="flex flex-col gap-3">
