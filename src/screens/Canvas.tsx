@@ -501,7 +501,7 @@ function AddOwnContext({
             type="submit"
             aria-label="Add"
             disabled={!value.trim() || busy}
-            className="pressable key-primary absolute right-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-[8px] bg-ink text-white hover:bg-ink-2 disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
+            className="pressable key-primary absolute right-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
           >
             <ArrowUp aria-hidden size={16} strokeWidth={2} />
           </button>

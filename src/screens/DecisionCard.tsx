@@ -1,3 +1,5 @@
+import { LockKeyholeIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { ChevronLeft } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Decision } from '../../shared/decision-schema.ts';
@@ -26,7 +28,8 @@ export function DecisionCard() {
   if (!decisions.length && legacy) {
     return (
       <section aria-labelledby="decision-heading">
-        <h2 id="decision-heading" className="mb-3 flex items-center gap-2 text-[15px] font-semibold">
+        <h2 id="decision-heading" className="card-title mb-3 flex items-center gap-2 text-[15px] font-semibold">
+          <HugeiconsIcon icon={LockKeyholeIcon} aria-hidden size={16} />
           Decision <Badge>Mock</Badge>
         </h2>
         <Decided d={legacy} boardId={boardId} />
@@ -38,7 +41,8 @@ export function DecisionCard() {
   return (
     <section aria-labelledby="decision-heading">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 id="decision-heading" className="flex items-center gap-2 text-[15px] font-semibold">
+        <h2 id="decision-heading" className="card-title flex items-center gap-2 text-[15px] font-semibold">
+          <HugeiconsIcon icon={LockKeyholeIcon} aria-hidden size={16} />
           Decisions <span className="font-normal text-ink-3 tabular-nums">{count}</span>
         </h2>
         {decisions.length > 0 && <LockButton />}
@@ -139,11 +143,11 @@ function DecisionRow({ d, boardId, detail = false }: { d: Decision; boardId: str
       aria-label={`${open ? 'Locked decision' : 'Reopened decision'}: ${d.text}`}
       className={cx('flex flex-col bg-surface', detail
         ? 'gap-5'
-        : cx(clickableCard, 'gap-2 rounded-md border p-3.5', open ? 'border-ink/20 shadow-card' : 'border-line'))}
+        : cx(clickableCard, 'card-shell gap-2 p-3.5', open && 'shadow-card'))}
     >
       <div className="flex items-start gap-2">
-        <span className={cx('mt-0.5', open ? 'text-ink' : 'text-ink-3')}>
-          <LockGlyph className="size-4" />
+        <span className={cx('mt-0.5', open ? 'card-title' : 'text-ink-3')}>
+          <HugeiconsIcon icon={LockKeyholeIcon} aria-hidden size={16} />
         </span>
         <div className="min-w-0 flex-1">
           {detail ? (
@@ -232,7 +236,7 @@ function RichBody({ d }: { d: Decision }) {
 
 function Decided({ d, boardId, detail = false }: { d: BoardDecision; boardId: string; detail?: boolean }) {
   return (
-    <article className={cx('flex flex-col gap-4 bg-surface', !detail && cx(clickableCard, 'rounded-md border border-ink/20 p-4 shadow-card'))}>
+    <article className={cx('flex flex-col gap-4 bg-surface', !detail && cx(clickableCard, 'card-shell p-4 shadow-card'))}>
       <div className="flex items-center gap-2">
         <span className="text-[12px] text-ink-3">Recorded by {d.recordedBy}</span>
       </div>

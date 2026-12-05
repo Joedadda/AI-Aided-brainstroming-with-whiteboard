@@ -4,7 +4,10 @@ export type { ReportBody };
 /** Locked decisions (Locked_Decisions_PRD_v2.md section 4). The shape lives in decision-schema.ts. */
 export type { Decision, DecisionRich, DecisionScope, DecisionStatus, DecisionVia } from './decision-schema.ts';
 
-export type StickyColor = 'yellow' | 'pink' | 'blue' | 'green';
+export type StickyColor = 'white' | 'yellow' | 'pink' | 'blue' | 'green';
+
+/** Colours offered for profile and presence markers. Existing author colours are stored on their records. */
+export const PARTICIPANT_COLORS: readonly string[] = ['#3745af', '#00528c', '#256533', '#8c5e00', '#a9302d', '#4d5461'];
 
 /** The temporary profile kept in localStorage (Build PRD 4). */
 export interface Profile {

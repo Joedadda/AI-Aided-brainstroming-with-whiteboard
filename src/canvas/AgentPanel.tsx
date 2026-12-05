@@ -1,4 +1,6 @@
-import { ChevronRight, LoaderCircle, LockKeyhole, LockKeyholeOpen, TriangleAlert, WandSparkles, X } from 'lucide-react';
+import { Alert02Icon, CheckmarkCircle02Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { ChevronRight, LoaderCircle, LockKeyhole, LockKeyholeOpen, WandSparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AGENT_LIMITS, type AgentIdea, type AgentPlan, type PlanStep } from '../../shared/agent-schema.ts';
@@ -12,6 +14,7 @@ import { useProfile } from '../lib/profile.ts';
 import { go } from '../lib/router.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
+import { AttentionCard } from '../ui/AttentionCard.tsx';
 import { AgentChat, useAgentTranscript } from './AgentChat.tsx';
 import { cx } from '../ui/cx.ts';
 
@@ -144,9 +147,9 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
   }
   if (run.status === 'error') {
     return (
-      <div role="alert" className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-2.5">
+      <AttentionCard role="alert" title="Plan needs attention" icon={Alert02Icon} tone="danger">
         <p className="text-[13px] leading-relaxed text-danger">{run.error?.text ?? 'The agent could not make a plan. Nothing changed.'}</p>
-        <div className="flex gap-2">
+        <div className="mt-2 flex gap-2">
           {run.error?.code !== 'vague' && run.error?.code !== 'too_large' && (
             <Button size="sm" onClick={() => void startRun(boardId, run.instruction, { explorationId: run.explorationId, scopeNoteIds: run.scopeNoteIds })}>
               Try again
@@ -156,14 +159,14 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
             Dismiss
           </Button>
         </div>
-      </div>
+      </AttentionCard>
     );
   }
   if (run.status === 'applied') {
     return (
-      <div role="status" className="flex flex-col gap-2 rounded-md border border-line bg-surface px-3 py-2.5">
+      <AttentionCard role="status" title="Plan applied" icon={CheckmarkCircle02Icon} tone="success">
         <p className="text-[13px] leading-relaxed text-ink">{run.resultText}</p>
-        <div className="flex gap-2">
+        <div className="mt-2 flex gap-2">
           <Button size="sm" onClick={undoApplied}>
             Undo
           </Button>
@@ -171,7 +174,7 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
             Done
           </Button>
         </div>
-      </div>
+      </AttentionCard>
     );
   }
   const plan = run.plan!;
@@ -197,8 +200,8 @@ function Tick({ checked, onChange, label, disabled }: { checked: boolean; onChan
 
 function Warn({ children }: { children: ReactNode }) {
   return (
-    <p className="flex items-start gap-1.5 text-[12px] leading-snug text-draft">
-      <TriangleAlert aria-hidden size={13} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+    <p className="flex items-start gap-1.5 rounded-sm bg-warning-bg px-2 py-1.5 text-[12px] leading-snug text-warning">
+      <HugeiconsIcon icon={Alert02Icon} aria-hidden size={13} className="mt-0.5 shrink-0" />
       <span>{children}</span>
     </p>
   );
@@ -236,16 +239,23 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
   const reopens = ofType(plan.steps, 'reopenDecision');
   const loose = plan.warnings.filter((w) => w.stepIndex === undefined);
   const nothing = plan.steps.length === 0;
+  const summary = (
+    <>
+      <p className="text-[13px] leading-relaxed text-ink">{plan.summary}</p>
+      {nothing && <p className="mt-1 text-[12px] text-ink-2">There is nothing to apply.</p>}
+    </>
+  );
 
   return (
     <div className="plan-ready flex flex-col gap-3">
-      <div className="border-t border-line pt-3">
-        <span className="mb-1 block">
-          <span className="text-[12px] font-semibold text-ink-2">Agent plan</span>
-        </span>
-        <p className="text-[13px] leading-relaxed text-ink">{plan.summary}</p>
-        {nothing && <p className="mt-1 text-[12px] text-ink-2">There is nothing to apply.</p>}
-      </div>
+      {plan.warnings.length > 0 ? (
+        <AttentionCard title="Agent plan" icon={Alert02Icon} tone="warning">{summary}</AttentionCard>
+      ) : (
+        <div className="card-shell px-3 py-2.5">
+          <p className="card-title mb-1 text-[12px] font-semibold">Agent plan</p>
+          {summary}
+        </div>
+      )}
       {loose.map((w, i) => (
         <Warn key={i}>{w.text}</Warn>
       ))}
@@ -413,7 +423,7 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
 
 function Group({ heading, children }: { heading: string; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-1.5 rounded-md border border-line bg-surface px-3 py-2.5">
+    <section className="card-shell flex flex-col gap-1.5 px-3 py-2.5">
       <h3 className="text-[13px] font-semibold text-ink">{heading}</h3>
       <ul className="flex flex-col gap-2">{children}</ul>
     </section>
@@ -443,7 +453,7 @@ function PlanGroup({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className={cx('flex flex-col gap-1.5 rounded-md border border-line bg-surface px-3 py-2.5', !sectionOn && 'opacity-60')}>
+    <section className={cx('card-shell flex flex-col gap-1.5 px-3 py-2.5', !sectionOn && 'opacity-60')}>
       <div className="flex items-center gap-2">
         {isNew && <Tick checked={sectionOn} onChange={onSection} label={`Make the section ${title}`} />}
         {isNew ? (
@@ -452,10 +462,10 @@ function PlanGroup({
             value={title}
             maxLength={AGENT_LIMITS.sectionTitle}
             onChange={(e) => onTitle(e.target.value)}
-            className="h-7 min-w-0 flex-1 rounded-sm border border-transparent bg-transparent px-1 text-[13px] font-semibold text-ink hover:border-line focus-visible:border-line-strong"
+            className="card-title h-7 min-w-0 flex-1 rounded-sm border border-transparent bg-transparent px-1 text-[13px] font-semibold hover:border-line focus-visible:border-line-strong"
           />
         ) : (
-          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{title === 'Loose notes' ? title : `Into ${title}`}</span>
+          <span className="card-title min-w-0 flex-1 truncate text-[13px] font-semibold">{title === 'Loose notes' ? title : `Into ${title}`}</span>
         )}
         <span className="text-[12px] text-ink-3 tabular-nums">{count}</span>
         <button

@@ -122,11 +122,11 @@ export function ProblemField({ variant = 'board', starter = false }: { variant?:
         'problem-card outline-none',
         starter
           ? 'px-5 py-4'
-          : 'rounded-[14px] border border-line bg-surface px-5 py-4 shadow-card focus-within:border-line-strong',
+          : 'card-shell px-5 py-4 shadow-card',
       )}
     >
-      <Heading id="problem-label" className={cx('mb-1.5 text-[13px] font-semibold text-ink', starter && 'flex items-center gap-2')}>
-        {starter && <HugeiconsIcon icon={HelpCircleIcon} aria-hidden size={16} className="text-ink-2" />}
+      <Heading id="problem-label" className="card-title mb-1.5 flex items-center gap-2 text-[13px] font-semibold">
+        <HugeiconsIcon icon={HelpCircleIcon} aria-hidden size={16} />
         Problem
       </Heading>
       <textarea

@@ -26,9 +26,9 @@ export function ProfileCard({ intro }: { intro: string }) {
 
   return (
     <div className="screen-enter flex flex-1 items-center justify-center bg-bg px-6">
-      <form onSubmit={submit} className="flex w-full max-w-[400px] flex-col gap-6 rounded-[18px] border border-line bg-surface p-8 shadow-raised">
+      <form onSubmit={submit} className="card-shell flex w-full max-w-[400px] flex-col gap-6 p-8 shadow-raised">
         <div className="flex flex-col gap-2">
-          <h1 className="text-[22px] font-semibold tracking-[-0.01em]">Join the whiteboard</h1>
+          <h1 className="card-title text-[22px] font-semibold tracking-[-0.01em]">Join the whiteboard</h1>
           <p className="text-[14px] leading-relaxed text-ink-2">{intro}</p>
         </div>
         <label className="flex flex-col gap-2">
@@ -41,7 +41,7 @@ export function ProfileCard({ intro }: { intro: string }) {
               onChange={(e) => setName(e.target.value)}
               maxLength={40}
               autoComplete="nickname"
-              className="h-10 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-3 text-[15px] focus-visible:border-ink-3"
+              className="h-10 min-w-0 flex-1 rounded-md border border-input-edge bg-surface px-3 text-[15px] focus-visible:border-accent"
             />
           </span>
           <span className="text-[12px] text-ink-3">Others see this name and colour next to your notes and cursor.</span>

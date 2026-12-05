@@ -1,3 +1,5 @@
+import { Folder01Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { useEffect, useState } from 'react';
 import type { BoardKind } from '../../shared/types.ts';
 import { ApiError, api } from '../lib/api.ts';
@@ -79,10 +81,11 @@ export function Home() {
 
       {recent.length > 0 && (
         <section aria-labelledby="recent-heading" className="flex flex-col gap-3">
-          <h2 id="recent-heading" className="text-[13px] font-semibold text-ink-2">
+          <h2 id="recent-heading" className="card-title flex items-center gap-2 text-[13px] font-semibold">
+            <HugeiconsIcon icon={Folder01Icon} aria-hidden size={16} />
             Boards you opened
           </h2>
-          <ul className="flex flex-col divide-y divide-line rounded-[14px] border border-line bg-surface">
+          <ul className="card-shell flex flex-col divide-y divide-line overflow-hidden">
             {recent.map((r) => (
               <li key={r.id}>
                 <a

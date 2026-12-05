@@ -1,3 +1,4 @@
+import { AiChat02Icon } from '@hugeicons/core-free-icons';
 import { ArrowUp } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AGENT_LIMITS } from '../../shared/agent-schema.ts';
@@ -7,6 +8,7 @@ import { isBoardInstruction, isIdeasAsk, isReportAsk, placeChatIdea, sendConvers
 import { saveCanvasAgentMessages } from '../lib/private-canvas.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
+import { AttentionCard } from '../ui/AttentionCard.tsx';
 import { ScrollArea } from '../ui/ScrollArea.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
@@ -48,7 +50,7 @@ function Idea({ idea, onPlace, canDrag }: { idea: Suggestion; onPlace?: PlaceIde
   return (
     <li className="ps-1">
       <p>{idea.text}</p>
-      {decision && <p className="mt-1 text-[12px] text-draft" title={idea.conflictLine}>Goes against: {decision.text}</p>}
+      {decision && <p className="mt-1 text-[12px] text-warning" title={idea.conflictLine}>Goes against: {decision.text}</p>}
       {onPlace && (
         <div className="mt-2">
           {used ? <span className="text-[12px] text-ink-3">Placed on board</span> : (
@@ -81,7 +83,7 @@ export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = fals
   if (message.role === 'user') {
     return (
       <article className="flex justify-end" aria-label={author}>
-        <p className="max-w-[85%] rounded-[18px] bg-neutral-100 px-4 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p>
+        <p className="card-shell max-w-[85%] px-4 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p>
       </article>
     );
   }
@@ -89,13 +91,17 @@ export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = fals
   const list = ideas?.map((idea, i) => `${i + 1}. ${idea.text}`).join('\n');
   const intro = list && message.text.endsWith(list) ? message.text.slice(0, -list.length).trimEnd() : message.text;
   return (
-    <article aria-label="Agent" className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-      {intro && <p>{intro}</p>}
-      {ideas?.length ? (
-        <ol className={cx('list-decimal space-y-4 ps-5', intro && 'mt-3')}>
-          {ideas.map((idea) => <Idea key={idea.id} idea={idea} onPlace={onPlace} canDrag={canDragIdeas} />)}
-        </ol>
-      ) : null}
+    <article aria-label="Agent" className="min-w-0">
+      <AttentionCard title="Agent answer" icon={AiChat02Icon}>
+        <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {intro && <p>{intro}</p>}
+          {ideas?.length ? (
+            <ol className={cx('list-decimal space-y-4 ps-5', intro && 'mt-3')}>
+              {ideas.map((idea) => <Idea key={idea.id} idea={idea} onPlace={onPlace} canDrag={canDragIdeas} />)}
+            </ol>
+          ) : null}
+        </div>
+      </AttentionCard>
     </article>
   );
 }
@@ -252,7 +258,9 @@ export function AgentChat({
               <>
                 <ChatTurn message={{ id: 'pending-user', role: 'user', text: pending.text, at: 0 }} />
                 {pending.partial ? (
-                  <div className="whitespace-pre-wrap [overflow-wrap:anywhere]" aria-live="off">{pending.partial}</div>
+                  <AttentionCard title="Agent answer" icon={AiChat02Icon} aria-live="off">
+                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.partial}</p>
+                  </AttentionCard>
                 ) : <p role="status" className="text-[13px] text-ink-3">Thinking…</p>}
               </>
             )}
@@ -304,7 +312,7 @@ export function AgentChat({
                 </Button>
               )}
               <Tooltip label="Send (Enter)">
-                <button type="submit" aria-label="Send" disabled={!draft.trim() || disabled} className="pressable flex size-8 items-center justify-center rounded-[8px] bg-ink text-white disabled:bg-surface-2 disabled:text-ink-3">
+                <button type="submit" aria-label="Send" disabled={!draft.trim() || disabled} className="pressable flex size-8 items-center justify-center rounded-[8px] bg-action text-white disabled:bg-surface-2 disabled:text-ink-3">
                   <ArrowUp aria-hidden size={16} strokeWidth={2} />
                 </button>
               </Tooltip>

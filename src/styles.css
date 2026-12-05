@@ -5,10 +5,7 @@
 
 /*
   Design tokens. One place for colour, type, radius and motion.
-  Contrast, measured (WCAG 2.x). Lowest pairing for each text token:
-    white on accent 5.9:1; ai 7.3:1 on ai-bg;
-    draft 6.4:1 on draft-bg; approved 5.7:1 on approved-bg.
-  Never put ink-3 on anything darker than surface-2.
+  Light theme from the approved product palette. Card-specific colours are exposed below.
   8 px grid: Tailwind spacing 1 = 4px, so use even steps (2, 4, 6, 8...).
 */
 @theme {
@@ -16,40 +13,52 @@
 
   --color-bg: #ffffff;
   --color-surface: #ffffff;
-  --color-surface-2: #f3f3f3;
-  --color-line: #dedbd3;
-  --color-line-strong: #c9c5bb;
-  --color-ink: #1c1b19;
-  --color-ink-2: #57544d;
-  --color-ink-3: #6e6a62;
+  --color-surface-2: #f3f4f6;
+  --color-line: #e5e7ea;
+  --color-line-strong: #d2d5db;
+  --color-input-edge: #6d717f;
+  --color-ink: #131927;
+  --color-ink-2: #394050;
+  --color-ink-3: #4d5461;
+  --color-action: var(--color-ink);
+  --color-action-hover: #212936;
 
-  --color-accent: #2f5bd3;
-  --color-accent-hover: #2850bd;
-  --color-accent-soft: #e8eefc;
-  /* Selected notes and sections: one step lighter than accent, same hue. 4.1:1 on white, 3.3:1 on a yellow note. */
-  --color-selection: #4a78ea;
+  --color-accent: #4758e0;
+  --color-accent-soft: #edeffe;
+  --color-selection: var(--color-accent);
+  --color-primary-ink: #2b3587;
+  --color-primary-line: #aeb6fb;
 
-  /* AI-written text is always on this tint, with an "AI" label. */
-  --color-ai: #4b3fa0;
-  --color-ai-bg: #f1effb;
-  --color-ai-line: #d9d4f3;
+  --color-ai: #00528c;
+  --color-ai-bg: #e6f4ff;
+  --color-ai-line: #8aceff;
+  --color-warning: #8c5e00;
+  --color-warning-bg: #fff7e6;
+  --color-warning-line: #ffd88a;
+  --color-approved: #256533;
+  --color-approved-bg: #ecf8ef;
+  --color-approved-line: #a9deb4;
+  --color-danger: #a9302d;
+  --color-danger-bg: #fdecec;
+  --color-danger-line: #f7a9a7;
 
-  --color-draft: #7a5000;
-  --color-draft-bg: #fff3d6;
-  --color-approved: #1e6b3a;
-  --color-approved-bg: #e3f3e8;
-  --color-danger: #a8321f;
-
-  /* Sticky paper. Text on paper uses ink (12.5:1+) and ink-2 (5.5:1+); never ink-3. */
-  --color-paper-yellow: #ffe993;
-  --color-paper-pink: #ffd0dc;
-  --color-paper-blue: #cfe5ff;
-  --color-paper-green: #cfeec8;
-  --color-dots: #d3cfc5;
+  /* Paper colors are independent of the UI status colors. Existing note keys stay stable. */
+  --color-paper-white: #ffffff;
+  --color-paper-yellow: #ffe5b0;
+  --color-paper-pink: #c8cefc;
+  --color-paper-blue: #b0deff;
+  --color-paper-green: #c5e9cd;
+  --color-paper-yellow-ink: #6b4700;
+  --color-paper-pink-ink: #2b3587;
+  --color-paper-blue-ink: #00528c;
+  --color-paper-green-ink: #256533;
+  --color-dots: #d2d5db;
 
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
+  --radius-card-shell: 22px;
+  --radius-card-inset: 18px;
 
   --shadow-card: 0 1px 0 rgb(28 27 25 / 0.04), 0 1px 3px rgb(28 27 25 / 0.06);
   --shadow-raised: 0 1px 0 rgb(28 27 25 / 0.04), 0 8px 24px -8px rgb(28 27 25 / 0.18);
@@ -280,8 +289,8 @@ html[data-keys] .screen-enter {
 
 .react-flow {
   --xy-background-color: var(--color-bg);
-  --xy-selection-background-color: rgb(74 120 234 / 0.08);
-  --xy-selection-border: 1px solid rgb(74 120 234 / 0.5);
+  --xy-selection-background-color: color-mix(in srgb, var(--color-selection) 8%, transparent);
+  --xy-selection-border: 1px solid color-mix(in srgb, var(--color-selection) 50%, transparent);
 }
 .react-flow__attribution {
   background: transparent;
@@ -329,6 +338,97 @@ html[data-keys] .screen-enter {
   background: #fff;
 }
 
+.card-shell {
+  --card-ink: var(--color-primary-ink);
+  --card-tint: var(--color-accent-soft);
+  --card-tint-edge: var(--color-primary-line);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-card-inset);
+  background-color: var(--color-surface);
+}
+
+.sidebar-panel-button {
+  --rail-ink: var(--color-ai);
+  --rail-tint: var(--color-ai-bg);
+  --rail-edge: var(--color-ai-line);
+  border: 1px solid transparent;
+  color: var(--rail-ink);
+}
+
+.sidebar-panel-button[data-panel-button='board'] {
+  --rail-ink: var(--color-primary-ink);
+  --rail-tint: var(--color-accent-soft);
+  --rail-edge: var(--color-primary-line);
+}
+
+.sidebar-panel-button[data-panel-button='context'] {
+  --rail-ink: var(--color-approved);
+  --rail-tint: var(--color-approved-bg);
+  --rail-edge: var(--color-approved-line);
+}
+
+.sidebar-panel-button:hover,
+.sidebar-panel-button:is([aria-expanded='true'], [aria-current='page']) {
+  border-color: var(--rail-edge);
+  background-color: var(--rail-tint);
+}
+
+.sidebar-panel-count {
+  background-color: var(--rail-ink);
+  color: white;
+}
+
+.card-shell[data-card-tone='info'] {
+  --card-ink: var(--color-ai);
+  --card-tint: var(--color-ai-bg);
+  --card-tint-edge: var(--color-ai-line);
+}
+
+.card-shell[data-card-tone='success'] {
+  --card-ink: var(--color-approved);
+  --card-tint: var(--color-approved-bg);
+  --card-tint-edge: var(--color-approved-line);
+}
+
+.card-shell[data-card-tone='warning'] {
+  --card-ink: var(--color-warning);
+  --card-tint: var(--color-warning-bg);
+  --card-tint-edge: var(--color-warning-line);
+}
+
+.card-shell[data-card-tone='danger'] {
+  --card-ink: var(--color-danger);
+  --card-tint: var(--color-danger-bg);
+  --card-tint-edge: var(--color-danger-line);
+}
+
+.card-shell[data-card-treatment='attention'],
+.card-shell[data-card-treatment='setup']:has([data-setup-prompt]) {
+  padding: 3px;
+  border-color: var(--card-tint-edge);
+  border-radius: var(--radius-card-shell);
+  background-color: var(--card-tint);
+}
+
+.card-title {
+  color: var(--card-ink, var(--color-primary-ink));
+}
+
+.card-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  color: var(--card-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.card-inset {
+  border-radius: var(--radius-card-inset);
+  background-color: var(--color-surface);
+}
+
 /* Match the section selection on the auto-height Problem card. */
 .problem-card-selection {
   --selection-stroke: calc(2px / var(--rf-zoom, 1));
@@ -356,8 +456,7 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
 }
 
 /*
-  Sticky note: a flat plane, as in FigJam (user request, 5 Dec). One even fill, square corners,
-  no tilt, curl or adhesive strip, and a soft shadow underneath.
+  Plain notes use a white card shell. Optional paper colors keep the square sticky surface.
 */
 .sticky-note {
   position: relative;
@@ -388,16 +487,19 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.sticky-note[data-color='yellow'] { --paper: var(--color-paper-yellow); }
-.sticky-note[data-color='pink'] { --paper: var(--color-paper-pink); }
-.sticky-note[data-color='blue'] { --paper: var(--color-paper-blue); }
-.sticky-note[data-color='green'] { --paper: var(--color-paper-green); }
-/* Author name and lock: a dark, more saturated shade of the note's own colour.
-   Measured 6.5:1 to 7.1:1 on the four papers. The first line is for browsers without relative colours. */
-.note-ink {
-  color: color-mix(in oklab, var(--paper), #000 62%);
-  color: oklch(from var(--paper) calc(l - 0.5) calc(c * 1.8) h);
+:is(.sticky-note, .swatch)[data-color='white'] { --paper: var(--color-paper-white); --paper-ink: var(--color-ink-3); }
+:is(.sticky-note, .swatch)[data-color='yellow'] { --paper: var(--color-paper-yellow); --paper-ink: var(--color-paper-yellow-ink); }
+:is(.sticky-note, .swatch)[data-color='pink'] { --paper: var(--color-paper-pink); --paper-ink: var(--color-paper-pink-ink); }
+:is(.sticky-note, .swatch)[data-color='blue'] { --paper: var(--color-paper-blue); --paper-ink: var(--color-paper-blue-ink); }
+:is(.sticky-note, .swatch)[data-color='green'] { --paper: var(--color-paper-green); --paper-ink: var(--color-paper-green-ink); }
+
+.sticky-note[data-color='white'] .paper {
+  border-color: var(--color-line-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
 }
+
+.note-ink { color: var(--paper-ink, var(--color-ink-3)); }
 
 /* Picked up: a deeper shadow, no size change (user decision, 24 Nov). */
 .react-flow__node.dragging .sticky-note .paper {
@@ -413,11 +515,6 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
 .swatch {
   background: var(--paper);
 }
-.swatch[data-color='yellow'] { --paper: var(--color-paper-yellow); }
-.swatch[data-color='pink'] { --paper: var(--color-paper-pink); }
-.swatch[data-color='blue'] { --paper: var(--color-paper-blue); }
-.swatch[data-color='green'] { --paper: var(--color-paper-green); }
-
 /* A small glimpse of the canvas selection above the Agent's scope label. */
 .agent-note-preview {
   position: relative;

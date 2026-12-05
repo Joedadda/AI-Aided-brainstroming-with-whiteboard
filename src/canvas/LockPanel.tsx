@@ -200,7 +200,7 @@ export function LockDecision({
                   {text.length} of {DECISION_TEXT_MAX}
                 </span>
               )}
-              {dup && <p className="text-[12px] text-draft">Something very similar is already locked.</p>}
+              {dup && <p className="text-[12px] text-warning">Something very similar is already locked.</p>}
             </div>
 
             <div className="flex flex-col gap-1.5">

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { customAlphabet } from 'nanoid';
+import { PARTICIPANT_COLORS } from '../shared/types.ts';
 import { q } from './db.ts';
 
 export interface User {
@@ -9,12 +10,9 @@ export interface User {
   color: string;
 }
 
-// Author colours: dark enough that white text on them passes 4.5:1, and distinct from each other.
-export const USER_COLORS = ['#2f5bd3', '#b4442c', '#1e7a4c', '#7b45b8', '#a65a12', '#0f7380', '#b03a78', '#4a5a14'];
-
 const ADJ = ['Curious', 'Quiet', 'Bright', 'Steady', 'Swift', 'Gentle', 'Bold', 'Clever', 'Calm', 'Keen'];
 const ANIMAL = ['Otter', 'Heron', 'Fox', 'Lynx', 'Owl', 'Panda', 'Wren', 'Badger', 'Seal', 'Robin'];
-const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
+const pick = <T,>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 export const friendlyName = () => `${pick(ADJ)} ${pick(ANIMAL)}`;
 
 /** Board ids are unguessable: 14 characters from a 62-letter alphabet. */
@@ -26,7 +24,7 @@ const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 export function createUser(name: string, wanted?: string): User & { token: string } {
   const id = newId();
   const token = randomBytes(32).toString('hex');
-  const color = wanted && USER_COLORS.includes(wanted) ? wanted : pick(USER_COLORS);
+  const color = wanted && PARTICIPANT_COLORS.includes(wanted) ? wanted : pick(PARTICIPANT_COLORS);
   const clean = name.trim().slice(0, 40) || friendlyName();
   q.run('INSERT INTO users (id, name, color, token_hash, created_at) VALUES (?, ?, ?, ?, ?)', id, clean, color, hash(token), Date.now());
   return { id, name: clean, color, token };
@@ -42,7 +40,7 @@ export function updateUser(id: string, patch: { name?: string; color?: string })
     const clean = patch.name.trim().slice(0, 40);
     if (clean) q.run('UPDATE users SET name = ? WHERE id = ?', clean, id);
   }
-  if (patch.color && USER_COLORS.includes(patch.color)) q.run('UPDATE users SET color = ? WHERE id = ?', patch.color, id);
+  if (patch.color && PARTICIPANT_COLORS.includes(patch.color)) q.run('UPDATE users SET color = ? WHERE id = ?', patch.color, id);
   return q.get<User>('SELECT id, name, color FROM users WHERE id = ?', id)!;
 }
 

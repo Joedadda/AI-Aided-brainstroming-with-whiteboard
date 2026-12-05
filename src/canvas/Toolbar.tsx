@@ -65,7 +65,7 @@ export function Toolbar({ tool, noteColor, onChange, extra }: { tool: Tool; note
             <Toggle
               value={t.id}
               aria-label={`${t.label} (${t.key})`}
-              className="pressable key-quiet flex size-10 items-center justify-center rounded-[10px] text-ink-2 hover:bg-surface-2 hover:text-ink data-[pressed]:bg-ink data-[pressed]:text-white"
+              className="pressable key-quiet flex size-10 items-center justify-center rounded-[10px] text-ink-2 hover:bg-surface-2 hover:text-ink data-[pressed]:bg-action data-[pressed]:text-white"
             >
               {t.id === 'sticky' ? stickyIcon(noteColor) : t.icon}
             </Toggle>

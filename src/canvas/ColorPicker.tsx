@@ -2,14 +2,12 @@ import { Popover } from '@base-ui/react/popover';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { StickyColor } from '../../shared/types.ts';
+import { NOTE_COLORS, NOTE_COLOR_NAMES } from '../lib/profile.ts';
 import { cx } from '../ui/cx.ts';
-
-const COLORS: StickyColor[] = ['yellow', 'pink', 'blue', 'green'];
-const NAMES: Record<StickyColor, string> = { yellow: 'Yellow', pink: 'Pink', blue: 'Blue', green: 'Green' };
 
 /**
  * Note colour as a dropdown (user request, 25 Nov, FigJam style): the current colour as a swatch
- * with a chevron. It opens the four colours; picking one recolours every selected note.
+ * with a chevron. Picking a paper colour recolours every selected note.
  * Mixed colours show the first note's colour.
  */
 export function NoteColorPicker({ value, onPick }: { value: StickyColor; onPick: (c: StickyColor) => void }) {
@@ -17,7 +15,7 @@ export function NoteColorPicker({ value, onPick }: { value: StickyColor; onPick:
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
-        aria-label={`Note colour: ${NAMES[value]}`}
+        aria-label={`Note colour: ${NOTE_COLOR_NAMES[value]}`}
         className="pressable key-quiet flex h-8 items-center gap-1 rounded-[8px] pr-1.5 pl-1 text-ink-2 hover:bg-surface-2 hover:text-ink data-[popup-open]:bg-surface-2"
       >
         <span aria-hidden className="swatch size-6 rounded-full border border-ink/15" data-color={value} />
@@ -27,11 +25,11 @@ export function NoteColorPicker({ value, onPick }: { value: StickyColor; onPick:
         <Popover.Positioner sideOffset={8} side="bottom" align="start">
           <Popover.Popup className="popup z-50 flex gap-1.5 rounded-[14px] border border-line bg-surface p-2 shadow-raised outline-none">
             <Popover.Title className="sr-only">Note colour</Popover.Title>
-            {COLORS.map((c) => (
+            {NOTE_COLORS.map((c) => (
               <button
                 key={c}
                 type="button"
-                aria-label={NAMES[c]}
+                aria-label={NOTE_COLOR_NAMES[c]}
                 aria-pressed={c === value}
                 onClick={() => {
                   onPick(c);

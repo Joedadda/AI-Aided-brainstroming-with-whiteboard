@@ -6,10 +6,9 @@ type Tone = 'neutral' | 'ai' | 'draft' | 'approved' | 'locked';
 const tones: Record<Tone, string> = {
   neutral: 'bg-surface-2 text-ink-2',
   ai: 'bg-ai-bg text-ai',
-  draft: 'bg-draft-bg text-draft',
+  draft: 'bg-surface-2 text-ink-2',
   approved: 'bg-approved-bg text-approved',
-  /** Locked decisions: ink on a light ink tint, apart from the AI purple and the selection blue. */
-  locked: 'bg-ink/[0.08] text-ink',
+  locked: 'bg-surface-2 text-ink',
 };
 
 /** Status is always a word, never colour alone. */

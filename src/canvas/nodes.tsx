@@ -1,4 +1,4 @@
-import { Layout01Icon } from '@hugeicons/core-free-icons';
+import { DashboardSquare01Icon, File02Icon, Layout01Icon, Note01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { NodeResizer, type Node, type NodeProps } from '@xyflow/react';
 import { Lock } from 'lucide-react';
@@ -123,39 +123,47 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
             )}
           </div>
         )}
-        {editing ? (
-          <div className="sticky-copy relative">
-            {/* Match the editor's wrapping and keep a final blank line measurable. */}
-            <div aria-hidden className="invisible">{draft ? `${draft}\u200b` : 'Type an idea, a fact or a question'}</div>
-            <textarea
-              ref={ref}
-              aria-label="Sticky note text"
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                board.setText(id, e.target.value);
-              }}
-              onBlur={commit}
-              onKeyDown={(e) => {
-                e.stopPropagation(); // keep Backspace and arrows away from the canvas
-                if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
-                  e.preventDefault();
-                  ref.current?.blur();
-                  // Keyboard exits return focus to the note. Pointer exits keep their new target.
-                  requestAnimationFrame(() => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)?.focus());
-                }
-              }}
-              placeholder="Type an idea, a fact or a question"
-              className="sticky-copy nodrag absolute inset-0 size-full resize-none overflow-hidden bg-transparent text-ink outline-none placeholder:text-ink-2 focus-visible:outline-none"
-            />
-          </div>
-        ) : (
-          <p
-            className={cx('sticky-copy', card.text ? 'text-ink' : 'text-ink-2')}
-          >
-            {card.text || 'Empty note'}
-          </p>
-        )}
+        <div className="flex min-w-0 flex-col gap-2">
+          {card.color === 'white' && (
+            <div className="card-title flex items-center gap-1.5 text-[12px] font-semibold">
+              <HugeiconsIcon icon={Note01Icon} aria-hidden size={15} />
+              {card.origin === 'ai' ? 'AI note' : 'Idea'}
+            </div>
+          )}
+          {editing ? (
+            <div className="sticky-copy relative">
+              {/* Match the editor's wrapping and keep a final blank line measurable. */}
+              <div aria-hidden className="invisible">{draft ? `${draft}\u200b` : 'Type an idea, a fact or a question'}</div>
+              <textarea
+                ref={ref}
+                aria-label="Sticky note text"
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  board.setText(id, e.target.value);
+                }}
+                onBlur={commit}
+                onKeyDown={(e) => {
+                  e.stopPropagation(); // keep Backspace and arrows away from the canvas
+                  if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+                    e.preventDefault();
+                    ref.current?.blur();
+                    // Keyboard exits return focus to the note. Pointer exits keep their new target.
+                    requestAnimationFrame(() => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)?.focus());
+                  }
+                }}
+                placeholder="Type an idea, a fact or a question"
+                className="sticky-copy nodrag absolute inset-0 size-full resize-none overflow-hidden bg-transparent text-ink outline-none placeholder:text-ink-2 focus-visible:outline-none"
+              />
+            </div>
+          ) : (
+            <p
+              className={cx('sticky-copy', card.text ? 'text-ink' : 'text-ink-2')}
+            >
+              {card.text || 'Empty note'}
+            </p>
+          )}
+        </div>
         {/* WB-4: author name in a darker shade of the note colour, so it reads as part of the note.
             An AI note says how it got here instead; who placed it is in the tooltip (user decision, 5 Dec). */}
         {card.source === 'meeting' ? (
@@ -314,9 +322,10 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
         minHeight={200}
         onResizeEnd={(_, p) => board.updateSection(id, { x: p.x, y: p.y, w: p.width, h: p.height })}
       />
-      <div className="h-full w-full rounded-[4px] border border-line bg-surface/70 shadow-card">
+      <div className="card-shell h-full w-full shadow-card">
         <div className="section-handle group/sec pointer-events-auto flex cursor-grab items-center justify-between gap-3 rounded-t-[4px] px-2 pt-2 pb-2 active:cursor-grabbing">
           <span className="flex min-w-0 items-center gap-2">
+            <HugeiconsIcon icon={DashboardSquare01Icon} aria-hidden size={17} className="card-title ml-2 shrink-0" />
             {renaming ? (
               <input
                 autoFocus
@@ -341,7 +350,7 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
                   }
                 }}
                 aria-label={`${section.title}. Press Enter to rename.`}
-                className="h-8 max-w-full truncate rounded-[4px] border border-line-strong bg-surface-2 px-2.5 text-[14px] font-medium text-ink"
+                className="card-title h-8 min-w-0 truncate rounded-md px-1 text-[14px] font-semibold hover:bg-surface-2"
               >
                 {section.title}
               </button>
@@ -422,8 +431,9 @@ export function ReportsNode() {
   };
 
   return (
-    <section key={boardId} aria-labelledby="reports-heading" className="w-[360px] rounded-[14px] border border-line bg-surface/70 p-3 shadow-card">
-      <h2 id="reports-heading" className="mb-3 flex h-8 items-center gap-2 px-1 text-[14px] font-semibold">
+    <section key={boardId} aria-labelledby="reports-heading" className="card-shell w-[360px] p-3 shadow-card">
+      <h2 id="reports-heading" className="card-title mb-3 flex h-8 items-center gap-2 px-1 text-[14px] font-semibold">
+        <HugeiconsIcon icon={File02Icon} aria-hidden size={17} />
         Reports <span className="font-normal text-ink-3 tabular-nums">{approved.length}</span>
       </h2>
       {reportIds.length > 0 && (
@@ -459,24 +469,31 @@ export function ReportsNode() {
                 go({ name: 'report', boardId, reportId: r.id });
               }}
               className={cx(
-                'pressable key nodrag flex w-full flex-col gap-2 rounded-md border border-line bg-surface p-4 text-left hover:border-line-strong',
+                'card-shell pressable key nodrag block w-full text-left',
                 justLanded === r.id && 'just-landed',
               )}
+              data-card-treatment="attention"
+              data-card-tone="success"
             >
-              <span className="flex items-center gap-2 ps-6">
-                {!read.includes(r.id) && r.approvedBy !== me && <Badge>New</Badge>}
-                <span className="ml-auto text-[12px] text-ink-3">
+              <span className="card-banner">
+                <span aria-hidden className="w-4 shrink-0" />
+                <HugeiconsIcon icon={File02Icon} aria-hidden size={16} className="shrink-0" />
+                Approved report
+                <span className="ml-auto text-[12px] font-medium">
                   {r.cardNoteIds.length} {r.cardNoteIds.length === 1 ? 'note' : 'notes'}
                 </span>
               </span>
-              <span className="text-[15px] leading-snug font-semibold text-balance text-ink">{r.body.title}</span>
-              <span className="line-clamp-3 text-[13px] leading-relaxed text-ink-2">{r.body.summary}</span>
-              <span className="flex items-center justify-between pt-1">
-                <span className="flex items-center gap-1.5 text-[12px] text-ink-3">
-                  <span aria-hidden className="size-2.5 rounded-full" style={{ background: r.approvedByColor }} />
-                  From {r.approvedBy === me ? 'you' : r.approvedByName}
+              <span className="card-inset flex flex-col gap-2 p-3.5">
+                {!read.includes(r.id) && r.approvedBy !== me && <span><Badge>New</Badge></span>}
+                <span className="text-[15px] leading-snug font-semibold text-balance text-ink">{r.body.title}</span>
+                <span className="line-clamp-3 text-[13px] leading-relaxed text-ink-2">{r.body.summary}</span>
+                <span className="flex items-center justify-between pt-1">
+                  <span className="flex items-center gap-1.5 text-[12px] text-ink-3">
+                    <span aria-hidden className="size-2.5 rounded-full" style={{ background: r.approvedByColor }} />
+                    From {r.approvedBy === me ? 'you' : r.approvedByName}
+                  </span>
+                  <span className="text-[13px] font-medium text-ink">Read</span>
                 </span>
-                <span className="text-[13px] font-medium text-ink">Read</span>
               </span>
             </button>
           </li>
@@ -492,7 +509,7 @@ export type DecisionNodeType = Node<Record<string, never>, 'decision'>;
 
 export function DecisionNode() {
   return (
-    <div className="nodrag w-[340px] rounded-[14px] border border-line bg-surface/70 p-3 shadow-card [&_h2]:flex [&_h2]:h-8 [&_h2]:items-center [&_h2]:px-1 [&_h2]:text-[14px]">
+    <div className="card-shell nodrag w-[340px] p-3 shadow-card [&_h2]:flex [&_h2]:h-8 [&_h2]:items-center [&_h2]:px-1 [&_h2]:text-[14px]">
       <DecisionCard />
     </div>
   );
@@ -504,14 +521,14 @@ function ProblemNode({ selected }: NodeProps) {
   const viewer = useProfile((s) => s.profile?.userId);
   const starter = kind === 'blank';
   return (
-    <div className={cx('relative', starter && 'rounded-[18px] border border-[#d2d2d2] bg-[#e7e7e7] p-0.5 shadow-card [--color-accent:var(--color-ink)] [--color-selection:var(--color-ink-2)]')}>
+    <div className={cx('relative', starter && 'card-shell shadow-card')} data-card-treatment={starter ? 'setup' : undefined}>
       {starter ? (
         <section aria-labelledby="board-setup-label">
-          <h2 id="board-setup-label" className="flex min-h-10 items-center gap-2 px-[17px] py-2 text-[14px] leading-5 font-semibold text-ink">
+          <h2 id="board-setup-label" className="card-banner">
             <HugeiconsIcon icon={Layout01Icon} aria-hidden size={18} />
             Board setup
           </h2>
-          <div className="rounded-[14px] bg-surface">
+          <div className="card-inset overflow-hidden">
             <ProblemField starter />
             {boardId && viewer && <StarterContext key={`${viewer}:${boardId}`} storageKey={`starter-context:${viewer}:${boardId}`} />}
           </div>
@@ -520,7 +537,7 @@ function ProblemNode({ selected }: NodeProps) {
         <ProblemField />
       )}
       {selected && (
-        <div aria-hidden className={cx('problem-card-selection', starter && 'rounded-[18px]')}>
+        <div aria-hidden className={cx('problem-card-selection', starter && 'rounded-card-shell')}>
           <span className="top-0 left-0" />
           <span className="top-0 left-full" />
           <span className="top-full left-0" />

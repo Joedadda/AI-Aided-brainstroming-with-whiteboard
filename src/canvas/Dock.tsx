@@ -1,6 +1,6 @@
-import { AiChat02Icon } from '@hugeicons/core-free-icons';
-import { HugeiconsIcon } from '@hugeicons/react';
-import { ArrowUp, Check, ChevronDown, ChevronRight, Ellipsis, FileText, LocateFixed, Maximize2, MessageSquareText, PanelLeftClose, Paperclip, Plus, Scan, Sparkles, Users, X, type LucideIcon } from 'lucide-react';
+import { AiChat02Icon, Alert02Icon, Attachment01Icon, BubbleChatIcon, ScanIcon, SparklesIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon, type HugeiconsIconProps } from '@hugeicons/react';
+import { ArrowUp, Check, ChevronDown, ChevronRight, Ellipsis, FileText, LocateFixed, Maximize2, PanelLeftClose, Plus, Users, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import type { ContextChip } from '../../shared/types.ts';
@@ -10,6 +10,7 @@ import { useProfile } from '../lib/profile.ts';
 import { go } from '../lib/router.ts';
 import { useStore } from '../store.ts';
 import { Badge } from '../ui/Badge.tsx';
+import { AttentionCard } from '../ui/AttentionCard.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
@@ -17,7 +18,6 @@ import { removeMeetingChip } from '../lib/meeting.ts';
 import { MeetingChipOwner, MeetingForm } from './MeetingContext.tsx';
 import { takeNotes } from './nodes.tsx';
 import { ProblemField } from './ProblemField.tsx';
-import type { IconLook } from './Toolbar.tsx';
 import { AgentPanel } from './AgentPanel.tsx';
 import { openPrivateCanvas, useCanvasLaunchBusy } from '../lib/private-canvas.ts';
 import { animateSidebar } from '../lib/sidebar-motion.ts';
@@ -36,14 +36,13 @@ import { refreshSessions, usePrivateSessions } from '../lib/sessions.ts';
 
 export type DockTab = 'board' | 'context' | 'ideas' | 'answer' | 'agent';
 
-// `look`: the icon's filled state while its panel is open (styles.css).
-const PANELS: { id: DockTab; label: string; icon: LucideIcon; look: IconLook }[] = [
-  { id: 'board', label: 'Problem', icon: Scan, look: 'icon-bold' },
-  { id: 'context', label: 'Context', icon: Paperclip, look: 'icon-bold' },
+const PANELS: { id: DockTab; label: string; icon: HugeiconsIconProps['icon'] }[] = [
+  { id: 'board', label: 'Problem', icon: ScanIcon },
+  { id: 'context', label: 'Context', icon: Attachment01Icon },
   // One AI tab (user request, 25 Nov): ask for ideas, or tell it what to do with the board. It is the
   // agent panel, with the private idea cards inside. Its open state lives in src/lib/agent.ts.
-  { id: 'agent', label: 'Agent', icon: Sparkles, look: 'icon-fill' },
-  { id: 'answer', label: 'Answer', icon: MessageSquareText, look: 'icon-cut' },
+  { id: 'agent', label: 'Agent', icon: SparklesIcon },
+  { id: 'answer', label: 'Answer', icon: BubbleChatIcon },
 ];
 
 // The sidebar panel can be dragged wider (user request, 25 Nov). Remembered in this browser.
@@ -132,7 +131,7 @@ export function SidebarRail({ tab, onSelect, controls }: { tab?: DockTab; onSele
   const sessionCount = usePrivateSessions(boardId).length;
   return (
     <nav aria-label="Sidebar panels" className="flex w-14 shrink-0 flex-col items-center gap-1 border-e border-line bg-surface py-3">
-      {PANELS.filter((p) => p.id !== 'answer' || opinion).map(({ id, label, icon: Icon, look }) => {
+      {PANELS.filter((p) => p.id !== 'answer' || opinion).map(({ id, label, icon }) => {
         const on = tab === id;
         const count = id === 'context' ? chipCount : id === 'board' ? sessionCount : 0;
         const name = !controls && on && id === 'agent' ? 'Minimise Agent chat' : label;
@@ -140,25 +139,19 @@ export function SidebarRail({ tab, onSelect, controls }: { tab?: DockTab; onSele
           <Tooltip key={id} label={count ? `${name} (${count})` : name} side="right">
             <button
               type="button"
-              data-panel-button
+              data-panel-button={id}
               onClick={() => onSelect(id)}
               aria-expanded={controls ? on : undefined}
               aria-controls={controls}
               aria-current={!controls && on ? 'page' : undefined}
               aria-label={count ? `${name}, ${count} ${count === 1 ? 'item' : 'items'}` : name}
-              className={cx(
-                'pressable key-latch relative flex size-10 items-center justify-center rounded-[10px]',
-                on ? 'key-primary bg-ink text-white' : 'key-quiet text-ink-2 hover:bg-surface-2 hover:text-ink',
-              )}
+              className="pressable key-latch sidebar-panel-button relative flex size-10 items-center justify-center rounded-[10px]"
             >
-              <Icon aria-hidden size={20} strokeWidth={1.5} className={look} />
+              <HugeiconsIcon icon={icon} aria-hidden size={20} strokeWidth={on ? 2 : 1.7} />
               {count > 0 && (
                 <span
                   aria-hidden
-                  className={cx(
-                    'absolute end-0.5 top-0.5 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold tabular-nums',
-                    on ? 'bg-white text-ink' : 'bg-ink text-white',
-                  )}
+                  className="sidebar-panel-count absolute end-0.5 top-0.5 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold tabular-nums"
                 >
                   {count}
                 </span>
@@ -549,7 +542,7 @@ function ContextPanel({ boardId, mode }: { boardId: string; mode: ContextView })
                 type="submit"
                 aria-label="Add"
                 disabled={!value.trim()}
-                className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-ink text-white hover:bg-ink-2 disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
+                className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
               >
                 <ArrowUp aria-hidden size={16} strokeWidth={2} />
               </button>
@@ -572,7 +565,7 @@ function ContextPanel({ boardId, mode }: { boardId: string; mode: ContextView })
               <ChevronRight aria-hidden size={14} strokeWidth={1.75} className={cx('text-ink-2 transition-transform duration-150 motion-reduce:transition-none', listOpen && 'rotate-90')} />
             </button>
           </h3>
-          <ul id="context-list" hidden={!listOpen} className="mt-1 divide-y divide-line">
+          <ul id="context-list" hidden={!listOpen} className="mt-2 space-y-2">
             {[...chips].reverse().map((c) => (
               <ChipItem key={c.id} chip={c} mine={c.addedBy === me} />
             ))}
@@ -587,15 +580,14 @@ function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
   const [open, setOpen] = useState(false);
   // The full text: the meeting text, or the pasted text. A link opens its page instead.
   const full = chip.type === 'meeting' ? chip.fullText : chip.type === 'text' ? chip.source : undefined;
-  // User, 25 Nov: no grey box on hover; the text and chevron underline instead (border under both).
   const more = 'flex items-center gap-0.5 border-b border-transparent text-[12px] font-medium text-ink-2 hover:border-ink-2 hover:text-ink focus-visible:border-ink-2';
   return (
-    <li className="flex flex-col gap-1.5 py-3 last:pb-0">
+    <li className="card-shell flex flex-col gap-1.5 p-3" data-card-tone="info">
       <div className="flex items-start justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5">
           {/* The kind as an icon (user request, 25 Nov); hovering it says where the item came from. */}
           <ContextIcon type={chip.type} source={sourceLine(chip.type, mine ? 'you' : chip.addedByName, chip.source)} />
-          <span className="truncate text-[13px] font-semibold" title={chip.title}>
+          <span className="card-title truncate text-[13px] font-semibold" title={chip.title}>
             {chip.status === 'pending' ? (chip.type === 'link' ? 'Reading the page…' : chip.type === 'meeting' ? 'Reading the meeting…' : 'Summarising…') : chip.title}
           </span>
         </span>
@@ -688,10 +680,13 @@ function AnswerPanel() {
           </li>
         ))}
       </ul>
-      <div className="rounded-md border border-ai-line bg-ai-bg px-3 py-2.5" aria-live="polite" aria-busy={o.status === 'streaming'}>
-        <span className="mb-1 block">
-          <Badge tone="ai">Agent</Badge>
-        </span>
+      <AttentionCard
+        title="Agent answer"
+        icon={o.status === 'error' ? Alert02Icon : AiChat02Icon}
+        tone={o.status === 'error' ? 'danger' : 'info'}
+        aria-live="polite"
+        aria-busy={o.status === 'streaming'}
+      >
         {o.status === 'error' ? (
           <p role="alert" className="text-[13px] text-danger">
             {o.error}
@@ -702,7 +697,7 @@ function AnswerPanel() {
             {o.status === 'streaming' && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-ai align-middle" />}
           </p>
         )}
-      </div>
+      </AttentionCard>
       {o.status === 'done' && (
         <div className="flex flex-col gap-2">
           <Button size="sm" onClick={saveAsNote}>

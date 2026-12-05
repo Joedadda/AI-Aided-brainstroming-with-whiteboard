@@ -55,6 +55,7 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
           <motion.section
             key={source.mode}
             aria-label={source.title}
+            data-setup-prompt
             exit={{ opacity: 0, y: reducedMotion ? 0 : -4 }}
             transition={{ duration: reducedMotion ? 0 : 0.14 }}
             className="flex min-w-0 flex-1 flex-col gap-2 border-t border-line px-5 py-4 [&+section]:border-l"

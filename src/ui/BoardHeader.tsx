@@ -2,8 +2,7 @@ import { Popover } from '@base-ui/react/popover';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { board, refreshPresence } from '../lib/board.ts';
-import { NOTE_COLORS, USER_COLORS, noteColorOf, openAsAnotherPerson, useProfile } from '../lib/profile.ts';
-import type { StickyColor } from '../../shared/types.ts';
+import { NOTE_COLORS, NOTE_COLOR_NAMES, USER_COLORS, noteColorOf, openAsAnotherPerson, useProfile } from '../lib/profile.ts';
 import { Link, UserPlus } from 'lucide-react';
 import { boardLink } from '../lib/router.ts';
 import { useStore } from '../store.ts';
@@ -145,7 +144,7 @@ export function BoardTitle({ boardId }: { boardId: string }) {
             tabIndex={0}
             role="img"
             aria-label="Finished example"
-            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-neutral-200 text-[14px] leading-none font-bold text-black"
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-line text-[14px] leading-none font-bold text-black"
           >
             <span aria-hidden>!</span>
           </span>
@@ -234,8 +233,8 @@ export function ConnectionState() {
   const status = useStore((s) => s.status);
   if (status === 'connected') return null;
   return (
-    <span role="status" className={cx('flex items-center gap-1.5 text-[13px]', status === 'refused' ? 'text-danger' : 'text-draft')}>
-      <span aria-hidden className={cx('size-2 rounded-full', status === 'refused' ? 'bg-danger' : 'animate-pulse bg-draft')} />
+    <span role="status" className={cx('flex items-center gap-1.5 text-[13px]', status === 'refused' ? 'text-danger' : 'text-warning')}>
+      <span aria-hidden className={cx('size-2 rounded-full', status === 'refused' ? 'bg-danger' : 'animate-pulse bg-warning')} />
       {status === 'refused' ? 'Could not join this board' : status === 'reconnecting' ? 'Reconnecting' : 'Connecting'}
     </span>
   );
@@ -321,12 +320,10 @@ export function ProfileMenu() {
   );
 }
 
-/** The colour new notes from this person get: assigned by default, changeable here (user request, 25 Nov). */
+/** Choose the paper for new notes. Existing notes keep their own colour. */
 function NoteColorChoice() {
   const current = useProfile(noteColorOf);
-  const picked = useProfile((s) => s.noteColor);
   const setNoteColor = useProfile((s) => s.setNoteColor);
-  const NAMES: Record<StickyColor, string> = { yellow: 'Yellow', pink: 'Pink', blue: 'Blue', green: 'Green' };
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="mb-1.5 text-[12px] font-semibold text-ink-2">Note colour</legend>
@@ -335,7 +332,7 @@ function NoteColorChoice() {
           <button
             key={c}
             type="button"
-            aria-label={`${NAMES[c]} notes`}
+            aria-label={`${NOTE_COLOR_NAMES[c]} notes`}
             aria-pressed={current === c}
             onClick={() => setNoteColor(c)}
             className={cx('swatch pressable key-tint size-7 rounded-full border border-ink/15', current === c && 'outline-2 outline-offset-2 outline-ink')}
@@ -344,7 +341,7 @@ function NoteColorChoice() {
         ))}
       </div>
       <p className="text-[12px] leading-relaxed text-ink-3">
-        {picked ? 'New notes you add use this colour.' : 'Picked for you so your notes stand out. New notes you add use it.'}
+        New notes you add use this colour.
       </p>
     </fieldset>
   );

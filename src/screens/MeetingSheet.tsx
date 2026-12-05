@@ -1,4 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog';
+import { Alert02Icon } from '@hugeicons/core-free-icons';
 import { ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApprovedSession, DraftDecision, MeetingDraftView, NoteKind, Passage } from '../../shared/meeting-schema.ts';
@@ -8,6 +9,7 @@ import { KIND_COLOR } from '../../shared/session-layout.ts';
 import { approveSession, discardDraft } from '../lib/meeting.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
+import { AttentionCard } from '../ui/AttentionCard.tsx';
 import { ScrollArea } from '../ui/ScrollArea.tsx';
 import { cx } from '../ui/cx.ts';
 
@@ -137,26 +139,28 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
                     {!boardTitle && ` The board will be called "${ready.draft.title}".`}
                   </p>
                   {conflicts > 0 && (
-                    <p className="text-[13px] text-draft">
+                    <p className="text-[13px] text-warning">
                       {conflicts} {conflicts === 1 ? 'note goes' : 'notes go'} against locked decisions.
                     </p>
                   )}
                   {ready.coverage.truncated && (
-                    <p className="text-[13px] text-draft">
+                    <p className="text-[13px] text-warning">
                       Covered the first {ready.coverage.covered} of {ready.coverage.total} parts of the meeting.
                     </p>
                   )}
                 </div>
 
                 {moreTopics.length > 0 && (
-                  <div className="flex items-center justify-between gap-4 rounded-md border border-line bg-surface px-3 py-2.5">
-                    <p className="text-[13px] leading-relaxed text-ink">
-                      {morePoints} more {morePoints === 1 ? 'point' : 'points'} did not fit, under {moreTopics.map((t) => t.title).join(', ')}.
-                    </p>
-                    <Button size="sm" className="shrink-0" onClick={addMoreTopics}>
-                      Add {morePoints === 1 ? 'it' : 'them'}
-                    </Button>
-                  </div>
+                  <AttentionCard title="More meeting points" icon={Alert02Icon} tone="warning">
+                    <div className="flex items-center justify-between gap-4">
+                      <p className="text-[13px] leading-relaxed text-ink">
+                        {morePoints} more {morePoints === 1 ? 'point' : 'points'} did not fit, under {moreTopics.map((t) => t.title).join(', ')}.
+                      </p>
+                      <Button size="sm" className="shrink-0" onClick={addMoreTopics}>
+                        Add {morePoints === 1 ? 'it' : 'them'}
+                      </Button>
+                    </div>
+                  </AttentionCard>
                 )}
 
                 {showProblem && (
@@ -253,7 +257,7 @@ function Passages({ passages }: { passages: Passage[] }) {
 /** Locked decisions 8.3: a flag, not a block. The item can still be added. */
 function Against({ text }: { text?: string }) {
   if (!text) return null;
-  return <p className="text-[12px] font-medium text-draft">Goes against: {shorten(text, 90)}</p>;
+  return <p className="text-[12px] font-medium text-warning">Goes against: {shorten(text, 90)}</p>;
 }
 
 /** Hide "From the meeting" when the note just repeats its source line: it would show the same words again. */

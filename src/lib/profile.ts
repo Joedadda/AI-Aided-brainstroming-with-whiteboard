@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { BoardKind, Profile, StickyColor } from '../../shared/types.ts';
+export { PARTICIPANT_COLORS as USER_COLORS } from '../../shared/types.ts';
 
 // The temporary profile (Build PRD 4). The token is the identity: clearing browser data
 // removes it, and the next visit makes a new one.
@@ -24,7 +25,7 @@ export function openAsAnotherPerson() {
 
 interface ProfileState {
   profile: Profile | null;
-  /** The note colour this person picked in the profile menu. Null: the one assigned to them. */
+  /** Optional paper choice for this person's new notes. Null uses the white shell. */
   noteColor: StickyColor | null;
   setNoteColor: (c: StickyColor | null) => void;
   /** Boards this browser has opened, newest first, for the start screen. */
@@ -59,26 +60,16 @@ export const useProfile = create<ProfileState>()(
 
 export const getProfile = () => useProfile.getState().profile;
 
-/*
-  Note colour per person (user request, 25 Nov): each person gets one of the four note colours by
-  default, picked from their profile id, so the same person always gets the same colour and two
-  people usually differ. They can choose another in the profile menu; that choice wins.
-*/
-export const NOTE_COLORS: StickyColor[] = ['yellow', 'pink', 'blue', 'green'];
-
-export function assignedNoteColor(userId: string): StickyColor {
-  let h = 0;
-  for (const ch of userId) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  return NOTE_COLORS[Math.abs(h) % NOTE_COLORS.length];
-}
+export const NOTE_COLORS: StickyColor[] = ['white', 'yellow', 'pink', 'blue', 'green'];
+export const NOTE_COLOR_NAMES: Record<StickyColor, string> = {
+  white: 'White', yellow: 'Amber', pink: 'Lilac', blue: 'Sky', green: 'Mint',
+};
 
 /** The colour a new note from this person gets. */
-export function noteColorOf(s: Pick<ProfileState, 'profile' | 'noteColor'>): StickyColor {
-  return s.noteColor ?? (s.profile ? assignedNoteColor(s.profile.userId) : 'yellow');
+export function noteColorOf(s: Pick<ProfileState, 'noteColor'>): StickyColor {
+  return s.noteColor ?? 'white';
 }
 export const myNoteColor = () => noteColorOf(useProfile.getState());
-
-export const USER_COLORS = ['#2f5bd3', '#b4442c', '#1e7a4c', '#7b45b8', '#a65a12', '#0f7380', '#b03a78', '#4a5a14'];
 
 const ADJ = ['Curious', 'Quiet', 'Bright', 'Steady', 'Swift', 'Gentle', 'Bold', 'Clever', 'Calm', 'Keen'];
 const ANIMAL = ['Otter', 'Heron', 'Fox', 'Lynx', 'Owl', 'Panda', 'Wren', 'Badger', 'Seal', 'Robin'];

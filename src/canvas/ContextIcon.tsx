@@ -1,4 +1,5 @@
-import { FileText, Link2, Users } from 'lucide-react';
+import { File02Icon, Link01Icon, UserMultipleIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { Tooltip } from '../ui/Tooltip.tsx';
 
 /*
@@ -8,7 +9,7 @@ import { Tooltip } from '../ui/Tooltip.tsx';
 */
 
 export type ContextKind = 'link' | 'text' | 'meeting';
-const ICON = { link: Link2, text: FileText, meeting: Users } as const;
+const ICON = { link: Link01Icon, text: File02Icon, meeting: UserMultipleIcon } as const;
 const KIND = { link: 'Link', text: 'Pasted text', meeting: 'Meeting' } as const;
 
 /** "Meeting, added by Meera" / "Link: splitbuddy.example/..., added by Asha". */
@@ -25,9 +26,9 @@ export function ContextIcon({ type, source }: { type: ContextKind; source: strin
         tabIndex={0}
         role="img"
         aria-label={source}
-        className="flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-2 outline-none hover:bg-surface-2 hover:text-ink focus-visible:bg-surface-2"
+        className="flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ai outline-none hover:bg-surface-2 focus-visible:bg-surface-2"
       >
-        <Icon aria-hidden size={15} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Icon} aria-hidden size={15} />
       </span>
     </Tooltip>
   );

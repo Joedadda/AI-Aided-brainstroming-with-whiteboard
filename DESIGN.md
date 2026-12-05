@@ -2,9 +2,10 @@
 
 ## Card surfaces
 
-- Keep the approved card style as a reference for standalone cards. Use a rounded pastel shell, a fine color-matched border, a tinted header with a matching icon and label, and a rounded white inset panel. Blue and peach are reference colors.
+- Use a white shell and a coloured icon or heading for repeated user-created cards, including ideas, notes, clusters, and saved context.
+- Reserve the soft tinted shell and white inset panel for setup, Agent answers, approvals, and feedback that requires attention.
 - Treat blank-board setup as one card because Problem, the two context options, and the sidebar hint belong to the same opening section. Use internal dividers to group them.
-  <!-- 2026-12-05. “I like the style. Remember it, but it doesn't make sense here.” -->
+- New sticky notes default to white. Amber, Lilac, Sky, and Mint are optional papers with their own byline colours. Keep saved note colour keys stable.
 
 ## Icons
 
@@ -12,4 +13,5 @@
 
 ## Buttons
 
-- Use black fills for primary actions and selected tools or panels. Keep secondary and text buttons neutral.
+- Use Grey 900 charcoal for primary actions and selected canvas tools. Keep secondary and text buttons neutral.
+- Use indigo for Problem, green for Context, and info blue for Agent in the sidebar rail.
