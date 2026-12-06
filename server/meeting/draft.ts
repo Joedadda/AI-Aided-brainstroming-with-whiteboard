@@ -140,7 +140,8 @@ function checkSteps(d: MeetingDraftLooseT | MeetingDraft, ids: Set<string>): Dra
     const text = cleanText(x.text ?? '').slice(0, 200);
     const sourceIds = realIds(x.sourceIds, ids, 3);
     if (!text || !sourceIds.length || out.some((o) => norm(o.text) === norm(text))) continue;
-    out.push({ owner: cleanText(x.owner ?? '').slice(0, 40), text, sourceIds });
+    const theme = cleanText(x.theme ?? '').replace(/[.:]+$/, '').slice(0, 40);
+    out.push({ owner: cleanText(x.owner ?? '').slice(0, 40), text, sourceIds, ...(theme ? { theme } : {}) });
   }
   return out.slice(0, CAPS.nextSteps);
 }

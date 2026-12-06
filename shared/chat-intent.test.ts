@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { isBoardInstruction, isIdeasAsk, isReportAsk } from './chat-intent.ts';
+
+// Asks that must reach the whiteboard agent. The first group is what stopped working after 26 Nov.
+const BOARD = [
+  'Add a note about pricing',
+  'add a note saying "Offer a free trial"',
+  'Can you add a note that says invites are hard to find?',
+  'Could you please create a section called Pricing',
+  'Make a section for onboarding ideas',
+  'Make three sections: setup, invites and reminders',
+  'Put these in a new section called Android link',
+  'put these notes into groups',
+  'I want you to sort these by effort',
+  'Please group the notes by theme',
+  'Can you sort everything into this sprint, next sprint and later?',
+  'Okay, now move the pricing notes into Pricing',
+  'Rename the Ideas section to Directions',
+  'Change the title of the first section to Setup',
+  'Rewrite this note so it is shorter',
+  'Amend the note about invites to mention QR codes',
+  'Reword these to be clearer',
+  'Shorten them',
+  'Update the second note',
+  'Lock this as a decision',
+  'Create three sticky notes for the risks, then lock them',
+  'Delete the duplicate notes',
+  'Tidy up the board',
+  'These should be grouped by theme',
+  'The pricing notes need to be moved into one section',
+  'Add more ideas like these',
+  'Add a new column for later',
+  'Merge the two sections about onboarding',
+];
+
+// Ordinary conversation: stays in the chat.
+const CHAT = [
+  'What are the strongest objections?',
+  'What are we not seeing?',
+  'Why would people skip the invite step?',
+  'Summarise what the team has said about pricing',
+  'Write a short summary of these',
+  'Explain why these two notes disagree',
+  'Is the first section a good fit for the problem?',
+  'Move on to the next risk',
+  'How do I add a section?',
+  'Tell me more about the second finding',
+  'Thanks, that helps',
+  'Do you think the QR code idea would work?',
+  'Compare option A and option B',
+];
+
+test('board requests, however they are phrased, go to the agent', () => {
+  for (const text of BOARD) assert.equal(isBoardInstruction(text), true, text);
+});
+
+test('ordinary conversation stays in the chat', () => {
+  for (const text of CHAT) assert.equal(isBoardInstruction(text), false, text);
+});
+
+test('ideas asks are not board requests, and board requests are not ideas asks', () => {
+  for (const text of ['Give me some ideas', 'Suggest a few alternatives', 'Any ideas for the invite step?', 'Add some ideas about onboarding', 'Come up with new angles']) {
+    assert.equal(isIdeasAsk(text), true, text);
+    assert.equal(isBoardInstruction(text), false, text);
+  }
+  for (const text of BOARD) assert.equal(isIdeasAsk(text), false, text);
+});
+
+test('report asks are recognised and board asks are not mistaken for them', () => {
+  for (const text of ['Draft a report', 'Can you make a report now?', 'Please write the report']) assert.equal(isReportAsk(text), true, text);
+  for (const text of ['Add a note about the report', 'Make a section called Report']) assert.equal(isReportAsk(text), false, text);
+});

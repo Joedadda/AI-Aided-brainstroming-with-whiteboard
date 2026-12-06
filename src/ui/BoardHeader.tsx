@@ -1,9 +1,10 @@
+import { Link01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { Popover } from '@base-ui/react/popover';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { board, refreshPresence } from '../lib/board.ts';
 import { NOTE_COLORS, NOTE_COLOR_NAMES, USER_COLORS, noteColorOf, openAsAnotherPerson, useProfile } from '../lib/profile.ts';
-import { Link, UserPlus } from 'lucide-react';
 import { boardLink } from '../lib/router.ts';
 import { useStore } from '../store.ts';
 import { Badge } from './Badge.tsx';
@@ -217,7 +218,7 @@ export function ShareLink({ boardId }: { boardId: string }) {
           reset.current = window.setTimeout(() => setStatus('idle'), 1600);
         }}
       >
-        <Link aria-hidden size={15} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Link01Icon} aria-hidden size={15} strokeWidth={1.75} />
         {status === 'copied' ? 'Copied' : status === 'failed' ? 'Couldn’t copy' : 'Copy link'}
       </Button>
       <span className="sr-only" aria-live="polite">
@@ -308,7 +309,7 @@ export function ProfileMenu() {
             {error && <p className="text-[12px] text-danger">{error}</p>}
             <div className="flex flex-col gap-1 border-t border-line pt-3">
               <Button size="sm" onClick={openAsAnotherPerson}>
-                <UserPlus aria-hidden className="size-4" strokeWidth={1.75} />
+                <HugeiconsIcon icon={UserAdd01Icon} aria-hidden className="size-4" strokeWidth={1.75} />
                 Switch profile
               </Button>
               <p className="text-[12px] leading-relaxed text-ink-3">Opens a new tab with its own profile, to try the board with two people on one computer.</p>

@@ -124,13 +124,16 @@ export const api = {
   createProfile: (name: string, color: string) => call<{ userId: string; token: string; name: string; color: string }>('POST', '/api/profile', { name, color }),
   updateProfile: (patch: { name?: string; color?: string }) => call<{ userId: string; name: string; color: string }>('PATCH', '/api/profile', patch),
   createBoard: (kind: BoardKind = 'blank') => call<{ boardId: string }>('POST', '/api/boards', { kind }),
-  getBoard: (id: string) => call<{ boardId: string; createdAt: number }>('GET', `/api/boards/${id}`),
+  getBoard: (id: string) => call<{ boardId: string; createdAt: number; isOwner: boolean }>('GET', `/api/boards/${id}`),
+  deleteBoard: (id: string) => call<{ ok: true }>('DELETE', `/api/boards/${id}`),
 
   title: (boardId: string) => call<{ title: string }>('POST', `/api/boards/${boardId}/ai/title`, {}, TIMEOUT.ai),
   largeIdea: (boardId: string, noteId: string, text: string) =>
     call<{ large: boolean; reason: string; sectionTitle: string }>('POST', `/api/boards/${boardId}/ai/large-idea`, { noteId, text }, TIMEOUT.ai),
   context: (boardId: string, type: 'link' | 'text', value: string) =>
     call<{ title: string; summary: string; status: 'ready' | 'error'; message?: string }>('POST', `/api/boards/${boardId}/ai/context`, { type, value }, TIMEOUT.ai),
+  contextKind: (boardId: string, value: string) =>
+    call<{ kind: 'meeting' | 'text' }>('POST', `/api/boards/${boardId}/ai/context-kind`, { value }, TIMEOUT.short),
 
   suggestions: (boardId: string) => call<{ suggestions: Suggestion[] }>('GET', `/api/boards/${boardId}/suggestions`),
   askSuggestions: (boardId: string, prompt?: string) => call<{ suggestions: Suggestion[] }>('POST', `/api/boards/${boardId}/ai/suggestions`, { prompt }, TIMEOUT.ai),
@@ -149,8 +152,8 @@ export const api = {
     call<{ messages: Exploration['messages'] }>('POST', `/api/explorations/${id}/agent-messages`, messages),
   addPrivateContext: (id: string, type: 'link' | 'text', value: string) =>
     call<{ chip: SnapshotChip; snapshot: Snapshot }>('POST', `/api/explorations/${id}/context`, { type, value }, TIMEOUT.ai),
-  sendMessage: (id: string, content: string, onDelta: (t: string) => void, options?: { ideas?: boolean; noteIds?: string[] }) =>
-    stream<{ userMessage: Exploration['messages'][number]; reply: Exploration['messages'][number] }>(`/api/explorations/${id}/messages`, { content, ...options }, onDelta),
+  sendMessage: (id: string, content: string, onDelta: (t: string) => void, options?: { ideas?: boolean; noteIds?: string[] }, onEvent?: (event: string, payload: unknown) => void) =>
+    stream<{ userMessage: Exploration['messages'][number]; reply: Exploration['messages'][number] }>(`/api/explorations/${id}/messages`, { content, ...options }, onDelta, onEvent),
   makeReport: (id: string) => call<{ reportId: string; status: 'draft'; body: ReportBody; selectedNotes: Snapshot['notes']; createdAt: number }>('POST', `/api/explorations/${id}/report`, {}, TIMEOUT.report),
   approve: (reportId: string) =>
     call<{

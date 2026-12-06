@@ -1,6 +1,5 @@
-import { LockKeyholeIcon } from '@hugeicons/core-free-icons';
+import { ArrowLeft01Icon, LockKeyholeIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { ChevronLeft } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Decision } from '../../shared/decision-schema.ts';
 import type { BoardDecision } from '../../shared/types.ts';
@@ -90,7 +89,7 @@ export function DecisionView({ boardId, decisionId }: { boardId: string; decisio
       <header className="sticky top-0 z-10 flex items-center border-b border-line bg-surface px-8 py-3">
         <Tooltip label="Back to board">
           <Button variant="ghost" size="sm" className="w-8 px-0" aria-label="Back to board" onClick={() => go({ name: 'board', boardId })}>
-            <ChevronLeft aria-hidden size={18} />
+            <HugeiconsIcon icon={ArrowLeft01Icon} aria-hidden size={18} />
           </Button>
         </Tooltip>
       </header>

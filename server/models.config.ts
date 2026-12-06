@@ -43,11 +43,15 @@ export const TASKS = {
   largeIdea: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 600 },
   linkSummary: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 700 },
   textCondense: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 700 },
+  // Is pasted text from a meeting? (6 Dec) Only asked when the rules in shared/context-kind.ts cannot tell.
+  contextKind: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 300, temperature: 0 },
   suggestions: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 900 },
   explain: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 700 },
   // 24 Nov, after the five-prompt comparison (docs/model-comparison.md): DeepSeek kept citations
   // accurate on selected notes; glm5.3-flash was much sharper than gemma4 in chat. gemma4 is the fast fallback.
   opinion: { primary: MODELS.deepseek, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 800 },
+  // Decides whether a chat message needs a web search and writes the queries (short, no board text).
+  webQueries: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 400, temperature: 0 },
   canvasChat: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 1200 },
   makeReport: { primary: MODELS.deepseek, fallback: MODELS.glm, reasoning: 'on', maxTokens: 6000 },
   // Meeting addendum 4. Condense makes the chip title and summary; session builds the draft.

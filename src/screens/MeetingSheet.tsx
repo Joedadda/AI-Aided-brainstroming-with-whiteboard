@@ -1,11 +1,12 @@
 import { Dialog } from '@base-ui/react/dialog';
-import { Alert02Icon } from '@hugeicons/core-free-icons';
-import { ChevronRight } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert02Icon, ArrowRight01Icon, ScanIcon, StickyNote01Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ApprovedSession, DraftDecision, MeetingDraftView, NoteKind, Passage } from '../../shared/meeting-schema.ts';
 import { meetingProblem } from '../../shared/meeting-schema.ts';
 import { LockGlyph, shorten } from '../canvas/LockPanel.tsx';
 import { KIND_COLOR } from '../../shared/session-layout.ts';
+import { groupSteps } from '../../shared/next-steps.ts';
 import { approveSession, discardDraft } from '../lib/meeting.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
@@ -29,9 +30,15 @@ function fromDraft(d: MeetingDraftView): EditSection[] {
   return d.sections.map((s) => ({ title: s.title, notes: s.notes.map((n) => ({ ...n, on: true })) }));
 }
 
-/** Next steps are notes too, written as "Owner: task", so they land on the board as one section. */
-function stepsOf(d: MeetingDraftView): EditNote[] {
-  return (d.nextSteps ?? []).map((x) => ({ text: x.owner ? `${x.owner}: ${x.text}` : x.text, kind: 'idea', sourceIds: x.sourceIds, passages: x.passages, on: true }));
+/**
+  Next steps are notes too, written as "Owner: task". Many of them split by work area into their own
+  sections, "Next steps: Website" and so on (user, 6 Dec); a few stay as one "Next steps".
+*/
+function stepsOf(d: MeetingDraftView): EditSection[] {
+  return groupSteps(d.nextSteps ?? []).map((g) => ({
+    title: g.title,
+    notes: g.steps.map((x) => ({ text: x.owner ? `${x.owner}: ${x.text}` : x.text, kind: 'idea', sourceIds: x.sourceIds, passages: x.passages, on: true })),
+  }));
 }
 
 export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: number; y: number }; onPlaced: (ids: string[]) => void }) {
@@ -47,7 +54,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
   const [useProblem, setUseProblem] = useState(true);
   const [problem, setProblem] = useState('');
   const [decisions, setDecisions] = useState<EditDecision[]>([]);
-  const [steps, setSteps] = useState<EditNote[]>([]);
+  const [steps, setSteps] = useState<EditSection[]>([]);
   // Topics that did not fit the draft (design review, 5 Dec): named here, added only when asked.
   const [extraAdded, setExtraAdded] = useState(false);
   const inForce = useStore((s) => s.decisions);
@@ -62,7 +69,8 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
   }, [ready?.draftId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tickedNotes = useMemo(() => sections.reduce((a, s) => a + s.notes.filter((n) => n.on && n.text.trim()).length, 0), [sections]);
-  const tickedSteps = steps.filter((n) => n.on && n.text.trim()).length;
+  const tickedSteps = steps.reduce((a, g) => a + g.notes.filter((n) => n.on && n.text.trim()).length, 0);
+  const tickedStepGroups = steps.filter((g) => g.notes.some((n) => n.on && n.text.trim())).length;
   const ticked = tickedNotes + tickedSteps;
   const moreTopics = extraAdded ? [] : (ready?.draft.moreTopics ?? []);
   const morePoints = moreTopics.reduce((a, t) => a + t.notes.length, 0);
@@ -94,8 +102,10 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
     // Design review, 5 Dec: one checkbox per decision. Ticked decisions start locked; unticked ones are left out.
     const picked = decisions.filter((d) => d.on && d.text.trim());
     const all = sections.map((s) => ({ title: s.title.trim() || 'Untitled section', notes: s.notes.filter((n) => n.on && n.text.trim()).map((n) => ({ text: n.text.trim(), kind: n.kind, sourceIds: n.sourceIds })) }));
-    const pickedSteps = steps.filter((n) => n.on && n.text.trim()).map((n) => ({ text: n.text.trim(), kind: n.kind, sourceIds: n.sourceIds }));
-    if (pickedSteps.length) all.push({ title: 'Next steps', notes: pickedSteps });
+    for (const g of steps) {
+      const pickedSteps = g.notes.filter((n) => n.on && n.text.trim()).map((n) => ({ text: n.text.trim(), kind: n.kind, sourceIds: n.sourceIds }));
+      if (pickedSteps.length) all.push({ title: g.title.trim() || 'Next steps', notes: pickedSteps });
+    }
     const kept = all.map((s, i) => ({ s, i })).filter((x) => x.s.notes.length);
     const approved: ApprovedSession = {
       title: ready.draft.title,
@@ -126,49 +136,29 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
 
           <ScrollArea className="flex-1" label="Session draft">
             {ready && (
-              <div className="mx-auto flex max-w-[680px] flex-col gap-5 px-8 py-6">
-                {/* Design review, 5 Dec: one screen to decide on. Groups are folded; open one to check it. */}
-                <div className="flex flex-col gap-1">
-                  <p className="text-[15px] font-semibold text-ink" aria-live="polite">
-                    {tickedNotes} {tickedNotes === 1 ? 'note' : 'notes'} in {tickedSections} {tickedSections === 1 ? 'section' : 'sections'}
-                    {decisions.length > 0 && `, ${tickedDecisions} ${tickedDecisions === 1 ? 'decision' : 'decisions'}`}
-                    {steps.length > 0 && `, ${tickedSteps} next ${tickedSteps === 1 ? 'step' : 'steps'}`}
-                  </p>
-                  <p className="text-[13px] text-ink-2">
-                    Drafted by AI from your meeting. Only you see it until you add it.
-                    {!boardTitle && ` The board will be called "${ready.draft.title}".`}
-                  </p>
-                  {conflicts > 0 && (
-                    <p className="text-[13px] text-warning">
-                      {conflicts} {conflicts === 1 ? 'note goes' : 'notes go'} against locked decisions.
-                    </p>
-                  )}
-                  {ready.coverage.truncated && (
-                    <p className="text-[13px] text-warning">
-                      Covered the first {ready.coverage.covered} of {ready.coverage.total} parts of the meeting.
-                    </p>
-                  )}
-                </div>
-
-                {moreTopics.length > 0 && (
-                  <AttentionCard title="More meeting points" icon={Alert02Icon} tone="warning">
-                    <div className="flex items-center justify-between gap-4">
-                      <p className="text-[13px] leading-relaxed text-ink">
-                        {morePoints} more {morePoints === 1 ? 'point' : 'points'} did not fit, under {moreTopics.map((t) => t.title).join(', ')}.
+              <div className="mx-auto flex max-w-[680px] flex-col gap-8 px-8 py-6">
+                {/* Design review, 5 Dec: one screen to decide on. Groups are folded; open one to check it.
+                    Order set by the user, 6 Dec: Problem, Notes, Decisions, points that did not fit, then the AI note.
+                    Warnings stay at the top so they are seen before adding. */}
+                {(conflicts > 0 || ready.coverage.truncated) && (
+                  <div className="flex flex-col gap-1">
+                    {conflicts > 0 && (
+                      <p className="text-[13px] text-warning">
+                        {conflicts} {conflicts === 1 ? 'note goes' : 'notes go'} against locked decisions.
                       </p>
-                      <Button size="sm" className="shrink-0" onClick={addMoreTopics}>
-                        Add {morePoints === 1 ? 'it' : 'them'}
-                      </Button>
-                    </div>
-                  </AttentionCard>
+                    )}
+                    {ready.coverage.truncated && (
+                      <p className="text-[13px] text-warning">
+                        Covered the first {ready.coverage.covered} of {ready.coverage.total} parts of the meeting.
+                      </p>
+                    )}
+                  </div>
                 )}
-
                 {showProblem && (
-                  <div className="flex flex-col gap-1.5">
-                    <label className="flex items-center gap-2 text-[13px] font-semibold">
-                      <input type="checkbox" checked={useProblem} onChange={(e) => setUseProblem(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
-                      Use as the board's problem
-                    </label>
+                  <section aria-labelledby="draft-problem" className="flex flex-col gap-2">
+                    <SectionHeading id="draft-problem" icon={<HugeiconsIcon icon={ScanIcon} aria-hidden size={18} strokeWidth={1.75} />}>
+                      Problem
+                    </SectionHeading>
                     <textarea
                       aria-label="Problem statement"
                       value={problem}
@@ -176,17 +166,53 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
                       onChange={(e) => setProblem(e.target.value)}
                       maxLength={300}
                       rows={1}
-                      className="resize-none [field-sizing:content] rounded-md border border-line-strong bg-surface px-2.5 py-2 text-[13px] leading-snug disabled:text-ink-3 focus-visible:border-ink-3"
+                      className="resize-none [field-sizing:content] rounded-md border border-line-strong bg-surface px-2.5 py-2 text-[14px] leading-snug disabled:text-ink-3 focus-visible:border-ink-3"
                     />
-                  </div>
+                    <label className="flex items-center gap-2 text-[13px] text-ink-2">
+                      <input type="checkbox" checked={useProblem} onChange={(e) => setUseProblem(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
+                      Use as the board's problem
+                    </label>
+                  </section>
                 )}
 
+                <section aria-labelledby="draft-notes" className="flex flex-col gap-2">
+                  <SectionHeading
+                    id="draft-notes"
+                    icon={<HugeiconsIcon icon={StickyNote01Icon} aria-hidden size={18} strokeWidth={1.75} />}
+                    count={`${ticked} in ${tickedSections + tickedStepGroups} ${tickedSections + tickedStepGroups === 1 ? 'section' : 'sections'}`}
+                  >
+                    Notes
+                  </SectionHeading>
+                  <div className="flex flex-col divide-y divide-line border-y border-line">
+                    {steps.map((g, gi) => (
+                      <Group
+                        key={`step-${gi}`}
+                        title={g.title}
+                        onTitle={(t) => setSteps((gs) => gs.map((x, i) => (i === gi ? { ...x, title: t } : x)))}
+                        notes={g.notes}
+                        onNotes={(f) => setSteps((gs) => gs.map((x, i) => (i === gi ? { ...x, notes: f(x.notes) } : x)))}
+                        conflictText={conflictText}
+                      />
+                    ))}
+                    {sections.map((sec, si) => (
+                      <Group
+                        key={si}
+                        title={sec.title}
+                        onTitle={(t) => setSections((ss) => ss.map((x, i) => (i === si ? { ...x, title: t } : x)))}
+                        notes={sec.notes}
+                        onNotes={(f) => setSections((ss) => ss.map((x, i) => (i === si ? { ...x, notes: f(x.notes) } : x)))}
+                        conflictText={conflictText}
+                      />
+                    ))}
+                  </div>
+                </section>
+
                 {decisions.length > 0 && (
-                  <section aria-labelledby="draft-decisions" className="flex flex-col gap-1">
-                    <h3 id="draft-decisions" className="flex items-center gap-1.5 text-[13px] font-semibold">
-                      <LockGlyph className="size-4" />
-                      Decisions, locked when added
-                    </h3>
+                  <section aria-labelledby="draft-decisions" className="flex flex-col gap-2">
+                    <SectionHeading id="draft-decisions" icon={<LockGlyph className="size-[18px]" />} count={tickedDecisions === decisions.length ? decisions.length : `${tickedDecisions} of ${decisions.length}`}>
+                      Decisions
+                    </SectionHeading>
+                    <p className="text-[13px] text-ink-2">Each one is locked when you add it.</p>
                     <ul className="flex flex-col">
                       {decisions.map((d, i) => (
                         <DecisionRow
@@ -201,27 +227,30 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
                   </section>
                 )}
 
-                <div className="flex flex-col divide-y divide-line border-y border-line">
-                  {steps.length > 0 && (
-                    <Group title="Next steps" notes={steps} onNotes={(f) => setSteps((xs) => f(xs))} conflictText={conflictText} />
-                  )}
-                  {sections.map((sec, si) => (
-                    <Group
-                      key={si}
-                      title={sec.title}
-                      onTitle={(t) => setSections((ss) => ss.map((x, i) => (i === si ? { ...x, title: t } : x)))}
-                      notes={sec.notes}
-                      onNotes={(f) => setSections((ss) => ss.map((x, i) => (i === si ? { ...x, notes: f(x.notes) } : x)))}
-                      conflictText={conflictText}
-                    />
-                  ))}
-                </div>
+                {/* Points that did not fit come after everything the draft already holds (user order, 6 Dec). */}
+                {moreTopics.length > 0 && (
+                  <AttentionCard title={`${morePoints} more ${morePoints === 1 ? 'point' : 'points'} did not fit`} icon={Alert02Icon} tone="warning">
+                    <div className="flex items-center justify-between gap-4">
+                      <p className="text-[13px] leading-normal text-ink-2 text-pretty">
+                        From {moreTopics.map((t) => t.title).join(', ')}.
+                      </p>
+                      <Button size="sm" className="shrink-0" onClick={addMoreTopics}>
+                        Add {morePoints === 1 ? 'it' : 'them'}
+                      </Button>
+                    </div>
+                  </AttentionCard>
+                )}
+
+                <p className="text-[13px] leading-normal text-ink-2 text-pretty">
+                  Drafted by AI from your meeting. Only you see it until you add it.
+                  {!boardTitle && <> The board will be called “{ready.draft.title}”.</>}
+                </p>
               </div>
             )}
           </ScrollArea>
 
           <footer className="flex items-center justify-between gap-4 border-t border-line bg-surface px-8 py-4">
-            <p className="text-[13px] text-ink-3">
+            <p className="text-[13px] text-ink-2" aria-live="polite">
               {ticked || tickedDecisions
                 ? `Adds ${ticked} ${ticked === 1 ? 'note' : 'notes'}${tickedDecisions ? ` and locks ${tickedDecisions} ${tickedDecisions === 1 ? 'decision' : 'decisions'}` : ''}. Undo takes it all back.`
                 : 'Tick at least one note to add.'}
@@ -238,6 +267,17 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/** One heading style for every part of the sheet: icon, name, then a quiet count. */
+function SectionHeading({ id, icon, count, children }: { id: string; icon: ReactNode; count?: ReactNode; children: ReactNode }) {
+  return (
+    <h3 id={id} className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+      <span className="flex shrink-0 text-ink-2">{icon}</span>
+      {children}
+      {count !== undefined && <span className="text-[13px] font-normal text-ink-3 tabular-nums">{count}</span>}
+    </h3>
   );
 }
 
@@ -309,7 +349,7 @@ function Source({ passages }: { passages: Passage[] }) {
   return (
     <>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex items-center gap-0.5 self-start px-1 text-[12px] text-ink-2 hover:text-ink hover:underline">
-        <ChevronRight aria-hidden size={13} strokeWidth={1.75} className={cx('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+        <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} strokeWidth={1.5} className={cx('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
         From the meeting
       </button>
       {open && <Passages passages={passages} />}
@@ -322,7 +362,7 @@ function DecisionRow({ d, against, onChange, label }: { d: EditDecision; against
     <li className={cx('flex gap-2.5 py-1.5', !d.on && 'opacity-60')}>
       <input type="checkbox" checked={d.on} onChange={(e) => onChange({ on: e.target.checked })} aria-label={`Include ${label}`} className="mt-1.5 size-4 shrink-0 accent-[var(--color-accent)]" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <EditableText value={d.text} onChange={(text) => onChange({ text })} label={`text of ${label}`} max={300} className="text-[14px] font-medium" />
+        <EditableText value={d.text} onChange={(text) => onChange({ text })} label={`text of ${label}`} max={300} className="text-[14px]" />
         <Against text={against} />
         {adds(d.text, d.passages) && <Source passages={d.passages} />}
       </div>
@@ -382,8 +422,8 @@ function Group({
           className="size-4 shrink-0 accent-[var(--color-accent)]"
         />
         <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left">
-          <ChevronRight aria-hidden size={15} strokeWidth={1.75} className={cx('shrink-0 text-ink-2 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
-          <span className="truncate text-[14px] font-semibold text-ink">{title || 'Untitled section'}</span>
+          <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={16} strokeWidth={1.75} className={cx('shrink-0 text-ink-2 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+          <span className="truncate text-[14px] font-medium text-ink">{title || 'Untitled section'}</span>
           <span className="shrink-0 text-[13px] text-ink-3 tabular-nums">
             {on === notes.length ? notes.length : `${on} of ${notes.length}`}
           </span>

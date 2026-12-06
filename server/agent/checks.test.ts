@@ -302,3 +302,39 @@ test('offline mock: section lock command finds the section by title', () => {
   assert.equal(l[0].sectionRef, 'secOut');
   assert.equal(l[0].text, 'Pricing, brand and dark mode are out of this sprint.');
 });
+
+// Rewording existing notes (6 Dec): only when asked, only the notes that exist, never reserved or unchanged ones.
+test('edits become editNote steps when the instruction asks for rewording', () => {
+  const p = checkPlan(
+    plan({ summary: 'Shortens one.', edits: [{ noteId: 'n1', text: 'Shorter invite idea' }, { noteId: 'n99', text: 'Ghost note' }, { noteId: 'n1', text: 'Second try' }] }),
+    ctx(ten, { instruction: 'Shorten note 1' }),
+  );
+  const steps = of(p.steps, 'editNote');
+  assert.equal(steps.length, 1);
+  assert.deepEqual(steps[0], { type: 'editNote', noteId: 'note1', text: 'Shorter invite idea', from: 'Idea number 1 about the invite link' });
+  assert.equal(p.noteState.note1.text, 'Idea number 1 about the invite link', 'the stale check has the old text');
+});
+
+test('edits are dropped, with a line saying why, when the person did not ask for rewording', () => {
+  const p = checkPlan(plan({ summary: 'Sorts.', edits: [{ noteId: 'n1', text: 'Something else' }] }), ctx(ten, { instruction: 'Sort these into groups' }));
+  assert.equal(of(p.steps, 'editNote').length, 0);
+  assert.match(p.summary, /only change the words of a note when you ask/);
+});
+
+test('an unchanged or reserved note is not edited, and a reserved one is explained', () => {
+  const notes = [note(1, 'Keep this as it is'), note(2, 'Someone is exploring this', { reservedBy: 'other', reservedByName: 'Dev' })];
+  const p = checkPlan(
+    plan({ summary: 'Rewords.', edits: [{ noteId: 'n1', text: 'Keep this as it is.' }, { noteId: 'n2', text: 'New wording' }] }),
+    ctx(notes, { instruction: 'Reword these' }),
+  );
+  assert.equal(of(p.steps, 'editNote').length, 0);
+  assert.ok(p.warnings.some((w) => /Dev is exploring/.test(w.text)));
+});
+
+test('offline mock: shorten works on a selection and asks for one otherwise', () => {
+  const long = [note(1, 'Move the invite step to after the first expense is logged by the user'), note(2, 'Short one')];
+  const withSel = checkPlan(ModelPlanSchema.parse(agentMock(ctx(long, { selected: true, instruction: 'shorten these' }), 'shorten these')), ctx(long, { selected: true, instruction: 'shorten these' }));
+  assert.equal(of(withSel.steps, 'editNote').length, 1);
+  const none = checkPlan(ModelPlanSchema.parse(agentMock(ctx(long, { instruction: 'shorten these' }), 'shorten these')), ctx(long, { instruction: 'shorten these' }));
+  assert.ok(none.clarify);
+});

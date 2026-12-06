@@ -1,5 +1,6 @@
 import { Popover } from '@base-ui/react/popover';
-import { LockKeyhole } from 'lucide-react';
+import { LockKeyholeIcon, LockKeyholeOpenIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { DECISION_REASONS_MAX, DECISION_TEXT_MAX, coverOf, inForce, type Decision } from '../../shared/decision-schema.ts';
 import { board } from '../lib/board.ts';
@@ -16,7 +17,11 @@ import { cx } from '../ui/cx.ts';
 */
 
 export function LockGlyph({ className = 'size-3.5' }: { className?: string }) {
-  return <LockKeyhole aria-hidden strokeWidth={1.75} className={cx('shrink-0', className)} />;
+  return <HugeiconsIcon icon={LockKeyholeIcon} aria-hidden strokeWidth={1.75} className={cx('shrink-0', className)} />;
+}
+
+export function UnlockGlyph({ className = 'size-3.5' }: { className?: string }) {
+  return <HugeiconsIcon icon={LockKeyholeOpenIcon} aria-hidden strokeWidth={1.75} className={cx('shrink-0', className)} />;
 }
 
 export const shorten = (t: string, n = 60) => {

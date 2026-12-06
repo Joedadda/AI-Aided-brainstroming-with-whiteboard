@@ -4,7 +4,8 @@ import express, { type Request, type Response } from 'express';
 import * as Y from 'yjs';
 import { z } from 'zod';
 import { emptyReport, GeneratedReportSchema, reportNotes, ReportSchema, type ReportBody } from '../shared/report-schema.ts';
-import type { ChatMessage, DraftReport, Exploration, PrivateSession, Snapshot, SnapshotNote } from '../shared/types.ts';
+import type { ChatMessage, DraftReport, Exploration, PrivateSession, Snapshot, SnapshotNote, WebSource } from '../shared/types.ts';
+import { searchAll } from './web-search.ts';
 import { ensureProblemPosition, readBoard } from '../shared/ydoc.ts';
 import { AiError, MOCK, checkLimit, json, stream, type Msg } from './ai.ts';
 import { boardId as newBoardId, createUser, newId, requireUser, updateUser } from './auth.ts';
@@ -18,6 +19,7 @@ import { meetingMock, mock } from './mock.ts';
 import { InvalidDraft, checkDraft, filterConflict, withPassages } from './meeting/draft.ts';
 import { MEETING_MAX_CHARS, MeetingInputError, segment, type Segment } from './meeting/segment.ts';
 import { MeetingDraftLoose, type MeetingDraft } from '../shared/meeting-schema.ts';
+import { KIND_CHECK_CHARS } from '../shared/context-kind.ts';
 import { TASKS } from './models.config.ts';
 import { OPINION_ASKS, RULES, meetingPrompts, prompts, snapshotBlock, type BoardContext, type DecisionCtx } from './prompts.ts';
 import { inForce, writeDecision } from '../shared/decision-schema.ts';
@@ -147,9 +149,42 @@ app.get(
   '/api/boards/:id',
   requireUser,
   h((req, res) => {
-    const row = q.get<{ id: string; created_at: number }>('SELECT id, created_at FROM boards WHERE id = ?', req.params.id);
+    const row = q.get<{ id: string; created_at: number; created_by: string }>('SELECT id, created_at, created_by FROM boards WHERE id = ?', req.params.id);
     if (!row) return notFound(res);
-    res.json({ boardId: row.id, createdAt: row.created_at });
+    res.json({ boardId: row.id, createdAt: row.created_at, isOwner: row.created_by === req.user!.id });
+  }),
+);
+
+/**
+  Delete a board for everyone (start page bin, 6 Dec). Only the person who made it can. Removes the
+  shared document, every private session and message on it, reports, ideas, opinions, meeting
+  sources and drafts, and agent runs. `ai_calls` keeps its rows (counts only, no content) because
+  the hourly limits read them. Anyone still connected is disconnected, and the board link then
+  answers "not found".
+*/
+app.delete(
+  '/api/boards/:id',
+  requireUser,
+  h((req, res) => {
+    const id = String(req.params.id);
+    const row = q.get<{ created_by: string }>('SELECT created_by FROM boards WHERE id = ?', id);
+    if (!row) return notFound(res);
+    if (row.created_by !== req.user!.id) return res.status(403).json({ error: 'Only the person who made this board can delete it.' });
+    db.exec('BEGIN');
+    try {
+      q.run('DELETE FROM message_ideas WHERE message_id IN (SELECT m.id FROM messages m JOIN explorations e ON e.id = m.exploration_id WHERE e.board_id = ?)', id);
+      q.run('DELETE FROM messages WHERE exploration_id IN (SELECT id FROM explorations WHERE board_id = ?)', id);
+      q.run('DELETE FROM meeting_drafts WHERE source_id IN (SELECT id FROM meeting_sources WHERE board_id = ?)', id);
+      for (const table of ['meeting_sources', 'agent_runs', 'opinions', 'suggestions', 'reports', 'explorations']) q.run(`DELETE FROM ${table} WHERE board_id = ?`, id);
+      q.run('DELETE FROM boards WHERE id = ?', id);
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+    // The row is gone first, so a reconnect is refused ("Unknown board") while the sockets close.
+    collab.hocuspocus.closeConnections(id);
+    res.json({ ok: true });
   }),
 );
 
@@ -191,6 +226,23 @@ app.post(
   }),
 );
 
+/**
+  The Context box asks this only for long text its rules cannot place (shared/context-kind.ts).
+  The answer sets the kind label, which the person can change; nothing is stored.
+*/
+app.post(
+  '/api/boards/:id/ai/context-kind',
+  requireUser,
+  h(async (req, res) => {
+    const id = String(req.params.id);
+    if (!boardExists(id)) return notFound(res);
+    const { value } = z.object({ value: z.string().min(1).max(200_000) }).parse(req.body);
+    const text = value.slice(0, KIND_CHECK_CHARS);
+    const { data } = await json('contextKind', [{ role: 'user', content: prompts.contextKind(text) }], z.object({ meeting: z.boolean() }), ctxOf(req, id), () => mock.contextKind(text));
+    res.json({ kind: data.meeting ? 'meeting' : 'text' });
+  }),
+);
+
 /** Context intake (CX): read a link or condense text into a title and a short summary. */
 async function summarise(req: Request, boardId: string, type: 'link' | 'text', value: string) {
   const schema = z.object({ title: z.string().min(1), summary: z.string().min(1) });
@@ -200,7 +252,7 @@ async function summarise(req: Request, boardId: string, type: 'link' | 'text', v
       page = await fetchPage(value);
     } catch (e) {
       const why = e instanceof FetchError ? e.message : 'The page could not be read.';
-      return { status: 'error' as const, title: value, summary: '', message: `Could not read this page. Paste the text instead. (${why})` };
+      return { status: 'error' as const, title: value, summary: '', message: `${why} Paste the page's text instead.` };
     }
     const { data } = await json('linkSummary', [{ role: 'user', content: prompts.linkSummary(page.title, page.text) }], schema, ctxOf(req, boardId), () => mock.linkSummary(page.title, page.text));
     return { status: 'ready' as const, ...data };
@@ -344,6 +396,40 @@ function appendAgentMessages(exId: string, entries: z.infer<typeof agentMessages
 const ownEx = (req: Request) => q.get<ExRow>('SELECT * FROM explorations WHERE id = ? AND user_id = ?', req.params.id, req.user!.id);
 const conversationsReplying = new Set<string>();
 const reportsDrafting = new Set<string>();
+const WebPlan = z.object({ search: z.boolean().default(false), queries: z.array(z.string()).default([]) });
+
+/**
+  Web search for one chat turn. A small model call decides whether the message needs outside facts
+  and writes one or two short queries; only those queries leave the server. Any failure means no
+  search, and the reply carries on without it. Events: `searching` (queries) then `sources`.
+*/
+async function webResultsFor(
+  history: ChatMessage[],
+  content: string,
+  ctx: Parameters<typeof checkLimit>[0],
+  send: (event: string, data: unknown) => void,
+): Promise<WebSource[]> {
+  if (process.env.WEB_SEARCH === 'off') return [];
+  try {
+    const { data } = await json(
+      'webQueries',
+      [{ role: 'user', content: prompts.webQueries(history.map((m) => ({ role: m.role, text: m.text })), content) }],
+      WebPlan,
+      ctx,
+      () => ({ search: /\b(search|look\s*up|google|online|web|latest|news|competitors?|market|statistics|stats|price|pricing)\b/i.test(content), queries: [content.slice(0, 80)] }),
+    );
+    const queries = data.queries.map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 2);
+    if (!data.search || !queries.length) return [];
+    send('searching', { queries });
+    const results = await searchAll(queries, MOCK);
+    send('sources', { sources: results });
+    return results;
+  } catch (err) {
+    console.warn(`[web] skipped: ${(err as Error).message}`);
+    return [];
+  }
+}
+
 function messagesOf(exId: string): ChatMessage[] {
   const ideas = new Map<string, NonNullable<ChatMessage['ideas']>>();
   const rows = q.all<{ message_id: string; id: string; text: string; prompt: string | null; used: number; created_at: number; conflicts_with: string | null; conflict_line: string | null }>(
@@ -356,8 +442,8 @@ function messagesOf(exId: string): ChatMessage[] {
     ideas.set(row.message_id, items);
   }
   return q
-    .all<{ id: string; role: ChatMessage['role']; content: string; created_at: number }>('SELECT id, role, content, created_at FROM messages WHERE exploration_id = ? ORDER BY created_at, rowid', exId)
-    .map((m) => ({ id: m.id, role: m.role, text: m.content, at: m.created_at, ideas: ideas.get(m.id) }));
+    .all<{ id: string; role: ChatMessage['role']; content: string; created_at: number; sources_json: string | null }>('SELECT id, role, content, created_at, sources_json FROM messages WHERE exploration_id = ? ORDER BY created_at, rowid', exId)
+    .map((m) => ({ id: m.id, role: m.role, text: m.content, at: m.created_at, ideas: ideas.get(m.id), ...(m.sources_json ? { sources: JSON.parse(m.sources_json) as WebSource[] } : {}) }));
 }
 const draftOf = (exId: string): DraftReport | null => {
   const r = q.get<{ id: string; body_json: string; created_at: number; edited_at: number | null; selected_notes_json: string | null }>(
@@ -609,7 +695,7 @@ app.post(
       db.exec('BEGIN');
       try {
         q.run('INSERT INTO messages (id, exploration_id, role, content, model, created_at) VALUES (?, ?, ?, ?, ?, ?)', userMessage.id, e.id, userMessage.role, userMessage.text, null, userMessage.at);
-        q.run('INSERT INTO messages (id, exploration_id, role, content, model, created_at) VALUES (?, ?, ?, ?, ?, ?)', reply.id, e.id, reply.role, reply.text, model, reply.at);
+        q.run('INSERT INTO messages (id, exploration_id, role, content, model, created_at, sources_json) VALUES (?, ?, ?, ?, ?, ?, ?)', reply.id, e.id, reply.role, reply.text, model, reply.at, reply.sources?.length ? JSON.stringify(reply.sources) : null);
         for (const idea of reply.ideas ?? []) {
           q.run('INSERT INTO suggestions (id, board_id, user_id, text, prompt, used, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)', idea.id, e.board_id, e.user_id, idea.text, content, idea.createdAt);
           q.run('INSERT INTO message_ideas (message_id, suggestion_id, conflicts_with, conflict_line) VALUES (?, ?, ?, ?)', reply.id, idea.id, idea.conflictsWith ?? null, idea.conflictLine ?? null);
@@ -626,6 +712,7 @@ app.post(
     const out = sse(res);
     conversationsReplying.add(e.id);
     try {
+      const web = await webResultsFor(history.slice(0, -1), content, ctx, out.send);
       if (ideas) {
         const schema = z.object({
           intro: z.string(),
@@ -633,7 +720,7 @@ app.post(
         });
         const { data, model } = await json(
           'suggestions',
-          [{ role: 'system', content: prompts.canvasIdeas(snapshot, decisions) }, ...history.map((m) => ({ role: m.role, content: m.text }))],
+          [{ role: 'system', content: prompts.canvasIdeas(snapshot, decisions, web) }, ...history.map((m) => ({ role: m.role, content: m.text }))],
           schema, ctx,
           () => {
             const current = contextFor(e.board_id);
@@ -648,7 +735,7 @@ app.post(
         }));
         const list = suggestions.map((s, i) => `${i + 1}. ${s.text}`).join('\n');
         const text = [data.intro.trim(), list].filter(Boolean).join('\n\n');
-        const reply: ChatMessage = { id, role: 'assistant', at: time, text, ideas: suggestions };
+        const reply: ChatMessage = { id, role: 'assistant', at: time, text, ideas: suggestions, ...(web.length ? { sources: web } : {}) };
         saveTurn(reply, model);
         out.send('done', { userMessageId: userMessage.id, messageId: id, reply, userMessage });
         return;
@@ -656,12 +743,12 @@ app.post(
       const { text, model } = await stream(
         'canvasChat',
         // PC-3: the system prompt and the chips come first and never change between turns.
-        [{ role: 'system', content: prompts.canvasChat(snapshot, decisions) }, ...history.map((m) => ({ role: m.role, content: m.text }))],
+        [{ role: 'system', content: prompts.canvasChat(snapshot, decisions, web) }, ...history.map((m) => ({ role: m.role, content: m.text }))],
         ctxOf(req, e.board_id),
         (d) => out.send('delta', { text: d }),
-        () => mock.canvasChat(snapshot, content, decisions),
+        () => mock.canvasChat(snapshot, content, decisions) + (web.length ? `\n\nI searched the web and found ${web.length} results. The first is ${web[0].title} [W1].` : ''),
       );
-      const reply: ChatMessage = { id: newId(), role: 'assistant', text, at: now() };
+      const reply: ChatMessage = { id: newId(), role: 'assistant', text, at: now(), ...(web.length ? { sources: web } : {}) };
       saveTurn(reply, model);
       out.send('done', { messageId: reply.id, userMessageId: userMessage.id, reply, userMessage });
     } catch (err) {

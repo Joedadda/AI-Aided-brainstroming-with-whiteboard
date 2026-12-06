@@ -32,7 +32,7 @@ How to fill the schema:
   - Expect several directions in a pile of 30 or more ideas. Do not fold two of the directions above into one group just because they touch the same screen.
 - Effort and evidence need facts on the board. When the board does not hold them, say in the summary what you used, for example "Effort here is a guess from the wording of the notes."
 - Sorting by effort: use the team, sprint length and estimates on the board when they are there. Small changes to one screen, its wording or its controls, a fallback for something that fails, a reuse of something the phone already does (its share menu, its camera for a QR code), or a small log are This sprint. Changes that need new parts on both ends, keep state across an install, or take a few weeks are Next sprint. New platforms, a new way to join or sign in, new systems or anything that needs research first are Later. Ideas outside the problem get No estimate.
-- Do not rewrite a person's note. Moving is fine. newNotes are new notes: short, one idea each, at most 120 characters, each with your own ref (a1, a2, ...) and toRef set to a bucket ref, an existing section id, or "". Use kind "idea" unless the note is a question or a decision.
+- Do not rewrite a person's note unless the instruction asks you to reword, shorten, correct, translate or otherwise edit it. Moving is fine. When asked, put each changed note in edits with its id and the full new text (at most 240 characters, plain, one line), keeping the author's meaning and voice. Only edit the notes the instruction points at (the notes in scope when it says "these"). Never invent facts when rewording. newNotes are new notes: short, one idea each, at most 120 characters, each with your own ref (a1, a2, ...) and toRef set to a bucket ref, an existing section id, or "". Use kind "idea" unless the note is a question or a decision.
 - ideas: when the person asks for more ideas, set count (3 to 12, default 6), up to 3 short angle labels (for example "From the data", "A smaller version", "From another product") and toRef (a bucket ref or an existing section id). Do not write the ideas yourself; another step does. Otherwise count 0.
 - locks: only when the instruction asks to lock, finalise or make something final. Never lock as a side effect of another command. Each lock has text (what was decided, plain, in the person's words), reasons ("" if none was given), scope ("section" with sectionRef set to a bucket ref or an existing section id, or "board" with sectionRef "") and sourceRefs (note ids or newNotes refs it came from).
   - "Create X, Y and Z, then lock those decisions": three newNotes, then three locks, each with its note's text and the note's ref in sourceRefs, scope "board".
@@ -67,7 +67,7 @@ export function agentUser(c: AgentContext, opts: {
   const notes = c.notes
     .map(
       (n) =>
-        `<note id="${n.ref}" author="${esc(n.author)}"${n.sectionTitle ? ` section="${esc(n.sectionTitle)}"` : ''}${n.origin === 'ai' ? ' origin="ai"' : ''}${n.reservedBy && n.reservedBy !== c.userId ? ` reserved="${esc(n.reservedByName ?? 'someone')}"` : ''}>${esc(cut(n.text, 160))}</note>`,
+        `<note id="${n.ref}" author="${esc(n.author)}"${n.sectionTitle ? ` section="${esc(n.sectionTitle)}"` : ''}${n.origin === 'ai' ? ' origin="ai"' : ''}${n.reservedBy && n.reservedBy !== c.userId ? ` reserved="${esc(n.reservedByName ?? 'someone')}"` : ''}>${esc(cut(n.text, 240))}</note>`,
     )
     .join('\n');
   const chips = c.chips.map((ch) => `<chip title="${esc(ch.title)}">${esc(cut(ch.summary, 300))}</chip>`).join('\n');
@@ -126,6 +126,7 @@ export function describePlan(p: AgentPlan, refOf: Map<string, string>) {
     else if (s.type === 'createSection' && !p.steps.some((x) => x.type === 'moveNotes' && x.toRef === s.ref)) lines.push(`- Make ${title(s.ref)}`);
     else if (s.type === 'addNotes') lines.push(`- Add notes${s.toRef ? ` in ${title(s.toRef)}` : ''}: ${s.notes.map((n) => `"${n.text}"`).join('; ')}`);
     else if (s.type === 'proposeIdeas') lines.push(`- Propose ${s.count} ideas${s.toRef ? ` for ${title(s.toRef)}` : ''} (angles: ${s.angles.join(', ')})`);
+    else if (s.type === 'editNote') lines.push(`- Reword ${r(s.noteId)} to "${s.text}"`);
     else if (s.type === 'renameSection') lines.push(`- Rename ${r(s.sectionId)} to "${s.title}"`);
     else if (s.type === 'lockDecision') lines.push(`- Lock "${s.text}" (${s.scope === 'section' && s.sectionRef ? title(s.sectionRef) : 'whole board'})`);
     else if (s.type === 'reopenDecision') lines.push(`- Reopen ${r(s.decisionId)}`);

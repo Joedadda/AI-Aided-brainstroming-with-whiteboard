@@ -101,7 +101,7 @@ function Section({
   return (
     <Accordion.Item value={value} className="border-b border-line">
       <Accordion.Header className="m-0">
-        <Accordion.Trigger className="pressable key-quiet group -mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-md px-2 py-4 text-left hover:text-ink">
+        <Accordion.Trigger className="pressable press-flat key-quiet group -mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-md px-2 py-4 text-left hover:text-ink">
           <span aria-hidden className="accordion-chevron text-[11px] text-ink-3">
             ▶
           </span>

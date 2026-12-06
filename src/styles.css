@@ -112,18 +112,25 @@ body {
   background: var(--color-accent-soft);
 }
 
-/* Press feedback for anything pressable: it travels down 1px, and goes down faster than it comes back. */
+/* Press feedback for anything pressable: a small shrink, down faster than it comes back.
+   Kept shallow on purpose (user, 6 Dec: presses felt too deep): one movement, not a move plus a
+   shrink, on a gentler curve than --ease-out. Timings unchanged. */
 .pressable {
   transition:
-    transform 160ms var(--ease-out),
+    transform 160ms cubic-bezier(0.33, 1, 0.68, 1),
     background-color 150ms ease,
     border-color 150ms ease,
     box-shadow 150ms ease,
     opacity 150ms ease;
 }
 .pressable:active:not(:disabled, [data-disabled]) {
-  transform: translateY(1px) scale(0.98);
+  transform: scale(0.985);
   transition-duration: 60ms;
+}
+/* Big surfaces (cards, full-width rows) do not shrink: a percentage is a visible jump at that size.
+   The fill and shadow still show the press. */
+.pressable.press-flat:active:not(:disabled, [data-disabled]) {
+  transform: none;
 }
 
 /*
@@ -143,11 +150,14 @@ body {
 */
 :root {
   --key: inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -2px 4px rgb(28 27 25 / 0.05), 0 1px 2px rgb(28 27 25 / 0.05);
-  --key-down: inset 0 1px 4px rgb(28 27 25 / 0.11), inset 0 -1px 1px rgb(255 255 255 / 0.6), 0 0 0 rgb(28 27 25 / 0);
+  /* Pressed: a lighter inner shade and the drop shadow kept, so a key dips rather than falls through (user, 6 Dec). */
+  --key-down: inset 0 1px 3px rgb(28 27 25 / 0.06), inset 0 -1px 1px rgb(255 255 255 / 0.6), 0 1px 2px rgb(28 27 25 / 0.05);
   --key-tint: inset 0 1px 1px rgb(255 255 255 / 0.3), inset 0 -2px 4px rgb(0 0 0 / 0.08), 0 1px 2px rgb(28 27 25 / 0.06);
-  --key-tint-down: inset 0 1px 4px rgb(0 0 0 / 0.16), inset 0 -1px 1px rgb(255 255 255 / 0.2), 0 0 0 rgb(0 0 0 / 0);
+  --key-tint-down: inset 0 1px 3px rgb(0 0 0 / 0.09), inset 0 -1px 1px rgb(255 255 255 / 0.2), 0 1px 2px rgb(28 27 25 / 0.06);
   --key-dark: inset 0 1px 1px rgb(255 255 255 / 0.1), inset 0 -2px 4px rgb(0 0 0 / 0.2), 0 1px 2px rgb(0 0 0 / 0.2);
-  --key-dark-down: inset 0 1px 4px rgb(0 0 0 / 0.4), inset 0 -1px 1px rgb(255 255 255 / 0.06), 0 0 0 rgb(0 0 0 / 0);
+  --key-dark-down: inset 0 1px 3px rgb(0 0 0 / 0.25), inset 0 -1px 1px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.2);
+  --key-primary-down: inset 0 2px 4px rgb(0 0 0 / 0.45), inset 0 -1px 1px rgb(255 255 255 / 0.1), 0 1px 2px rgb(0 0 0 / 0.2);
+  --color-action-down: #04060b;
 }
 .key { box-shadow: var(--key); }
 .key-primary { box-shadow: var(--key-dark); }
@@ -170,8 +180,11 @@ body {
 }
 .key-primary:active:not(:disabled, [data-disabled]),
 .key-primary.key-latch:is([aria-expanded='true'], [aria-current='page']) {
-  box-shadow: var(--key-dark-down);
+  box-shadow: var(--key-primary-down);
+  background-color: var(--color-action-down);
 }
+/* The black button is already nearly black, so its press cue is the deeper fill above (user feedback,
+   6 Dec). It shrinks the same as every other key. */
 .key-tint:is(:active, [aria-expanded='true']):not(:disabled) { box-shadow: var(--key-tint-down); }
 .key-dark:active,
 .key-quiet.key-dark-quiet:active {
@@ -350,26 +363,21 @@ html[data-keys] .screen-enter {
 .sidebar-panel-button {
   --rail-ink: var(--color-ai);
   --rail-tint: var(--color-ai-bg);
-  --rail-edge: var(--color-ai-line);
-  border: 1px solid transparent;
   color: var(--rail-ink);
 }
 
 .sidebar-panel-button[data-panel-button='board'] {
   --rail-ink: var(--color-primary-ink);
   --rail-tint: var(--color-accent-soft);
-  --rail-edge: var(--color-primary-line);
 }
 
 .sidebar-panel-button[data-panel-button='context'] {
   --rail-ink: var(--color-approved);
   --rail-tint: var(--color-approved-bg);
-  --rail-edge: var(--color-approved-line);
 }
 
 .sidebar-panel-button:hover,
 .sidebar-panel-button:is([aria-expanded='true'], [aria-current='page']) {
-  border-color: var(--rail-edge);
   background-color: var(--rail-tint);
 }
 
@@ -743,7 +751,8 @@ html[data-keys] .dock-panel-content {
 :is([data-pressed], [aria-expanded='true'], [aria-current='page']) > :is(.icon-fill, .icon-cut) {
   fill: currentColor;
 }
-:is([data-pressed], [aria-expanded='true']) > .icon-cut {
+:is([data-pressed], [aria-expanded='true']) > .icon-cut,
+:is([data-pressed], [aria-expanded='true']) > .icon-cut path {
   stroke: var(--color-accent);
 }
 :is([data-pressed], [aria-expanded='true']) > .icon-bold {

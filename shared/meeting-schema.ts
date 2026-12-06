@@ -48,6 +48,8 @@ export interface DraftStep {
   owner: string;
   text: string;
   sourceIds: string[];
+  /** The work area, such as "Website" (6 Dec). Steps that share one land in their own section. Missing on older drafts. */
+  theme?: string;
 }
 
 /** A topic the meeting covered that is not in the sections. Offered in the sheet, not added unless chosen. */
@@ -137,6 +139,7 @@ export const MeetingDraftLoose = z.object({
         owner: z.string().describe('Who does it, as named in the meeting, or empty'),
         text: z.string().describe('What they will do, and by when if said, at most 200 characters'),
         sourceIds: z.array(z.string()),
+        theme: z.string().optional().describe('The work area this step belongs to, 1 to 3 words, such as "Website" or "Events". Steps in the same area use exactly the same theme'),
       }),
     )
     .optional()

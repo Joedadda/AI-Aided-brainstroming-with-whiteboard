@@ -237,7 +237,7 @@ export function applyRun() {
   controller = null;
   patchRun({ status: 'applied', result: r, resultText: resultLine(r), ideasPending: false });
   logForCanvas(run.explorationId, [{ role: 'assistant', text: `Applied to the board: ${resultLine(r)}` }]);
-  if (run.runId) void post(`/api/agent-runs/${run.runId}/applied`, { counts: { sections: r.sections, moved: r.moved, added: r.added, ideas: r.ideas, locks: r.locks, skipped: r.skipped } });
+  if (run.runId) void post(`/api/agent-runs/${run.runId}/applied`, { counts: { sections: r.sections, moved: r.moved, added: r.added, edited: r.edited, ideas: r.ideas, locks: r.locks, skipped: r.skipped } });
   // Frame the changed area once React Flow has the new nodes.
   if (r.ids.length) window.setTimeout(() => useStore.setState({ reveal: r.ids }), 450);
 }

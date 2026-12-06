@@ -16,14 +16,14 @@ test('blank board offers both context sources and a meeting fills the Problem', 
   await other.getByRole('button', { name: 'Skip other context' }).click();
   await expect(other).toHaveCount(0);
   await meeting.getByRole('button', { name: 'Add meeting context' }).click();
-  await page.getByRole('textbox', { name: 'Meeting transcript or summary' }).fill([
+  await page.getByRole('textbox', { name: 'Add context' }).fill([
     'WEBVTT',
     '00:00.000 --> 00:06.000\n<v Mira>The critique focused on the onboarding screen and the labels used on its first two steps.',
     '00:06.000 --> 00:12.000\n<v Dev>The progress indicator is too subtle and people missed the step count when reviewing the prototype.',
     '00:12.000 --> 00:18.000\n<v Mira>We also noticed the primary action and the skip link are hard to distinguish at a glance.',
     '00:18.000 --> 00:24.000\n<v Dev>The welcome headline is clear. Mira will revise the skip link by Friday.',
   ].join('\n\n'));
-  await page.getByRole('button', { name: 'Add and build session' }).click();
+  await page.getByRole('button', { name: 'Add and build notes' }).click();
   await page.getByRole('button', { name: 'Review', exact: true }).click();
   const proposed = page.getByRole('textbox', { name: 'Problem statement' });
   await expect(proposed).toHaveValue(/\?$/);
@@ -60,12 +60,12 @@ test('an owner can review extra meeting points by keyboard and the draft stays p
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
   await page.getByRole('button', { name: 'Add meeting context', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Meeting transcript or summary' }).fill([
+  await page.getByRole('textbox', { name: 'Add context' }).fill([
     'The onboarding team wants to know whether people see the current skip link.',
     'The existing progress counter is visible on the welcome screen only.',
     'The next test will use the existing onboarding screens and new participants.',
   ].map((line) => `- ${line}`).join('\n'));
-  await page.getByRole('button', { name: 'Add and build session' }).click();
+  await page.getByRole('button', { name: 'Add and build notes' }).click();
   const review = page.getByRole('button', { name: 'Review', exact: true });
   await review.press('Enter');
   const sheet = page.getByRole('dialog', { name: /^Session from/ });
@@ -190,4 +190,65 @@ test('a sticky note fits long text while editing and after reopening the board',
   await page.getByRole('button', { name: 'Fit to content' }).click();
   await expect(note.locator('p.sticky-copy')).toHaveText(longText);
   await expect.poll(() => note.evaluate((el) => el.clientHeight)).toBeGreaterThan(initialHeight);
+});
+
+test('Enter in a sticky note adds a line and carries a list on', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Note Editor');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a new board' }).click();
+  await page.locator('#board-panel').getByRole('heading', { name: 'Problem', exact: true }).click();
+  await page.keyboard.press('s');
+  await page.keyboard.press('Enter');
+  const editor = page.getByRole('textbox', { name: 'Sticky note text' });
+
+  // Plain lines: Enter stays in the note.
+  await editor.pressSequentially('Shopping');
+  await editor.press('Enter');
+  await expect(editor).toBeFocused();
+  // A list carries on, numbers count up, an empty item ends it.
+  await editor.pressSequentially('- milk');
+  await editor.press('Enter');
+  await editor.pressSequentially('eggs');
+  await editor.press('Enter');
+  await editor.press('Enter');
+  await editor.pressSequentially('Steps');
+  await editor.press('Enter');
+  await editor.pressSequentially('1. open');
+  await editor.press('Enter');
+  await editor.pressSequentially('close');
+  await expect(editor).toHaveValue('Shopping\n- milk\n- eggs\nSteps\n1. open\n2. close');
+
+  // Ctrl+Enter finishes, and the lines survive a reload.
+  await editor.press('Control+Enter');
+  const note = page.locator('.sticky-note p.sticky-copy');
+  await expect(note).toHaveText('Shopping\n- milk\n- eggs\nSteps\n1. open\n2. close');
+  await page.reload();
+  await expect(page.locator('.sticky-note p.sticky-copy')).toHaveText('Shopping\n- milk\n- eggs\nSteps\n1. open\n2. close');
+});
+
+test('on the board setup card one click in the Problem area starts typing, and selecting it shows an outline only', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Note Editor');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a new board' }).click();
+  const field = page.locator('#problem-field');
+  await expect(field).toBeVisible();
+  const box = (await field.boundingBox())!;
+
+  // One real click on the empty space to the right of the field, then type.
+  await page.mouse.click(box.x + box.width - 4, box.y + box.height / 2);
+  await expect(field).toBeFocused();
+  await page.keyboard.type('How might we cut drop-off?');
+  await expect(field).toHaveValue('How might we cut drop-off?');
+
+  // Selected: an outline that follows the card, with no corner handles.
+  const selection = page.locator('.react-flow__node-problem .problem-card-selection');
+  await expect(selection).toHaveCount(1);
+  await expect(selection.locator('span')).toHaveCount(0);
+
+  // A click on the heading row of the Problem area works too.
+  await page.keyboard.press('Escape');
+  await page.mouse.click(box.x + 40, box.y - 20);
+  await expect(field).toBeFocused();
 });

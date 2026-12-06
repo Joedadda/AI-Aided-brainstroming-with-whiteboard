@@ -1,4 +1,4 @@
-import { AGENT_LIMITS, hasLockIntent, type AgentIdea, type AgentPlan, type ModelIdeas, type ModelPlan, type NoteKind, type PlanStep, type PlanWarning } from '../../shared/agent-schema.ts';
+import { AGENT_LIMITS, hasEditIntent, hasLockIntent, type AgentIdea, type AgentPlan, type ModelIdeas, type ModelPlan, type NoteKind, type PlanStep, type PlanWarning } from '../../shared/agent-schema.ts';
 import { coveringDecision, type AgentContext, type CtxNote } from './context.ts';
 
 /*
@@ -12,6 +12,7 @@ export class InvalidPlan extends Error {}
 const OTHER = 'Other';
 const NOT_SURE = 'Not sure';
 export const NO_LOCK_LINE = 'I only lock when you ask me to.';
+export const NO_EDIT_LINE = 'I only change the words of a note when you ask me to.';
 export const COVERED_LINE = 'This section is covered by a locked decision.';
 
 // ---------- text helpers ----------
@@ -278,6 +279,24 @@ export function checkPlan(m: ModelPlan, c: AgentContext): AgentPlan {
     if (s && title && title !== s.title && !renames.some((x) => x.sectionId === s.id)) renames.push({ type: 'renameSection', sectionId: s.id, title, from: s.title });
   }
 
+  // ---- new wording for existing notes (the instruction must ask for it) ----
+  const editSteps: Extract<PlanStep, { type: 'editNote' }>[] = [];
+  if (m.edits.length && !hasEditIntent(c.instruction)) {
+    if (!summary.includes(NO_EDIT_LINE)) summary = `${summary} ${NO_EDIT_LINE}`.trim();
+  } else {
+    for (const e of m.edits) {
+      if (editSteps.length >= AGENT_LIMITS.editNotes) break;
+      const n = noteByRef.get(key(e.noteId));
+      const text = clamp(plain(e.text), AGENT_LIMITS.editText);
+      if (!n || !text || norm(text) === norm(n.text) || editSteps.some((x) => x.noteId === n.id)) continue;
+      if (!movable(n)) {
+        reservedSkipped.add(n.id);
+        continue;
+      }
+      editSteps.push({ type: 'editNote', noteId: n.id, text, from: n.text });
+    }
+  }
+
   // ---- assemble, in apply order ----
   const steps: PlanStep[] = [];
   const keptRefs = new Set(kept.map((b) => b.ref));
@@ -303,6 +322,7 @@ export function checkPlan(m: ModelPlan, c: AgentContext): AgentPlan {
     const idx = steps.push({ type: 'proposeIdeas', ...(t ? { toRef: t } : {}), count: ideas.count, angles: ideas.angles }) - 1;
     if (coveredWarn(t)) warnings.push({ stepIndex: idx, text: COVERED_LINE });
   }
+  steps.push(...editSteps);
   steps.push(...renames);
 
   // Offer to remove a section the plan empties: all its notes move out, nothing moves in, not locked.
@@ -329,7 +349,7 @@ export function checkPlan(m: ModelPlan, c: AgentContext): AgentPlan {
   }
 
   const noteState: AgentPlan['noteState'] = {};
-  for (const id of movedIds) {
+  for (const id of [...movedIds, ...editSteps.map((x) => x.noteId)]) {
     const n = c.notes.find((x) => x.id === id)!;
     noteState[id] = { sectionId: n.sectionId, reservedBy: n.reservedBy, text: n.text };
   }
@@ -365,7 +385,8 @@ export function autoSummary(steps: PlanStep[]) {
   const moves = steps.reduce((a, s) => a + (s.type === 'moveNotes' ? s.noteIds.length : 0), 0);
   const adds = steps.reduce((a, s) => a + (s.type === 'addNotes' ? s.notes.length : 0), 0);
   const locks = steps.filter((s) => s.type === 'lockDecision').length;
-  const parts = [secs && `makes ${n(secs, 'section')}`, moves && `moves ${n(moves, 'note')}`, adds && `adds ${n(adds, 'note')}`, locks && `locks ${n(locks, 'decision')}`].filter(Boolean);
+  const edits = steps.filter((s) => s.type === 'editNote').length;
+  const parts = [edits && `rewords ${n(edits, 'note')}`, secs && `makes ${n(secs, 'section')}`, moves && `moves ${n(moves, 'note')}`, adds && `adds ${n(adds, 'note')}`, locks && `locks ${n(locks, 'decision')}`].filter(Boolean);
   if (!parts.length) return 'Nothing to change.';
   const s = parts.join(', ');
   return `${s[0].toUpperCase()}${s.slice(1)}.`;

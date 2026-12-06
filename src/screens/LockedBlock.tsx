@@ -1,4 +1,5 @@
-import { ChevronRight } from 'lucide-react';
+import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { useId, useState } from 'react';
 import type { Decision } from '../../shared/decision-schema.ts';
 import { LockGlyph, lockedLine, scopeOf } from '../canvas/LockPanel.tsx';
@@ -45,7 +46,7 @@ export function LockedBlock({ boardId, seen }: { boardId: string; seen: Map<stri
         className="flex min-h-6 items-center gap-1.5 rounded-sm text-[14px] font-semibold text-ink hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         Locked decisions <span className="font-normal text-ink-3 tabular-nums">{live.length}</span>
-        <ChevronRight aria-hidden size={16} strokeWidth={1.75} className={`shrink-0 transition-transform duration-150 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`} />
+        <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={16} strokeWidth={1.75} className={`shrink-0 transition-transform duration-150 motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`} />
       </button>
 
       <div id={listId} hidden={!expanded} className="mt-2">

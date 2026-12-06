@@ -64,7 +64,8 @@ interface State {
   dock: 'board' | 'context' | 'ideas' | 'answer';
   /** The sidebar panel is open beside the icon rail; closed leaves the rail only. */
   dockOpen: boolean;
-  contextView: 'plain' | 'meeting';
+  /** A starter card's choice for the Context box's kind label, read once by the box. */
+  contextPreset: 'meeting' | null;
   /** Meeting addendum: builds by source id, the open review sheet, and the "draft is ready" toast. */
   meetingBuilds: Record<string, MeetingBuild>;
   meetingSheet?: { sourceId: string; chipId: string };
@@ -106,7 +107,7 @@ export const initialBoardState = {
   opinion: null,
   dock: 'board' as State['dock'],
   dockOpen: true,
-  contextView: 'plain' as State['contextView'],
+  contextPreset: null as State['contextPreset'],
   meetingBuilds: {} as Record<string, MeetingBuild>,
   meetingSheet: undefined,
   meetingToast: undefined,

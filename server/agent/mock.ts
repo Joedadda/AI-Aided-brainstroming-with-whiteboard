@@ -129,6 +129,10 @@ export function agentMock(c: AgentContext, instruction: string): ModelPlanInput 
     return { kind: 'answer', answer: { text: 'The offline demo cannot judge what is missing. With live AI, the agent reads the notes and names directions nobody has covered yet.', noteIds: [] } };
   }
   if (/\brename\b/.test(lower)) return renamePlan(c, t);
+  if (/\b(shorten|shorter|trim|tighten)\b/.test(lower)) return shortenPlan(c);
+  if (/\b(reword|rewrite|rephrase|amend|edit|revise|correct|fix)\b/.test(lower) && !/\bsection\b/.test(lower)) {
+    return { kind: 'clarify', question: 'The offline demo can only shorten notes. Try "shorten these". With live AI I can reword them any way you ask.' };
+  }
 
   const named = sectionName(t);
   const wantsIdeas = /\bideas?\b|more like|come up with|brainstorm/.test(lower) && /more|new|few|come up|add|propose|brainstorm|parallel/.test(lower);
@@ -260,6 +264,18 @@ function splitItems(t: string) {
     .split(/;|\n/)
     .map((s) => s.trim().replace(/^and\s+/i, '').replace(/[.]+$/, ''))
     .filter((s) => s.length > 1);
+}
+
+/** Offline: cut each selected note to its first eight words. */
+function shortenPlan(c: AgentContext): ModelPlanInput {
+  if (!c.selected) return { kind: 'clarify', question: 'Which notes should I shorten? Select them on the board first.' };
+  const edits = c.notes
+    .slice(0, 12)
+    .map((n) => ({ noteId: n.ref, original: n.text, text: n.text.split(/\s+/).slice(0, 8).join(' ').replace(/[,;:]$/, '') }))
+    .filter((e) => e.text.length > 0 && e.text !== e.original)
+    .map(({ noteId, text }) => ({ noteId, text }));
+  if (!edits.length) return { kind: 'answer', answer: { text: 'Those notes are already short.', noteIds: [] } };
+  return { kind: 'plan', summary: `Shortens ${edits.length} ${edits.length === 1 ? 'note' : 'notes'} to their first few words.`, edits };
 }
 
 function addNotesPlan(c: AgentContext, t: string, named: string | null): ModelPlanInput {

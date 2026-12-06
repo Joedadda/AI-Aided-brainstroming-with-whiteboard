@@ -8,8 +8,8 @@ import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 
 const sources = [
-  { mode: 'meeting', title: 'Add meeting context', description: 'Bring in a meeting transcript or summary.', icon: UserMultipleIcon, field: 'meeting-text' },
-  { mode: 'plain', title: 'Add other context', description: 'Bring in research notes, links or files.', icon: Attachment01Icon, field: 'add-context' },
+  { mode: 'meeting', title: 'Add meeting context', description: 'Bring in a meeting transcript or summary.', icon: UserMultipleIcon },
+  { mode: 'plain', title: 'Add other context', description: 'Bring in research notes, links or files.', icon: Attachment01Icon },
 ] as const;
 
 export function StarterContext({ storageKey }: { storageKey: string }) {
@@ -39,13 +39,14 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
   const open = (source: (typeof sources)[number]) => {
     animateSidebar(() => {
       useAgent.setState({ open: false });
-      useStore.setState({ dock: 'context', dockOpen: true, contextView: source.mode });
-      requestAnimationFrame(() => document.getElementById(source.field)?.focus({ preventScroll: true }));
+      // One Context box (6 Dec): the meeting card sets its kind to Meeting, the other leaves it to the guess.
+      useStore.setState({ dock: 'context', dockOpen: true, contextPreset: source.mode === 'meeting' ? 'meeting' : null });
+      requestAnimationFrame(() => document.getElementById('add-context')?.focus({ preventScroll: true }));
     });
   };
 
   const visible = hasWrittenNote || dismissed.includes('done') ? [] : sources.filter(({ mode }) =>
-    !dismissed.includes(mode) && !chips.some((chip) => chip.status === 'ready' && (chip.type === 'meeting') === (mode === 'meeting')),
+    !dismissed.includes(mode) && !chips.some((chip) => chip.status !== 'error' && (chip.type === 'meeting') === (mode === 'meeting')),
   );
 
   return (
@@ -61,7 +62,7 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
             className="flex min-w-0 flex-1 flex-col gap-2 border-t border-line px-5 py-4 [&+section]:border-l"
           >
             <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-              <HugeiconsIcon icon={source.icon} aria-hidden size={16} className="text-ink-2" />
+              <HugeiconsIcon icon={source.icon} aria-hidden size={16} className="text-[var(--card-ink)]" />
               {source.title}
             </h3>
             <p className="text-[13px] leading-snug text-ink-2">{source.description}</p>
@@ -80,7 +81,7 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
             key="sidebar-hint"
             exit={{ opacity: 0 }}
             transition={{ duration: reducedMotion ? 0 : 0.14 }}
-            className="basis-full rounded-b-[14px] border-t border-line bg-surface-2 px-5 py-3 text-[13px] text-ink-2"
+            className="basis-full rounded-b-[14px] border-t border-[var(--card-tint-edge)]/40 bg-[color-mix(in_oklab,var(--card-tint)_55%,white)] px-5 py-3 text-[13px] text-ink-2"
           >
             You can also add context later from the Context tab in the sidebar.
           </motion.p>

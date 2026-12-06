@@ -1,4 +1,5 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Add01Icon, Delete02Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { useRef, type ReactNode } from 'react';
 import { REPORT_DECISION_LIMIT, type ReportBody } from '../../shared/report-schema.ts';
 import { Button } from './Button.tsx';
@@ -295,7 +296,7 @@ function ListSection({ title, addLabel, onAdd, children }: { title: string; addL
       )}
       <div className="pl-4">
         <Button variant="ghost" size="sm" onClick={add}>
-          <Plus aria-hidden size={16} strokeWidth={1.75} className="size-4 shrink-0" /> {addLabel}
+          <HugeiconsIcon icon={Add01Icon} aria-hidden size={16} strokeWidth={1.75} className="size-4 shrink-0" /> {addLabel}
         </Button>
       </div>
     </section>
@@ -317,7 +318,7 @@ function ItemShell({ n, what, onRemove, children }: { n: number; what: string; o
         aria-label={`Remove ${what} ${n}`}
         onClick={onRemove}
       >
-        <Trash2 aria-hidden size={16} strokeWidth={1.75} className="size-4 shrink-0" />
+        <HugeiconsIcon icon={Delete02Icon} aria-hidden size={16} strokeWidth={1.75} className="size-4 shrink-0" />
       </Button>
     </li>
   );
@@ -401,7 +402,7 @@ function EvidenceList({
                   aria-label={`Remove evidence ${j + 1} for finding ${finding}`}
                   onClick={() => onRemove(x.k)}
                 >
-                  <Trash2 aria-hidden size={16} strokeWidth={1.75} className="size-4 shrink-0" />
+                  <HugeiconsIcon icon={Delete02Icon} aria-hidden size={16} strokeWidth={1.75} className="size-4 shrink-0" />
                 </Button>
               </li>
             ))}
@@ -410,7 +411,7 @@ function EvidenceList({
       )}
       <div className="-ml-3">
         <Button variant="ghost" size="sm" onClick={onAdd}>
-          <Plus aria-hidden size={16} strokeWidth={1.75} className="size-4 shrink-0" /> Add evidence
+          <HugeiconsIcon icon={Add01Icon} aria-hidden size={16} strokeWidth={1.75} className="size-4 shrink-0" /> Add evidence
         </Button>
       </div>
     </div>

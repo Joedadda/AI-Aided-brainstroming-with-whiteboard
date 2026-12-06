@@ -131,6 +131,11 @@ if (!db.prepare('PRAGMA table_info(reports)').all().some((col) => col.name === '
   db.exec('ALTER TABLE reports ADD COLUMN selected_notes_json TEXT NULL');
 }
 
+// Web search (6 Dec): the links the Agent read for a reply, shown under it.
+if (!db.prepare('PRAGMA table_info(messages)').all().some((col) => col.name === 'sources_json')) {
+  db.exec('ALTER TABLE messages ADD COLUMN sources_json TEXT NULL');
+}
+
 const explorationColumns = new Set(db.prepare('PRAGMA table_info(explorations)').all().map((col) => col.name));
 for (const [name, type] of [
   ['kind', "TEXT NOT NULL DEFAULT 'explore'"],

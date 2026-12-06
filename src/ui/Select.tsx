@@ -1,5 +1,6 @@
+import { ArrowDown01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { Select as BaseSelect } from '@base-ui/react/select';
-import { Check, ChevronDown } from 'lucide-react';
 import { cx } from './cx.ts';
 
 export interface SelectOption {
@@ -49,7 +50,7 @@ export function Select({
       >
         <BaseSelect.Value placeholder={placeholder} className="data-[placeholder]:text-ink-3" />
         <BaseSelect.Icon className="flex text-ink-3">
-          <ChevronDown aria-hidden size={14} strokeWidth={1.75} className="size-3.5 shrink-0" />
+          <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden size={14} strokeWidth={1.75} className="size-3.5 shrink-0" />
         </BaseSelect.Icon>
       </BaseSelect.Trigger>
       <BaseSelect.Portal>
@@ -64,7 +65,7 @@ export function Select({
                 >
                   <BaseSelect.ItemText>{o.label}</BaseSelect.ItemText>
                   <BaseSelect.ItemIndicator className="flex text-ink">
-                    <Check aria-hidden size={14} strokeWidth={2} className="size-3.5 shrink-0" />
+                    <HugeiconsIcon icon={Tick02Icon} aria-hidden size={14} strokeWidth={2} className="size-3.5 shrink-0" />
                   </BaseSelect.ItemIndicator>
                 </BaseSelect.Item>
               ))}

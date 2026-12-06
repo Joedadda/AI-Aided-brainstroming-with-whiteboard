@@ -130,3 +130,57 @@ Chrome run on an isolated board with offline AI. These are provisional scores fo
 | Team would sign it | Open. Needs team judgment. | Open. Needs team judgment. |
 
 **Provisional verdict for both flows** · Not done, 4/10 each. The next live review needs an approved long meeting fixture to retest timing and coverage, plus a fresh private report and meeting Problem question to assess wording. The existing `!` on the finished example remains a user choice.
+
+---
+
+# Design Review: Adding context in the side panel (general and meeting), 6 December 2026
+
+**Verdict:** NOT DONE (score 6/10, 4 of 7 rows pass)
+**The One Thing:** Get what the team already knows into the board in one paste, so people and the AI work from the same facts.
+**Keeps its promise?** Half. General context does: open, paste, press the arrow, a summary appears (3 actions, a few seconds). Meeting context does the work but needs about 6 actions and a wait, and shows the same promise three times (starter card, "What happens next" list, hidden view picker). Failures in both leave the person with nothing to do.
+
+## What it was like
+
+Run in the browser pane at 800 by 600 on a blank board (port 5231, offline AI, `data/review-offline.db`). Starter card Add, a pasted six-line meeting, Add and build, Review, Close; then the view picker, General Context, a real link, a private link, Ctrl+Enter. Offline AI means the summary and draft wording were canned and are not judged. Timing, live wording and a long meeting are not covered here.
+
+## Cut list
+
+1. **The "Build from Meeting" view as a separate mode.** The same box could take anything. The chip already has a "Build a session" button (`MeetingChipOwner`), so a pasted meeting only needs that button on its chip. One box, one verb, no picker to find.
+2. **"What happens next" (three numbered lines).** Instructions are apologies. The chip shows the stages already ("Reading the meeting", "Draft ready", "Review").
+3. **The "No context yet..." box in the meeting view.** It sits under the form next to the numbered list and says a second thing. The empty state belongs to General Context only.
+4. **Two of the three names for each thing.** Meeting is "Add meeting context" (card), "Build from Meeting" (view), "Meeting transcript or summary" (label), "Add and build session" (button). Other context is "Add other context", "General Context", "Add context". Pick one name each.
+
+## Fix list (ranked)
+
+1. **A failed link is a dead end.** The private-address test gave a red chip: "Could not read this page. Paste the text instead. (That address is private, so it cannot be read.)". The box is already empty, so the link is gone, and there is no button. Fix direction: the error chip gets "Paste the text instead", which removes the chip and focuses the box. Drop the bracketed second sentence from the message; say it once, in plain words.
+2. **Meeting is six actions and a wait to the first note.** Add, paste, arrow, wait (40 to 60 s live), Review, Add to board. The review sheet covers the whole panel while it is open, so the person cannot see the board they are adding to. Fix direction: keep the steps, but say the time cost up front in the button ("Add and build, about a minute") and let the person keep working, which the build already allows. Do not add a step.
+3. **Two doors to one room.** A person who skips both starter cards finds the second mode only through the heading, which looks like a title and not a menu (it only underlines on hover). Fix direction: cut 1 above. If the picker stays, give it a visible tab pair, not a heading.
+4. **After a meeting is added the box clears and nothing points at the next move.** The chip shows "Reading the meeting...", then "Draft ready" with Review, but the sidebar is on a form that now looks empty. Fix direction: when the chip becomes ready, scroll it into view and move focus to its Review button.
+5. **The board card and the panel disagree during the build.** The meeting starter card stays on the board through "Reading the meeting..." and only leaves when the chip is ready. Fix direction: hide it the moment the chip exists.
+6. **The helper line under the general box changes meaning.** "Everyone on the board sees it." (idle), "Adds a link. The AI reads the page." (typing). The first is the privacy fact and the one that matters; it disappears while typing. Fix direction: keep it always, and move the "AI reads the page" line into the chip while it reads.
+
+## Back of the fence
+
+- Error chip text uses a raw URL as its title and a bracketed reason. Held to the hero standard it needs a name ("Link could not be read") and one sentence.
+- Meeting chip title in offline mode reads "Meeting summary", which is also its AI summary label. Check live.
+- Two empty states disagree (list box in the meeting view, plain line in General Context).
+- The "Added context" heading folds the list with a chevron, but the list opens by itself on add. A person who folds it and adds again gets it reopened. Fine, but undocumented.
+- Not looked at: keyboard-only use of the picker, 260 px panel width, a very long meeting name, file upload, the second profile reading the shared chip.
+
+## Quick diagnostic
+
+| Diagnostic | Result |
+|---|---|
+| One Thing in one sentence | Pass |
+| Core value in 3 steps | Fail for meeting (6 actions and a wait). General passes (3). |
+| Experienced cold | Pass. Walked it from the starter card with no walkthrough. |
+| Working demo on the real thing | Pass, with the offline AI caveat above |
+| Something removed this cycle | Pass. Coming-soon boxes were cut on 5 Dec. |
+| Error, empty and edge states match the hero screen | Fail. Link error and the doubled empty state. |
+| Team would sign it | Fail until fixes 1 and 2 are in |
+
+4 of 7 pass, so 6/10. To reach 9: cuts 1 to 3, fixes 1, 2 and 4.
+
+## What is good, so do not cut it
+
+The plus and arrow inside the box, Ctrl+Enter, the private-address refusal with a plain message, the chip as the one place the meeting's state lives, and the sheet never opening by itself.

@@ -1,4 +1,4 @@
-import { Folder01Icon } from '@hugeicons/core-free-icons';
+import { Delete02Icon, Folder01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useEffect, useState } from 'react';
 import type { BoardKind } from '../../shared/types.ts';
@@ -7,11 +7,14 @@ import { useProfile } from '../lib/profile.ts';
 import { go } from '../lib/router.ts';
 import { Badge } from '../ui/Badge.tsx';
 import { Button } from '../ui/Button.tsx';
+import { Popover } from '@base-ui/react/popover';
 
 /** Start screen: create a blank board or open a fresh copy of a Split Buddy example. */
 export function Home() {
   const recent = useProfile((s) => s.recent);
   const profile = useProfile((s) => s.profile);
+  // Which listed boards this person made. Only those can be deleted for everyone.
+  const [owned, setOwned] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<BoardKind | null>(null);
   const [error, setError] = useState('');
   // Design review, 5 Dec: two choices up front. The other demo boards stay one click away.
@@ -21,7 +24,7 @@ export function Home() {
   useEffect(() => {
     const { recent: list, forget } = useProfile.getState();
     for (const r of list) {
-      api.getBoard(r.id).catch((e) => {
+      api.getBoard(r.id).then((b) => setOwned((o) => ({ ...o, [r.id]: b.isOwner }))).catch((e) => {
         if (e instanceof ApiError && e.status === 404) forget(r.id);
       });
     }
@@ -87,7 +90,7 @@ export function Home() {
           </h2>
           <ul className="card-shell flex flex-col divide-y divide-line overflow-hidden">
             {recent.map((r) => (
-              <li key={r.id}>
+              <li key={r.id} className="flex items-stretch hover:bg-surface-2">
                 <a
                   href={`/b/${r.id}`}
                   onClick={(e) => {
@@ -95,7 +98,7 @@ export function Home() {
                     e.preventDefault();
                     go({ name: 'board', boardId: r.id });
                   }}
-                  className="flex items-center justify-between gap-4 px-4 py-3 text-[14px] hover:bg-surface-2"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-4 py-3 ps-4 text-[14px]"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-medium">{r.title || 'Untitled board'}</span>
@@ -105,11 +108,82 @@ export function Home() {
                   </span>
                   <span className="shrink-0 text-[12px] text-ink-3">{new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
                 </a>
+                <DeleteBoard id={r.id} title={r.title || 'Untitled board'} isOwner={owned[r.id] === true} />
               </li>
             ))}
           </ul>
         </section>
       )}
     </div>
+  );
+}
+
+/**
+  The red bin on a row, with a confirmation menu. The person who made the board deletes it for
+  everyone. Anyone else only drops it from their own list, and the menu says so.
+*/
+function DeleteBoard({ id, title, isOwner }: { id: string; title: string; isOwner: boolean }) {
+  const forget = useProfile((s) => s.forget);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const confirm = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      if (isOwner) {
+        try {
+          await api.deleteBoard(id);
+        } catch (e) {
+          // Already gone on the server: the list entry is all that is left to clear.
+          if (!(e instanceof ApiError && e.status === 404)) throw e;
+        }
+      }
+      forget(id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete the board.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Popover.Root onOpenChange={(open) => open && setError('')}>
+      <Popover.Trigger
+        render={
+          <button
+            type="button"
+            aria-label={`${isOwner ? 'Delete' : 'Remove'} ${title}`}
+            title={isOwner ? 'Delete board' : 'Remove from list'}
+            className="pressable flex w-11 shrink-0 cursor-pointer items-center justify-center text-ink-3 hover:bg-danger-bg hover:text-danger active:bg-danger-bg active:text-[color-mix(in_oklab,var(--color-danger)_65%,white)] data-[popup-open]:bg-danger-bg data-[popup-open]:text-[color-mix(in_oklab,var(--color-danger)_65%,white)]"
+          />
+        }
+      >
+        <HugeiconsIcon icon={Delete02Icon} aria-hidden size={16} strokeWidth={1.75} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner sideOffset={6} align="end">
+          <Popover.Popup className="popup z-50 flex w-[280px] flex-col gap-3 rounded-[14px] border border-line bg-surface p-4 shadow-raised outline-none">
+            <Popover.Title className="text-[14px] font-semibold">{isOwner ? 'Delete this board?' : 'Remove from your list?'}</Popover.Title>
+            <Popover.Description className="text-[13px] leading-relaxed text-ink-2">
+              {isOwner
+                ? `"${title}" will be deleted for everyone, with its notes, reports and private sessions. This cannot be undone.`
+                : 'You did not make this board, so it stays for the people on it. You can open it again from its link.'}
+            </Popover.Description>
+            {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <Popover.Close render={<Button size="sm" disabled={busy} />}>Cancel</Popover.Close>
+              <button
+                type="button"
+                onClick={() => void confirm()}
+                disabled={busy}
+                className="pressable inline-flex h-8 cursor-pointer items-center rounded-sm bg-danger px-3 text-[13px] font-medium text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {busy ? 'Deleting…' : isOwner ? 'Delete board' : 'Remove'}
+              </button>
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

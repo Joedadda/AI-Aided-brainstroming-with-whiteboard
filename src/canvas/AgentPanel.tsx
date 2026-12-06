@@ -1,6 +1,5 @@
-import { Alert02Icon, CheckmarkCircle02Icon } from '@hugeicons/core-free-icons';
+import { AiChat02Icon, Alert02Icon, ArrowRight01Icon, Cancel01Icon, CheckmarkCircle02Icon, Loading03Icon, MagicWand01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { ChevronRight, LoaderCircle, LockKeyhole, LockKeyholeOpen, WandSparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AGENT_LIMITS, type AgentIdea, type AgentPlan, type PlanStep } from '../../shared/agent-schema.ts';
@@ -16,6 +15,7 @@ import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { AttentionCard } from '../ui/AttentionCard.tsx';
 import { AgentChat, useAgentTranscript } from './AgentChat.tsx';
+import { LockGlyph, UnlockGlyph } from './LockPanel.tsx';
 import { cx } from '../ui/cx.ts';
 
 const STAGES = { reading: 'Reading the board…', planning: 'Planning…', checking: 'Checking the plan…' } as const;
@@ -136,7 +136,7 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
     return (
       <div role="status" className="flex items-center justify-between gap-2 text-[13px] text-ink-2">
         <span className="flex items-center gap-2">
-          <LoaderCircle aria-hidden size={16} strokeWidth={1.75} className="animate-spin motion-reduce:animate-none" />
+          <HugeiconsIcon icon={Loading03Icon} aria-hidden size={16} strokeWidth={1.75} className="animate-spin motion-reduce:animate-none" />
           {STAGES[run.stage]}
         </span>
         <Button size="sm" variant="ghost" className="h-7" onClick={() => cancelRun()}>
@@ -147,9 +147,10 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
   }
   if (run.status === 'error') {
     return (
-      <AttentionCard role="alert" title="Plan needs attention" icon={Alert02Icon} tone="danger">
+      // Errors are plain text: nothing is waiting on Apply.
+      <div role="alert" className="flex flex-col gap-2">
         <p className="text-[13px] leading-relaxed text-danger">{run.error?.text ?? 'The agent could not make a plan. Nothing changed.'}</p>
-        <div className="mt-2 flex gap-2">
+        <div className="flex gap-2">
           {run.error?.code !== 'vague' && run.error?.code !== 'too_large' && (
             <Button size="sm" onClick={() => void startRun(boardId, run.instruction, { explorationId: run.explorationId, scopeNoteIds: run.scopeNoteIds })}>
               Try again
@@ -159,14 +160,18 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
             Dismiss
           </Button>
         </div>
-      </AttentionCard>
+      </div>
     );
   }
   if (run.status === 'applied') {
     return (
-      <AttentionCard role="status" title="Plan applied" icon={CheckmarkCircle02Icon} tone="success">
-        <p className="text-[13px] leading-relaxed text-ink">{run.resultText}</p>
-        <div className="mt-2 flex gap-2">
+      // Done is a plain line with Undo: the change is already on the board.
+      <div role="status" className="flex flex-col gap-2">
+        <p className="flex items-start gap-1.5 text-[13px] leading-relaxed text-ink">
+          <HugeiconsIcon icon={CheckmarkCircle02Icon} aria-hidden size={16} className="mt-0.5 shrink-0 text-approved" />
+          {run.resultText}
+        </p>
+        <div className="flex gap-2">
           <Button size="sm" onClick={undoApplied}>
             Undo
           </Button>
@@ -174,7 +179,7 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
             Done
           </Button>
         </div>
-      </AttentionCard>
+      </div>
     );
   }
   const plan = run.plan!;
@@ -235,6 +240,7 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
   const ideaStep = ofType(plan.steps, 'proposeIdeas')[0];
   const locks = ofType(plan.steps, 'lockDecision');
   const renames = ofType(plan.steps, 'renameSection');
+  const editNotes = ofType(plan.steps, 'editNote');
   const removes = ofType(plan.steps, 'removeEmptySection');
   const reopens = ofType(plan.steps, 'reopenDecision');
   const loose = plan.warnings.filter((w) => w.stepIndex === undefined);
@@ -248,14 +254,10 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
 
   return (
     <div className="plan-ready flex flex-col gap-3">
-      {plan.warnings.length > 0 ? (
-        <AttentionCard title="Agent plan" icon={Alert02Icon} tone="warning">{summary}</AttentionCard>
-      ) : (
-        <div className="card-shell px-3 py-2.5">
-          <p className="card-title mb-1 text-[12px] font-semibold">Agent plan</p>
-          {summary}
-        </div>
-      )}
+      {/* The one place a card belongs in the chat: the Agent asks before it changes the board. */}
+      <AttentionCard title="Change the board?" icon={plan.warnings.length > 0 ? Alert02Icon : AiChat02Icon} tone={plan.warnings.length > 0 ? 'warning' : 'info'}>
+        {summary}
+      </AttentionCard>
       {loose.map((w, i) => (
         <Warn key={i}>{w.text}</Warn>
       ))}
@@ -314,6 +316,32 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
         );
       })}
 
+      {editNotes.length > 0 && (
+        <Group heading="New wording">
+          <p className="text-[12px] text-ink-2">Ticked notes change to the new wording. Their authors stay the same, and one undo puts them back.</p>
+          {editNotes.map((e) => {
+            const c = card(e.noteId);
+            return (
+              <li key={e.noteId} className="flex items-start gap-2">
+                <Tick checked={on(tickKey.edit(e.noteId))} onChange={(v) => setTick(tickKey.edit(e.noteId), v)} label={`Reword "${first(e.from, 40)}"`} />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-[12px] leading-snug text-ink-3 line-through decoration-ink-3/50">{first(e.from, 140)}</span>
+                  <textarea
+                    aria-label="New wording of the note"
+                    value={run.edits[tickKey.edit(e.noteId)] ?? e.text}
+                    onChange={(ev) => setEdit(tickKey.edit(e.noteId), ev.target.value)}
+                    maxLength={AGENT_LIMITS.editText}
+                    rows={2}
+                    className="w-full resize-none rounded-sm border border-transparent bg-transparent px-1 py-0.5 text-[12px] leading-snug text-ink hover:border-line focus-visible:border-line-strong"
+                  />
+                  {c && <span className="pl-1 text-[11px] text-ink-3">{c.author}'s note</span>}
+                </span>
+              </li>
+            );
+          })}
+        </Group>
+      )}
+
       {renames.length > 0 && (
         <Group heading="Renames">
           {renames.map((r) => (
@@ -350,7 +378,7 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
                 <Tick checked={on(tickKey.lock(l.ref))} disabled={Boolean(l.blocked) || deadSection} onChange={(v) => setTick(tickKey.lock(l.ref), v)} label={`Lock "${first(l.text, 40)}"`} />
                 <span className={cx('flex min-w-0 flex-col gap-0.5', (l.blocked || deadSection) && 'opacity-60')}>
                   <span className="flex items-start gap-1.5 text-[12px] leading-snug text-ink">
-                    <LockKeyhole aria-hidden size={13} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+                    <LockGlyph className="mt-0.5 size-[13px]" />
                     {l.text}
                   </span>
                   <span className="text-[11px] text-ink-3">
@@ -366,7 +394,7 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
             <li key={r.decisionId} className="flex items-start gap-2">
               <Tick checked={on(tickKey.reopen(r.decisionId))} onChange={(v) => setTick(tickKey.reopen(r.decisionId), v)} label={`Reopen "${first(r.text, 40)}"`} />
               <span className="flex min-w-0 items-start gap-1.5 text-[12px] leading-snug text-ink">
-                <LockKeyholeOpen aria-hidden size={13} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+                <UnlockGlyph className="mt-0.5 size-[13px]" />
                 <span>
                   Reopen: {decisions.find((d) => d.id === r.decisionId)?.text ?? r.text}
                 </span>
@@ -475,7 +503,7 @@ function PlanGroup({
           onClick={() => setOpen((o) => !o)}
           className="pressable key-quiet flex size-7 items-center justify-center rounded-[7px] text-ink-2 hover:bg-surface-2 hover:text-ink"
         >
-          <ChevronRight aria-hidden size={15} strokeWidth={1.75} className={cx('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+          <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={15} strokeWidth={1.75} className={cx('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
         </button>
       </div>
       {isNew && <span className="-mt-1 pl-6 text-[11px] text-ink-3">New section, AI title</span>}
@@ -517,7 +545,7 @@ function IdeaPicker({ run, target }: { run: AgentRun; target: string }) {
         })}
         {run.ideasPending && (
           <li role="status" className="flex items-center gap-2 text-[12px] text-ink-3">
-            <LoaderCircle aria-hidden size={14} strokeWidth={1.75} className="animate-spin motion-reduce:animate-none" />
+            <HugeiconsIcon icon={Loading03Icon} aria-hidden size={14} strokeWidth={1.75} className="animate-spin motion-reduce:animate-none" />
             More ideas on the way…
           </li>
         )}
@@ -536,7 +564,7 @@ function AgentToast() {
   if (!toast) return null;
   return createPortal(
     <div role="status" style={{ left: sidebarOpen ? 377 : 77 }} className="fixed bottom-[88px] z-30 flex items-center gap-3 rounded-[13px] border border-line bg-ink py-1.5 pr-1.5 pl-3 text-[13px] text-white shadow-raised">
-      <WandSparkles aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-white/80" />
+      <HugeiconsIcon icon={MagicWand01Icon} aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-white/80" />
       The agent's plan is ready
       <button type="button" onClick={openAgent} className="pressable key-dark h-7 rounded-[7px] bg-white/15 px-2.5 font-medium hover:bg-white/25">
         Review
@@ -547,7 +575,7 @@ function AgentToast() {
         onClick={() => useAgent.setState({ toast: false })}
         className="pressable key-quiet key-dark-quiet flex size-7 items-center justify-center rounded-[7px] text-white/70 hover:text-white"
       >
-        <X aria-hidden size={14} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
       </button>
     </div>,
     document.body,

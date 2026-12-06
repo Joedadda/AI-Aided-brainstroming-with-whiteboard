@@ -1,5 +1,6 @@
+import { ArrowDown01Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { Popover } from '@base-ui/react/popover';
-import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import type { StickyColor } from '../../shared/types.ts';
 import { NOTE_COLORS, NOTE_COLOR_NAMES } from '../lib/profile.ts';
@@ -19,7 +20,7 @@ export function NoteColorPicker({ value, onPick }: { value: StickyColor; onPick:
         className="pressable key-quiet flex h-8 items-center gap-1 rounded-[8px] pr-1.5 pl-1 text-ink-2 hover:bg-surface-2 hover:text-ink data-[popup-open]:bg-surface-2"
       >
         <span aria-hidden className="swatch size-6 rounded-full border border-ink/15" data-color={value} />
-        <ChevronDown aria-hidden className="size-3.5" strokeWidth={2} />
+        <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden className="size-3.5" strokeWidth={2} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner sideOffset={8} side="bottom" align="start">

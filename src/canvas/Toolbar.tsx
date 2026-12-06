@@ -1,17 +1,18 @@
 import { ToggleGroup } from '@base-ui/react/toggle-group';
 import { Toggle } from '@base-ui/react/toggle';
-import { Hand, MousePointer2, type LucideIcon } from 'lucide-react';
+import { Cursor02Icon, HandGrabIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon, type HugeiconsIconProps } from '@hugeicons/react';
 import type { ReactNode } from 'react';
 import type { StickyColor } from '../../shared/types.ts';
 import { Tooltip } from '../ui/Tooltip.tsx';
 
 export type Tool = 'select' | 'hand' | 'sticky' | 'section';
 
-// Lucide icons, 20 px at stroke 1.5, the same as the panel buttons. `look` is the filled state when active (styles.css).
+// Hugeicons, 20 px at stroke 1.5, the same as the panel buttons. `look` is the filled state when active (styles.css).
 export type IconLook = 'icon-fill' | 'icon-cut' | 'icon-bold';
-const icon = (Icon: LucideIcon, look: IconLook) => <Icon aria-hidden size={20} strokeWidth={1.5} className={look} />;
+const icon = (glyph: HugeiconsIconProps['icon'], look: IconLook) => <HugeiconsIcon icon={glyph} aria-hidden size={20} strokeWidth={1.5} className={look} />;
 
-/** Figma's section icon: a frame with its name tab in the top-left corner. Drawn on Lucide's grid and stroke. */
+/** Figma's section icon: a frame with its name tab in the top-left corner. Drawn by hand on a 24 px grid at the same stroke as the Hugeicons beside it. */
 const SectionIcon = (
   <svg aria-hidden viewBox="0 0 24 24" width={20} height={20} className="icon-cut" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
     <rect x="3.75" y="3.75" width="16.5" height="16.5" rx="2.5" />
@@ -32,8 +33,8 @@ const stickyIcon = (color: StickyColor) => (
 );
 
 const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
-  { id: 'select', label: 'Select', key: 'V', icon: icon(MousePointer2, 'icon-fill') },
-  { id: 'hand', label: 'Hand', key: 'H', icon: icon(Hand, 'icon-cut') },
+  { id: 'select', label: 'Select', key: 'V', icon: icon(Cursor02Icon, 'icon-fill') },
+  { id: 'hand', label: 'Hand', key: 'H', icon: icon(HandGrabIcon, 'icon-cut') },
   { id: 'sticky', label: 'Sticky note', key: 'S', icon: null },
   { id: 'section', label: 'Section', key: 'Shift S', icon: SectionIcon },
 ];

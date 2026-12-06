@@ -1,9 +1,9 @@
 import * as Y from 'yjs';
 import type { AgentIdea, AgentPlan, PlanStep } from '../../shared/agent-schema.ts';
 import { readDecisions, reopenDecisionIn, writeDecision, type DecisionActor } from '../../shared/decision-schema.ts';
-import { GROUP_GAP, KIND_COLOR, SECTION_GAP, SECTIONS_PER_ROW, boundsOf, sectionSize, type Rect } from '../../shared/session-layout.ts';
+import { GROUP_GAP, KIND_COLOR, SECTION_GAP, SECTIONS_PER_ROW, boundsOf, colsFor, sectionSize, type Rect } from '../../shared/session-layout.ts';
 import type { Card } from '../../shared/types.ts';
-import { NOTE_GAP, SECTION_HEAD, SECTION_PAD, STICKY, membersOf, parts, readBoard, writeNote, writeSection } from '../../shared/ydoc.ts';
+import { NOTE_GAP, SECTION_HEAD, SECTION_PAD, STICKY, applyTextDiff, membersOf, parts, readBoard, writeNote, writeSection } from '../../shared/ydoc.ts';
 
 /*
   Whiteboard agent, apply (PRD 3.3 and 7). Runs inside applyAsOneStep, so the whole plan is one
@@ -19,6 +19,7 @@ export const tickKey = {
   idea: (id: string) => `idea:${id}`,
   lock: (ref: string) => `lock:${ref}`,
   rename: (sectionId: string) => `rename:${sectionId}`,
+  edit: (noteId: string) => `edit:${noteId}`,
   remove: (sectionId: string) => `remove:${sectionId}`,
   reopen: (id: string) => `reopen:${id}`,
 };
@@ -40,6 +41,10 @@ export interface ApplyResult {
   renamed: number;
   removed: number;
   reopened: number;
+  /** Notes reworded. */
+  edited: number;
+  /** Notes left as they were because a locked decision rests on them. */
+  lockedSkipped: number;
   /** Notes that changed while the person was reviewing, left alone. */
   skipped: number;
   /** Section locks written as board locks because the section was already covered. */
@@ -83,7 +88,7 @@ export function applyPlan(doc: Y.Doc, plan: AgentPlan, choices: Choices, actor: 
   const b = readBoard(doc);
   const p = parts(doc);
   const t0 = Date.now();
-  const res: ApplyResult = { sections: 0, moved: 0, added: 0, ideas: 0, locks: 0, renamed: 0, removed: 0, reopened: 0, skipped: 0, downgraded: 0, ids: [] };
+  const res: ApplyResult = { sections: 0, moved: 0, added: 0, ideas: 0, locks: 0, renamed: 0, removed: 0, reopened: 0, edited: 0, lockedSkipped: 0, skipped: 0, downgraded: 0, ids: [] };
 
   const { ok, skipped } = freshMoves(doc, plan, actor.id, ticks);
   res.skipped = skipped;
@@ -203,8 +208,10 @@ export function applyPlan(doc: Y.Doc, plan: AgentPlan, choices: Choices, actor: 
   };
 
   for (const [ref, rect] of placedSections) {
-    (items.get(ref) ?? []).forEach((it, j) =>
-      writeItem(it, rect.x + SECTION_PAD + (j % 2) * (STICKY + NOTE_GAP), rect.y + SECTION_HEAD + Math.floor(j / 2) * (STICKY + NOTE_GAP), rect.id),
+    const list = items.get(ref) ?? [];
+    const cols = colsFor(list.length);
+    list.forEach((it, j) =>
+      writeItem(it, rect.x + SECTION_PAD + (j % cols) * (STICKY + NOTE_GAP), rect.y + SECTION_HEAD + Math.floor(j / cols) * (STICKY + NOTE_GAP), rect.id),
     );
   }
 
@@ -251,6 +258,28 @@ export function applyPlan(doc: Y.Doc, plan: AgentPlan, choices: Choices, actor: 
     res.locks++;
   }
 
+  // ---- new wording for existing notes. Stale (text changed since the plan), reserved or locked notes stay as they are ----
+  const lockedNoteIds = new Set(readDecisions(doc).filter((d) => d.status === 'locked').flatMap((d) => d.sourceNoteIds));
+  for (const e of ofType(plan.steps, 'editNote')) {
+    if (!on(tickKey.edit(e.noteId))) continue;
+    const m = p.notes.get(e.noteId);
+    const yt = m?.get('text');
+    const next = (edits[tickKey.edit(e.noteId)] ?? e.text).trim();
+    if (!m || !(yt instanceof Y.Text) || !next) continue;
+    const reservedBy = m.get('reservedBy');
+    if (yt.toString() !== plan.noteState[e.noteId]?.text || (reservedBy && reservedBy !== actor.id)) {
+      res.skipped++;
+      continue;
+    }
+    if (lockedNoteIds.has(e.noteId)) {
+      res.lockedSkipped++;
+      continue;
+    }
+    applyTextDiff(yt, next);
+    res.edited++;
+    res.ids.push(e.noteId);
+  }
+
   // ---- renames ----
   for (const r of ofType(plan.steps, 'renameSection')) {
     const m = p.sections.get(r.sectionId);
@@ -294,6 +323,7 @@ export function countsLine(plan: AgentPlan, choices: Choices) {
   const ideas = ideaStep && okTarget(ideaStep.toRef) ? choices.ideas.filter((i) => on(tickKey.idea(i.id))).length : 0;
   const locks = ofType(plan.steps, 'lockDecision').filter((l) => on(tickKey.lock(l.ref)) && !l.blocked && (!l.sectionRef || okTarget(l.sectionRef))).length;
   const renames = ofType(plan.steps, 'renameSection').filter((r) => on(tickKey.rename(r.sectionId))).length;
+  const edited = ofType(plan.steps, 'editNote').filter((e) => on(tickKey.edit(e.noteId)) && (choices.edits[tickKey.edit(e.noteId)] ?? e.text).trim()).length;
   const removes = ofType(plan.steps, 'removeEmptySection').filter((r) => on(tickKey.remove(r.sectionId))).length;
   const reopens = ofType(plan.steps, 'reopenDecision').filter((r) => on(tickKey.reopen(r.decisionId))).length;
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
@@ -301,13 +331,14 @@ export function countsLine(plan: AgentPlan, choices: Choices) {
     secs.length && n(secs.length, 'section'),
     moves && `${n(moves, 'note')} ${moves === 1 ? 'moves' : 'move'}`,
     adds && n(adds, 'new note'),
+    edited && `${n(edited, 'note')} reworded`,
     ideas && n(ideas, 'idea'),
     locks && n(locks, 'decision'),
     renames && n(renames, 'rename'),
     removes && n(removes, 'section', 'sections') + ' removed',
     reopens && n(reopens, 'decision') + ' reopened',
   ].filter(Boolean) as string[];
-  return { text: parts.join(', '), total: moves + adds + ideas + locks + renames + removes + reopens + secs.length };
+  return { text: parts.join(', '), total: moves + adds + edited + ideas + locks + renames + removes + reopens + secs.length };
 }
 
 export function resultLine(r: ApplyResult) {
@@ -316,6 +347,7 @@ export function resultLine(r: ApplyResult) {
     r.moved && `${n(r.moved, 'note')} moved${r.sections ? ` into ${n(r.sections, 'section')}` : ''}`,
     !r.moved && r.sections && `${n(r.sections, 'section')} made`,
     r.added && `${n(r.added, 'note')} added`,
+    r.edited && `${n(r.edited, 'note')} reworded`,
     r.ideas && `${n(r.ideas, 'idea')} placed`,
     r.locks && `${n(r.locks, 'decision')} locked`,
     r.renamed && `${n(r.renamed, 'section')} renamed`,
@@ -325,6 +357,7 @@ export function resultLine(r: ApplyResult) {
   let s = bits.length ? `Done. ${bits.join(', ')}.` : 'Nothing was changed.';
   s = s.replace(/^Done\. (\w)/, (_, c: string) => `Done. ${c.toUpperCase()}`);
   if (r.skipped) s += ` ${n(r.skipped, 'note')} changed while you were reviewing and ${r.skipped === 1 ? 'was' : 'were'} left alone.`;
+  if (r.lockedSkipped) s += ` ${n(r.lockedSkipped, 'note')} ${r.lockedSkipped === 1 ? 'is' : 'are'} locked in a decision, so ${r.lockedSkipped === 1 ? 'its' : 'their'} wording was left alone.`;
   if (r.downgraded) s += ` ${n(r.downgraded, 'section')} was already locked, so ${r.downgraded === 1 ? 'that lock covers' : 'those locks cover'} the whole problem instead.`;
   return s;
 }

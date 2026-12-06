@@ -1,5 +1,7 @@
 # Icon plus label audit (25 Nov 2026)
 
+> Out of date on icons (6 Dec 2026): every Lucide icon named below has since been replaced by a Hugeicons one, and `lucide-react` is removed. The list of places is still right. See PROGRESS.md, "Icons: Lucide to Hugeicons".
+
 Every place in `src/` that shows an icon and visible text side by side. Read only: no code was changed. Icon-only buttons (aria-label, no visible text) are left out.
 
 Screenshots were taken at a 1440x900 viewport in the app-alt copy. The browser pane draws that page at about 0.56 scale, so each crop was enlarged 2x when saved and looks soft.

@@ -80,6 +80,12 @@ export const mock = {
     return { title: bare(first).split(' ').slice(0, 8).join(' ') || 'Pasted text', summary: (facts.slice(0, 2).join(' ') || first).slice(0, 260) };
   },
 
+  // Offline: a meeting if the text reads like a discussion (agreed, decided, discussed, we will...).
+  contextKind(text: string) {
+    const hits = text.match(/\b(we|team|agreed|decided|discussed|will|follow[- ]up|owner|next test|review)\b/gi) ?? [];
+    return { meeting: new Set(hits.map((h) => h.toLowerCase())).size >= 3 };
+  },
+
   suggestions(b: BoardContext, prompt: string | null) {
     const n = b.notes.find((x) => x.text.length > 20);
     const base = [

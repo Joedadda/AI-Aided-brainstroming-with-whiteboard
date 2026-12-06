@@ -188,8 +188,11 @@ test('a typed request opens a private, compact report and the decision survives 
     await expect(observer.getByText(/This private session belongs to someone else/)).toBeVisible();
     await observer.goto(boardUrl);
     await expect(observer.getByRole('application', { name: 'Board canvas' })).toBeVisible();
-    await observer.getByRole('button', { name: 'Fit to content' }).click();
-    await expect(observer.getByText(/No reports yet/)).toBeVisible();
+    // A fresh page fits to an empty board until the shared document arrives, so fit again until the Reports card is in view.
+    await expect(async () => {
+      await observer.getByRole('button', { name: 'Fit to content' }).click();
+      await expect(observer.getByText(/No reports yet/)).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
 
     await page.reload();
     await page.getByRole('button', { name: 'Review draft' }).click();

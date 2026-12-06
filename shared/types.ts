@@ -172,12 +172,21 @@ export interface Snapshot {
   focusedNotes?: SnapshotNote[];
 }
 
+/** A web result the Agent read before answering. Shown under the reply so the person can check it. */
+export interface WebSource {
+  title: string;
+  url: string;
+  snippet: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   text: string;
   at: number;
   ideas?: Suggestion[];
+  /** Set when the Agent searched the web for this reply. */
+  sources?: WebSource[];
 }
 
 export interface Exploration {

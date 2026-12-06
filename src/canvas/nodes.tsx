@@ -1,10 +1,10 @@
 import { DashboardSquare01Icon, File02Icon, Layout01Icon, Note01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { NodeResizer, type Node, type NodeProps } from '@xyflow/react';
-import { Lock } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { coverOf } from '../../shared/decision-schema.ts';
+import { continueList } from '../../shared/note-list.ts';
 import { NOTE_SOURCE_LABEL, type Card, type Section } from '../../shared/types.ts';
 import { board } from '../lib/board.ts';
 import { checkLargeIdea, acceptLargeIdea } from '../lib/features.ts';
@@ -22,9 +22,9 @@ import { LockDecision, LockGlyph, LockedPill } from './LockPanel.tsx';
 import { ProblemField } from './ProblemField.tsx';
 import { StarterContext } from './StarterContext.tsx';
 
-/** Private-exploration lock (Lucide). Size comes from the class, as before. */
+/** Private-exploration lock. Size comes from the class. Same glyph as the locked-decision lock. */
 export function LockIcon({ className = 'size-3.5' }: { className?: string }) {
-  return <Lock aria-hidden strokeWidth={1.75} className={cx('shrink-0', className)} />;
+  return <LockGlyph className={className} />;
 }
 
 // ---------- Sticky ----------
@@ -145,11 +145,22 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
                 onBlur={commit}
                 onKeyDown={(e) => {
                   e.stopPropagation(); // keep Backspace and arrows away from the canvas
-                  if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+                  // Enter adds a line and carries a list on. Escape, Ctrl+Enter or a click away finishes.
+                  if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
                     e.preventDefault();
                     ref.current?.blur();
                     // Keyboard exits return focus to the note. Pointer exits keep their new target.
                     requestAnimationFrame(() => document.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)?.focus());
+                    return;
+                  }
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    const el = e.currentTarget;
+                    const next = continueList(el.value, el.selectionStart, el.selectionEnd);
+                    if (!next) return; // plain text: the browser inserts the new line
+                    e.preventDefault();
+                    setDraft(next.value);
+                    board.setText(id, next.value);
+                    requestAnimationFrame(() => el.setSelectionRange(next.caret, next.caret));
                   }
                 }}
                 placeholder="Type an idea, a fact or a question"
@@ -469,7 +480,7 @@ export function ReportsNode() {
                 go({ name: 'report', boardId, reportId: r.id });
               }}
               className={cx(
-                'card-shell pressable key nodrag block w-full text-left',
+                'card-shell pressable press-flat key nodrag block w-full text-left',
                 justLanded === r.id && 'just-landed',
               )}
               data-card-treatment="attention"
@@ -537,11 +548,16 @@ function ProblemNode({ selected }: NodeProps) {
         <ProblemField />
       )}
       {selected && (
+        // The setup card is a fixed-size shell, so it gets an outline that follows its shape, with no resize handles.
         <div aria-hidden className={cx('problem-card-selection', starter && 'rounded-card-shell')}>
-          <span className="top-0 left-0" />
-          <span className="top-0 left-full" />
-          <span className="top-full left-0" />
-          <span className="top-full left-full" />
+          {!starter && (
+            <>
+              <span className="top-0 left-0" />
+              <span className="top-0 left-full" />
+              <span className="top-full left-0" />
+              <span className="top-full left-full" />
+            </>
+          )}
         </div>
       )}
     </div>

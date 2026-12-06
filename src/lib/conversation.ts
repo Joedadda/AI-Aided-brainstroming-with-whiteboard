@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ChatMessage, Exploration, Suggestion } from '../../shared/types.ts';
+import type { ChatMessage, Exploration, Suggestion, WebSource } from '../../shared/types.ts';
 import { PROBLEM_CARD_WIDTH } from '../../shared/ydoc.ts';
 import { useStore } from '../store.ts';
 import { useAgent } from './agent.ts';
@@ -12,6 +12,9 @@ type Pending = {
   explorationId?: string;
   text: string;
   partial: string;
+  /** Set while the Agent searches the web for this reply. */
+  searching?: string[];
+  sources?: WebSource[];
 };
 type Outcome = Omit<Pending, 'partial'> & (
   | { status: 'sent'; messages: ChatMessage[] }
@@ -23,21 +26,7 @@ export const useConversation = create<{
   placed: Record<string, boolean>;
 }>(() => ({ pending: null, outcome: null, placed: {} }));
 
-export function isReportAsk(text: string) {
-  const request = text.trim().replace(/^(?:(?:okay|ok|sounds good|great|thanks)(?:[,.!]+\s*|\s+))+/i, '');
-  const match = /^(?:please\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:go ahead and\s+)?(?:draft|make|write|create|generate|put together)\s+(?:me\s+)?(?:(?:a|the|my|our)\s+)?(?:(?:short|brief|quick|draft)\s+)*report\b(.*)$/i.exec(request);
-  return Boolean(match && /^(?:\s+(?:now|please|for (?:me|us|the board)|(?:from|of|on|about|based on) (?:this|our|the) (?:chat|conversation|discussion)))*[\s.!?,]*$/i.test(match[1]));
-}
-
-export function isIdeasAsk(text: string) {
-  if (isBoardInstruction(text)) return false;
-  return /\b(?:brainstorm|any ideas?|ideas for|suggest\s+(?:some|a few|\d+)|(?:give me|suggest|generate|propose|share|want|need|think of|come up with|what are)\b[^.!?]*\b(?:ideas?|suggestions?|alternatives?|angles?|options?|directions?|solutions?))\b/i.test(text);
-}
-
-export function isBoardInstruction(text: string) {
-  return /^\s*(?:please\s+)?(?:sort|group|cluster|organise|organize|move|rename|lock|unlock|reopen|place)\b/i.test(text)
-    || /^\s*(?:please\s+)?(?:create|add)\b.*\b(?:sticky notes?|sections?)\b/i.test(text);
-}
+export { isBoardInstruction, isIdeasAsk, isReportAsk } from '../../shared/chat-intent.ts';
 
 export function placeChatIdea(
   boardId: string,
@@ -78,7 +67,11 @@ export async function sendConversationTurn(
     update({ explorationId: target.id });
     const result = await api.sendMessage(target.id, text, (delta) => {
       if (current()) update({ partial: pending.partial + delta });
-    }, options);
+    }, options, (event, payload) => {
+      if (!current()) return;
+      if (event === 'searching') update({ searching: (payload as { queries: string[] }).queries });
+      else if (event === 'sources') update({ searching: undefined, sources: (payload as { sources: WebSource[] }).sources });
+    });
     if (current()) useConversation.setState({ pending: null, outcome: { ...pending, status: 'sent', messages: [result.userMessage, result.reply] } });
   } catch (err) {
     if (current()) useConversation.setState({

@@ -1,4 +1,5 @@
-import { ChevronLeft } from 'lucide-react';
+import { ArrowLeft01Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { LockDecision, LockGlyph, shorten } from '../canvas/LockPanel.tsx';
@@ -45,7 +46,7 @@ export function ReportView({ boardId, reportId }: { boardId: string; reportId: s
       <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-surface px-8 py-3">
         <Tooltip label="Back to board">
             <Button variant="ghost" size="sm" className="w-8 px-0" aria-label="Back to board" onClick={() => go({ name: 'board', boardId })}>
-              <ChevronLeft aria-hidden size={18} strokeWidth={1.75} className="size-[18px] shrink-0" />
+              <HugeiconsIcon icon={ArrowLeft01Icon} aria-hidden size={18} strokeWidth={1.75} className="size-[18px] shrink-0" />
             </Button>
           </Tooltip>
         {/* Locked decisions 5.1: lock what the team took from this report, with the report linked. */}

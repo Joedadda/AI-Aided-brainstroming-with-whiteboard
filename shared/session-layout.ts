@@ -9,10 +9,17 @@ import { NOTE_GAP, SECTION_HEAD, SECTION_PAD, STICKY } from './ydoc.ts';
 export const KIND_COLOR: Record<NoteKind, StickyColor> = { idea: 'yellow', question: 'pink', decision: 'green' };
 
 /**
- * Each section is two notes wide and fills left to right, top to bottom (the board's reading order).
- * One column was too narrow: the section header squeezed its own title to a single letter.
+ * A section fills left to right, top to bottom (the board's reading order). Short sections are two
+ * notes wide; one column was too narrow, the header squeezed its title to a single letter.
+ * Long ones grow sideways as well as down (user, 6 Dec: a 20-note section was one tall strip):
+ * about one and a half times as wide as tall, never more than MAX_COLS across.
  */
 export const COLS = 2;
+export const MAX_COLS = 5;
+export function colsFor(n: number) {
+  if (n <= 4) return COLS;
+  return Math.min(MAX_COLS, Math.max(COLS, Math.ceil(Math.sqrt(n * 1.5))));
+}
 export const SECTION_GAP = 80;
 export const SECTIONS_PER_ROW = 4;
 /** Space between existing content and the new group. */
@@ -39,8 +46,8 @@ export interface LaidSection extends Rect {
 }
 
 export function sectionSize(n: number) {
-  const rows = Math.ceil(Math.max(n, 1) / COLS);
-  const cols = COLS;
+  const cols = colsFor(n);
+  const rows = Math.ceil(Math.max(n, 1) / cols);
   return { w: SECTION_PAD * 2 + cols * STICKY + (cols - 1) * NOTE_GAP, h: SECTION_HEAD + rows * STICKY + (rows - 1) * NOTE_GAP + SECTION_PAD };
 }
 
@@ -61,6 +68,7 @@ export function layoutSessionDraft(input: LayoutInput): { sections: LaidSection[
     let rowH = 0;
     for (const s of row) {
       const size = sectionSize(s.notes.length);
+      const cols = colsFor(s.notes.length);
       rel.push({
         title: s.title,
         x,
@@ -69,8 +77,8 @@ export function layoutSessionDraft(input: LayoutInput): { sections: LaidSection[
         notes: s.notes.map((n, j) => ({
           ...n,
           color: KIND_COLOR[n.kind],
-          x: x + SECTION_PAD + (j % COLS) * (STICKY + NOTE_GAP),
-          y: rowY + SECTION_HEAD + Math.floor(j / COLS) * (STICKY + NOTE_GAP),
+          x: x + SECTION_PAD + (j % cols) * (STICKY + NOTE_GAP),
+          y: rowY + SECTION_HEAD + Math.floor(j / cols) * (STICKY + NOTE_GAP),
         })),
       });
       x += size.w + SECTION_GAP;

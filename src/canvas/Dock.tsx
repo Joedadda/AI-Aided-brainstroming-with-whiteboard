@@ -1,7 +1,6 @@
-import { AiChat02Icon, Alert02Icon, Attachment01Icon, BubbleChatIcon, ScanIcon, SparklesIcon } from '@hugeicons/core-free-icons';
+import { AiChat02Icon, ArrowRight01Icon, Attachment01Icon, BubbleChatIcon, Cancel01Icon, FullScreenIcon, MoreHorizontalIcon, ScanIcon, SidebarLeftIcon, SparklesIcon, Target02Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon, type HugeiconsIconProps } from '@hugeicons/react';
-import { ArrowUp, Check, ChevronDown, ChevronRight, Ellipsis, FileText, LocateFixed, Maximize2, PanelLeftClose, Plus, Users, X } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import type { ContextChip } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -10,12 +9,12 @@ import { useProfile } from '../lib/profile.ts';
 import { go } from '../lib/router.ts';
 import { useStore } from '../store.ts';
 import { Badge } from '../ui/Badge.tsx';
-import { AttentionCard } from '../ui/AttentionCard.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
 import { removeMeetingChip } from '../lib/meeting.ts';
-import { MeetingChipOwner, MeetingForm } from './MeetingContext.tsx';
+import { MeetingChipOwner } from './MeetingContext.tsx';
+import { ContextComposer } from './ContextComposer.tsx';
 import { takeNotes } from './nodes.tsx';
 import { ProblemField } from './ProblemField.tsx';
 import { AgentPanel } from './AgentPanel.tsx';
@@ -182,7 +181,6 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
   const tab: DockTab = agentOn || dock === 'ideas' || (dock === 'answer' && !opinion) ? 'agent' : dock;
   const title = PANELS.find((p) => p.id === tab)?.label ?? '';
   const canvasLaunchBusy = useCanvasLaunchBusy();
-  const contextView = useStore((s) => s.contextView);
   const body = cx('dock-panel-content nowheel min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4');
   const [panelWidth, setPanelWidthState] = useState(readPanelWidth);
   const setPanelWidth = (w: number) => {
@@ -207,14 +205,10 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
       >
         <ResizeHandle width={panelWidth} onChange={setPanelWidth} />
         <header className="flex h-12 shrink-0 items-center justify-between gap-2 pr-2 pl-4">
-          {tab === 'context' ? (
-            <ContextHeading value={contextView} onChange={(value) => useStore.setState({ contextView: value })} />
-          ) : (
-            <h2 className="flex items-center gap-2 text-[14px] font-semibold">
-              {tab === 'agent' && <HugeiconsIcon icon={AiChat02Icon} aria-hidden size={16} />}
-              {title}
-            </h2>
-          )}
+          <h2 className="flex items-center gap-2 text-[14px] font-semibold">
+            {tab === 'agent' && <HugeiconsIcon icon={AiChat02Icon} aria-hidden size={16} />}
+            {title}
+          </h2>
           <span className="flex items-center gap-1">
           {tab === 'board' && (
             <Tooltip label="Find Problem card">
@@ -224,7 +218,7 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
                 aria-label="Find Problem card"
                 className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-3 hover:bg-surface-2 hover:text-ink"
               >
-                <LocateFixed aria-hidden size={16} strokeWidth={1.75} />
+                <HugeiconsIcon icon={Target02Icon} aria-hidden size={16} strokeWidth={1.75} />
               </button>
             </Tooltip>
           )}
@@ -237,7 +231,7 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
                 disabled={canvasLaunchBusy}
                 className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-3 hover:bg-surface-2 hover:text-ink disabled:opacity-50"
               >
-                <Maximize2 aria-hidden size={18} strokeWidth={1.5} />
+                <HugeiconsIcon icon={FullScreenIcon} aria-hidden size={18} strokeWidth={1.5} />
               </button>
             </Tooltip>
           )}
@@ -248,7 +242,7 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
               aria-label="Fold the sidebar"
               className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-3 hover:bg-surface-2 hover:text-ink"
             >
-              <PanelLeftClose aria-hidden size={18} strokeWidth={1.5} />
+              <HugeiconsIcon icon={SidebarLeftIcon} aria-hidden size={18} strokeWidth={1.5} />
             </button>
           </Tooltip>
           </span>
@@ -257,7 +251,7 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
           <BoardPanel boardId={boardId} />
         </div>
         <div className={cx(body, tab !== 'context' && 'hidden')}>
-          <ContextPanel boardId={boardId} mode={contextView} />
+          <ContextPanel boardId={boardId} />
         </div>
         <div className={cx('dock-panel-content nowheel min-h-0 flex-1 flex-col', tab === 'agent' ? 'flex' : 'hidden')}>
           <AgentPanel boardId={boardId} onPlace={onPlace} />
@@ -334,7 +328,7 @@ function BoardPanel({ boardId }: { boardId: string }) {
                 <button
                   type="button"
                   onClick={() => go({ name: 'canvas', boardId, explorationId: c.id })}
-                  className="pressable key-quiet flex min-w-0 flex-1 flex-col items-start gap-1 rounded-[8px] px-2 py-2 text-left"
+                  className="pressable press-flat key-quiet flex min-w-0 flex-1 flex-col items-start gap-1 rounded-[8px] px-2 py-2 text-left"
                 >
                   <span className="flex flex-wrap items-center gap-1.5">
                     <Badge>{c.kind === 'decide' ? 'Decide' : 'Explore'}</Badge>
@@ -349,7 +343,7 @@ function BoardPanel({ boardId }: { boardId: string }) {
                 </button>
                 <Menu.Root>
                   <Menu.Trigger aria-label={`Options for ${c.title}`} className="key-quiet m-1 rounded p-1.5 hover:bg-surface">
-                    <Ellipsis aria-hidden size={16} />
+                    <HugeiconsIcon icon={MoreHorizontalIcon} aria-hidden size={16} />
                   </Menu.Trigger>
                   <Menu.Portal>
                     <Menu.Positioner sideOffset={4} className="z-50">
@@ -389,180 +383,24 @@ function BoardPanel({ boardId }: { boardId: string }) {
 
 // ---------- 8. Context intake ----------
 
-const CONTEXT_VIEWS = [
-  { value: 'plain', label: 'General Context', icon: FileText },
-  { value: 'meeting', label: 'Build from Meeting', icon: Users },
-] as const;
-type ContextView = (typeof CONTEXT_VIEWS)[number]['value'];
-const CONTEXT_MAX = 20_000;
-
-/*
-  The panel heading is the view picker (user, 25 Nov): the heading names the view, with a chevron
-  beside it, and the choices open over the content. It reads as a heading, so it only underlines.
-*/
-function ContextHeading({ value, onChange }: { value: ContextView; onChange: (v: ContextView) => void }) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const top = useRef<HTMLButtonElement>(null);
-  const current = CONTEXT_VIEWS.find((v) => v.value === value)!;
-  const close = () => {
-    setOpen(false);
-    top.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener('pointerdown', away, true);
-    return () => document.removeEventListener('pointerdown', away, true);
-  }, [open]);
-
-  return (
-    <div ref={box} className="relative min-w-0" onKeyDown={(e) => e.key === 'Escape' && open && close()}>
-      <h2 className="text-[14px] font-semibold">
-        <button ref={top} type="button" aria-expanded={open} aria-controls="context-views" onClick={() => setOpen((o) => !o)} className="flex cursor-pointer items-center gap-1 underline-offset-2 hover:underline">
-          {current.label}
-          <ChevronDown aria-hidden size={14} strokeWidth={1.75} className={cx('shrink-0 text-ink-2 transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} />
-        </button>
-      </h2>
-      <ul
-        id="context-views"
-        className={cx(
-          'absolute top-full -left-2 z-30 mt-1.5 w-max rounded-md border border-line bg-surface p-1 shadow-raised transition-[translate,visibility,opacity] duration-200 ease-out motion-reduce:transition-none',
-          open ? 'visible translate-y-0 opacity-100' : 'invisible -translate-y-1.5 opacity-0',
-        )}
-      >
-        {CONTEXT_VIEWS.map(({ value: v, label, icon: Icon }) => (
-          <li key={v}>
-            <button
-              type="button"
-              aria-current={v === value || undefined}
-              onClick={() => {
-                onChange(v);
-                close();
-              }}
-              className="flex h-8 w-full cursor-pointer items-center gap-2 rounded-[7px] px-2 text-left text-[13px] whitespace-nowrap text-ink hover:bg-surface-2"
-            >
-              <Icon aria-hidden size={14} strokeWidth={1.75} className="shrink-0 text-ink-2" />
-              <span className="flex-1">{label}</span>
-              <Check aria-hidden size={14} strokeWidth={2} className={cx('ml-3 shrink-0 text-ink', v !== value && 'invisible')} />
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function ContextPanel({ boardId, mode }: { boardId: string; mode: ContextView }) {
+function ContextPanel({ boardId }: { boardId: string }) {
   const chips = useStore((s) => s.chips);
   const me = useProfile((s) => s.profile!.userId);
-  const [value, setValue] = useState('');
-  const [fileNote, setFileNote] = useState('');
   // User, 25 Nov: the list is folded away until asked for. Adding something opens it, to show progress.
   const [listOpen, setListOpen] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const onFile = async (f: File | undefined) => {
-    if (!f) return;
-    if (f.size > 2_000_000) return setFileNote('That file is too large. Paste a shorter part of it.');
-    const t = await f.text();
-    setValue(t.slice(0, CONTEXT_MAX));
-    setFileNote(t.length > CONTEXT_MAX ? 'The file is long. Only the first 20,000 characters are in the box.' : '');
-  };
-
-  const isLink = /^https?:\/\/\S+$/i.test(value.trim());
-
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    const v = value.trim();
-    if (!v) return;
-    const type = isLink ? 'link' : 'text';
-    const id = board.addChip(type, v);
-    setValue('');
-    setFileNote('');
-    setListOpen(true);
-    try {
-      const r = await api.context(boardId, type, v);
-      board.updateChip(id, r.status === 'ready' ? { title: r.title, summary: r.summary, status: 'ready' } : { status: 'error', message: r.message ?? 'Could not read this page. Paste the text instead.' });
-    } catch (err) {
-      board.updateChip(id, { status: 'error', message: err instanceof Error ? err.message : 'The AI could not summarise this. Try again.' });
-    }
-  };
 
   return (
     <div className="flex flex-col gap-3 pt-1">
-      {/* Meeting addendum 3.1: a way in beside text and links. */}
-      {mode === 'meeting' && <MeetingForm boardId={boardId} onAdd={() => setListOpen(true)} />}
-      <form onSubmit={add} className={cx('flex flex-col gap-2', mode !== 'plain' && 'hidden')}>
-        <label htmlFor="add-context" className="text-[13px] font-semibold">
-          Add context
-        </label>
-        {/* User, 25 Nov: the arrow and the plus (open a file) sit in the box. */}
-        <div className="rounded-md border border-line-strong bg-surface focus-within:border-ink-3 keys:focus-within:outline-2 keys:focus-within:outline-offset-2 keys:focus-within:outline-accent">
-          <textarea
-            id="add-context"
-            value={value}
-            onChange={(e) => {
-              setValue(e.target.value);
-              setFileNote('');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(e);
-            }}
-            rows={value.length > 80 ? 4 : 2}
-            maxLength={CONTEXT_MAX}
-            placeholder="Paste a link, or some text such as interview notes"
-            className="block w-full resize-none bg-transparent px-2.5 pt-2 text-[13px] leading-snug outline-none placeholder:text-ink-3 focus-visible:outline-none"
-          />
-          <div className="flex items-center justify-between p-1.5">
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".txt,.md,.vtt,.srt,text/plain,text/markdown,text/vtt"
-              className="sr-only"
-              tabIndex={-1}
-              onChange={(e) => {
-                void onFile(e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
-            <Tooltip label="Upload a text file or transcript">
-              <button
-                type="button"
-                aria-label="Upload a file"
-                onClick={() => fileRef.current?.click()}
-                className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink"
-              >
-                <Plus aria-hidden size={16} strokeWidth={2} />
-              </button>
-            </Tooltip>
-            <Tooltip label="Add (Ctrl+Enter)">
-              <button
-                type="submit"
-                aria-label="Add"
-                disabled={!value.trim()}
-                className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
-              >
-                <ArrowUp aria-hidden size={16} strokeWidth={2} />
-              </button>
-            </Tooltip>
-          </div>
-        </div>
-        <span role="status" className="text-[12px] text-ink-3">{fileNote || (value.trim() ? (isLink ? 'Adds a link. The AI reads the page.' : 'Adds text. The AI writes a short summary.') : 'Everyone on the board sees it.')}</span>
-      </form>
+      <ContextComposer boardId={boardId} onAdd={() => setListOpen(true)} />
 
-      {chips.length === 0 ? (
-        <p className="rounded-md border border-dashed border-line-strong px-3 py-4 text-[13px] leading-relaxed text-ink-2">
-          No context yet. Links and text added here feed the AI for everyone on this board.
-        </p>
-      ) : (
+      {/* Review cut, 6 Dec: no separate empty box; the line under the Context box says what adding does. */}
+      {chips.length > 0 && (
         <section className="mt-3 flex flex-col border-t border-line pt-6">
           {/* A heading that folds the list, not a button to look at: it underlines on hover and has no key. */}
           <h3 className="text-[13px] font-semibold text-ink">
             <button type="button" aria-expanded={listOpen} aria-controls="context-list" onClick={() => setListOpen((o) => !o)} className="flex cursor-pointer items-center gap-1 underline-offset-2 hover:underline">
               Added context ({chips.length})
-              <ChevronRight aria-hidden size={14} strokeWidth={1.75} className={cx('text-ink-2 transition-transform duration-150 motion-reduce:transition-none', listOpen && 'rotate-90')} />
+              <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} strokeWidth={1.75} className={cx('text-ink-2 transition-transform duration-150 motion-reduce:transition-none', listOpen && 'rotate-90')} />
             </button>
           </h3>
           <ul id="context-list" hidden={!listOpen} className="mt-2 space-y-2">
@@ -598,15 +436,30 @@ function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
             aria-label={`Remove ${chip.title}`}
             className="pressable key-quiet -mt-1 -mr-1.5 flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-3 hover:bg-surface-2 hover:text-ink"
           >
-            <X aria-hidden size={14} strokeWidth={1.75} />
+            <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
           </button>
         )}
       </div>
       {chip.status === 'pending' && <span aria-hidden className="h-3 w-3/4 animate-pulse rounded-sm bg-surface-2" />}
       {chip.status === 'error' && (
-        <p role="alert" className="text-[12px] leading-relaxed text-danger">
-          {chip.message}
-        </p>
+        <div className="flex flex-col items-start gap-1.5">
+          <p role="alert" className="text-[12px] leading-relaxed text-danger">
+            {chip.message}
+          </p>
+          {/* Review fix, 6 Dec: a failed link was a dead end. This clears it and puts the cursor in the box. */}
+          {mine && chip.type === 'link' && (
+            <Button
+              size="sm"
+              className="h-7"
+              onClick={() => {
+                board.removeChip(chip.id);
+                document.getElementById('add-context')?.focus();
+              }}
+            >
+              Paste the text instead
+            </Button>
+          )}
+        </div>
       )}
       {chip.status === 'ready' && (
         // User, 25 Nov: no purple box. A plain "AI summary" label, the summary on white under it.
@@ -622,12 +475,12 @@ function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
         {chip.type === 'link' ? (
           <a href={chip.source} target="_blank" rel="noopener noreferrer" className={more}>
             Open link
-            <ChevronRight aria-hidden size={14} strokeWidth={1.75} />
+            <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} strokeWidth={1.75} />
           </a>
         ) : full ? (
           <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={more}>
             {open ? 'View less' : 'View more'}
-            <ChevronRight aria-hidden size={14} strokeWidth={1.75} className={cx('transition-transform duration-150', open && 'rotate-90')} />
+            <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} strokeWidth={1.75} className={cx('transition-transform duration-150', open && 'rotate-90')} />
           </button>
         ) : null}
       </div>
@@ -680,13 +533,7 @@ function AnswerPanel() {
           </li>
         ))}
       </ul>
-      <AttentionCard
-        title="Agent answer"
-        icon={o.status === 'error' ? Alert02Icon : AiChat02Icon}
-        tone={o.status === 'error' ? 'danger' : 'info'}
-        aria-live="polite"
-        aria-busy={o.status === 'streaming'}
-      >
+      <div aria-live="polite" aria-busy={o.status === 'streaming'}>
         {o.status === 'error' ? (
           <p role="alert" className="text-[13px] text-danger">
             {o.error}
@@ -697,7 +544,7 @@ function AnswerPanel() {
             {o.status === 'streaming' && <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-ai align-middle" />}
           </p>
         )}
-      </AttentionCard>
+      </div>
       {o.status === 'done' && (
         <div className="flex flex-col gap-2">
           <Button size="sm" onClick={saveAsNote}>

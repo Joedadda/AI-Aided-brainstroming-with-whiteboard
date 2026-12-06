@@ -121,7 +121,7 @@ export function ProblemField({ variant = 'board', starter = false }: { variant?:
       className={cx(
         'problem-card outline-none',
         starter
-          ? 'px-5 py-4'
+          ? 'cursor-text px-5 py-4'
           : 'card-shell px-5 py-4 shadow-card',
       )}
     >

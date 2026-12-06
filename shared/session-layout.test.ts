@@ -47,7 +47,7 @@ test('every note sits inside its own section and no other (membership is geometr
   assert.equal(r.sections[4].x, r.sections[0].x);
 });
 
-test('kinds map to colours; notes fill two columns in reading order', () => {
+test('kinds map to colours; notes fill rows in reading order (6 notes sit 3 across)', () => {
   const r = layoutSessionDraft({ sections: [{ title: 'A', notes: [...notes(4), ...notes(1, 'question'), ...notes(1, 'decision')] }], existing: [], viewCentre: { x: 0, y: 0 } });
   const s = r.sections[0];
   assert.deepEqual(s.notes.map((n) => n.color), ['yellow', 'yellow', 'yellow', 'yellow', 'pink', 'green']);
@@ -55,6 +55,24 @@ test('kinds map to colours; notes fill two columns in reading order', () => {
   assert.equal(s.h, sectionSize(6).h);
   assert.ok(s.notes[1].x > s.notes[0].x);
   assert.equal(s.notes[1].y, s.notes[0].y);
-  assert.ok(s.notes[2].y > s.notes[0].y);
-  assert.equal(s.notes[2].x, s.notes[0].x);
+  assert.ok(s.notes[2].x > s.notes[1].x);
+  assert.ok(s.notes[3].y > s.notes[0].y);
+  assert.equal(s.notes[3].x, s.notes[0].x);
+});
+
+test('short sections stay two notes wide', () => {
+  const r = layoutSessionDraft({ sections: [{ title: 'A', notes: notes(4) }], existing: [], viewCentre: { x: 0, y: 0 } });
+  assert.equal(new Set(r.sections[0].notes.map((n) => n.x)).size, 2);
+});
+
+test('a long section grows sideways as well as down', () => {
+  const notes = Array.from({ length: 20 }, (_, i) => ({ text: `n${i}`, kind: 'idea' as const, sourceIds: ['S1'] }));
+  const { sections } = layoutSessionDraft({ sections: [{ title: 'Next steps', notes }], existing: [], viewCentre: { x: 0, y: 0 } });
+  const s = sections[0];
+  const xs = new Set(s.notes.map((n) => n.x));
+  const ys = new Set(s.notes.map((n) => n.y));
+  assert.equal(xs.size, 5);
+  assert.equal(ys.size, 4);
+  assert.ok(s.w > s.h);
+  for (const n of s.notes) assert.ok(n.x >= s.x && n.y >= s.y && n.x < s.x + s.w && n.y < s.y + s.h);
 });

@@ -1,14 +1,14 @@
-import { AiChat02Icon } from '@hugeicons/core-free-icons';
-import { ArrowUp } from 'lucide-react';
+import { Alert02Icon, ArrowUp02Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AGENT_LIMITS } from '../../shared/agent-schema.ts';
-import type { ChatMessage, Exploration, Suggestion } from '../../shared/types.ts';
+import { replyBlocks, type ReplyLine } from '../../shared/reply-blocks.ts';
+import type { ChatMessage, Exploration, Suggestion, WebSource } from '../../shared/types.ts';
 import { setCanvasDraft, startRun, useAgent, type AgentRun } from '../lib/agent.ts';
 import { isBoardInstruction, isIdeasAsk, isReportAsk, placeChatIdea, sendConversationTurn, useConversation } from '../lib/conversation.ts';
 import { saveCanvasAgentMessages } from '../lib/private-canvas.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
-import { AttentionCard } from '../ui/AttentionCard.tsx';
 import { ScrollArea } from '../ui/ScrollArea.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
@@ -74,16 +74,81 @@ function Idea({ idea, onPlace, canDrag }: { idea: Suggestion; onPlace?: PlaceIde
   );
 }
 
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
+/** The web results the Agent read for a reply. Numbered to match the [W1] marks in its text. */
+function Sources({ sources }: { sources: WebSource[] }) {
+  return (
+    <section aria-label="Web sources" className="mt-3 border-t border-line pt-2 text-[12px] leading-snug text-ink-2">
+      <h4 className="mb-1 font-medium text-ink-3">Searched the web. Check these before you rely on them.</h4>
+      <ol className="space-y-1">
+        {sources.map((s, i) => (
+          <li key={s.url} className="flex gap-1.5">
+            <span className="shrink-0 text-ink-3 tabular-nums">W{i + 1}</span>
+            <a href={s.url} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate underline decoration-line-strong underline-offset-2 hover:text-ink" title={s.url}>
+              {s.title} <span className="text-ink-3">({hostOf(s.url)})</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function ReplyLineText({ line }: { line: ReplyLine }) {
+  return line.label ? <><span className="font-medium text-ink">{line.label}:</span> {line.text}</> : <>{line.text}</>;
+}
+
+/** An Agent reply in its own shape: paragraphs, real lists and short labels (shared/reply-blocks.ts). */
+export function ReplyText({ text, className }: { text: string; className?: string }) {
+  const blocks = useMemo(() => replyBlocks(text), [text]);
+  return (
+    <div className={cx('space-y-3', className)}>
+      {blocks.map((block, i) => block.type === 'warning' ? (
+        <p key={i} className="flex gap-1.5 font-medium text-warning">
+          <HugeiconsIcon icon={Alert02Icon} aria-hidden size={16} strokeWidth={1.75} className="mt-[0.2em] shrink-0" />
+          <span>{block.text}</span>
+        </p>
+      ) : block.type === 'paragraph' ? (
+        <p key={i}>
+          {block.lines.map((line, j) => <span key={j} className="block"><ReplyLineText line={line} /></span>)}
+        </p>
+      ) : (() => {
+        const List = block.ordered ? 'ol' : 'ul';
+        return (
+          <List key={i} start={block.ordered && block.start !== 1 ? block.start : undefined} className={cx('space-y-1.5 ps-5', block.ordered ? 'list-decimal' : 'list-disc marker:text-ink-3')}>
+            {block.items.map((item, j) => (
+              <li key={j} className="ps-0.5">
+                {item.map((line, k) => <span key={k} className="block"><ReplyLineText line={line} /></span>)}
+              </li>
+            ))}
+          </List>
+        );
+      })())}
+    </div>
+  );
+}
+
 export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = false }: {
   message: ChatMessage;
   onPlace?: PlaceIdea;
   author?: string;
   canDragIdeas?: boolean;
 }) {
+  /*
+    User, 6 Dec: chat reads like a chat. What the person typed sits in a soft bubble; the Agent's
+    reply is plain text with no box. Cards are only for a change to the board waiting on Apply.
+  */
   if (message.role === 'user') {
     return (
       <article className="flex justify-end" aria-label={author}>
-        <p className="card-shell max-w-[85%] px-4 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p>
+        <p className="max-w-[85%] rounded-[18px] bg-surface-2 px-4 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p>
       </article>
     );
   }
@@ -91,17 +156,16 @@ export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = fals
   const list = ideas?.map((idea, i) => `${i + 1}. ${idea.text}`).join('\n');
   const intro = list && message.text.endsWith(list) ? message.text.slice(0, -list.length).trimEnd() : message.text;
   return (
-    <article aria-label="Agent" className="min-w-0">
-      <AttentionCard title="Agent answer" icon={AiChat02Icon}>
-        <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-          {intro && <p>{intro}</p>}
-          {ideas?.length ? (
-            <ol className={cx('list-decimal space-y-4 ps-5', intro && 'mt-3')}>
-              {ideas.map((idea) => <Idea key={idea.id} idea={idea} onPlace={onPlace} canDrag={canDragIdeas} />)}
-            </ol>
-          ) : null}
-        </div>
-      </AttentionCard>
+    <article aria-label="Agent" data-agent-reply={message.id} className="min-w-0 text-ink">
+      <div className="[overflow-wrap:anywhere]">
+        {intro && <ReplyText text={intro} />}
+        {ideas?.length ? (
+          <ol className={cx('list-decimal space-y-4 ps-5', intro && 'mt-3')}>
+            {ideas.map((idea) => <Idea key={idea.id} idea={idea} onPlace={onPlace} canDrag={canDragIdeas} />)}
+          </ol>
+        ) : null}
+      </div>
+      {message.sources?.length ? <Sources sources={message.sources} /> : null}
     </article>
   );
 }
@@ -137,6 +201,8 @@ export function AgentChat({
   const input = useRef<HTMLTextAreaElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  const logRef = useRef<HTMLDivElement>(null);
+  const alignedReply = useRef('');
   const shownPhrase = useRef('');
   const onPhrase = useCallback((phrase: string) => { shownPhrase.current = phrase; }, []);
   const draft = ex ? storedDraft ?? '' : initialDraft;
@@ -174,9 +240,22 @@ export function AgentChat({
     if (!compact || focusTick) input.current?.focus({ preventScroll: true });
   }, [compact, focusTick]);
 
+  // Follow new content at the bottom, but a new Agent reply taller than the view stops at its first
+  // line, so it is read from the start (reply formatting review, 6 Dec).
   useEffect(() => {
     const el = viewport.current;
-    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+    if (!el || !stickToBottom.current) return;
+    const bottom = el.scrollHeight - el.clientHeight;
+    const tail = logRef.current?.lastElementChild;
+    const reply = tail instanceof HTMLElement ? tail.dataset.agentReply : undefined;
+    if (!reply || (reply === alignedReply.current && reply !== 'pending')) {
+      el.scrollTop = bottom;
+      return;
+    }
+    alignedReply.current = reply;
+    const top = (tail as HTMLElement).getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16;
+    el.scrollTop = Math.min(bottom, top);
+    if (top < bottom) stickToBottom.current = false;
   }, [messages.length, pending?.partial, pending?.text, run?.status, run?.ideas.length]);
 
   const submit = async (asPlan: boolean, value = draft, handedOffNoteIds?: string[]) => {
@@ -251,17 +330,18 @@ export function AgentChat({
       >
         <div className={cx('mx-auto flex max-w-[720px] flex-col gap-5 px-4 py-4', compact ? 'text-[13px] leading-relaxed' : 'text-[15px] leading-relaxed')}>
           {intro}
-          <div role="log" aria-label="Chat messages" className="flex flex-col gap-5">
+          <div ref={logRef} role="log" aria-label="Chat messages" className="flex flex-col gap-5">
             {messages.map((m) => <ChatTurn key={m.id} message={m} onPlace={place} canDragIdeas={Boolean(compact)} />)}
             {planPrompt && <ChatTurn message={{ id: 'plan-user', role: 'user', text: planPrompt, at: 0 }} />}
             {pending && (
               <>
                 <ChatTurn message={{ id: 'pending-user', role: 'user', text: pending.text, at: 0 }} />
                 {pending.partial ? (
-                  <AttentionCard title="Agent answer" icon={AiChat02Icon} aria-live="off">
-                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{pending.partial}</p>
-                  </AttentionCard>
-                ) : <p role="status" className="text-[13px] text-ink-3">Thinking…</p>}
+                  <div aria-live="off" data-agent-reply="pending" className="min-w-0 text-ink">
+                    <ReplyText text={pending.partial} className="[overflow-wrap:anywhere]" />
+                    {pending.sources?.length ? <Sources sources={pending.sources} /> : null}
+                  </div>
+                ) : <p role="status" className="text-[13px] text-ink-3">{pending.searching?.length ? `Searching the web for “${pending.searching.join('” and “')}”…` : pending.sources ? 'Reading the results…' : 'Thinking…'}</p>}
               </>
             )}
           </div>
@@ -313,7 +393,7 @@ export function AgentChat({
               )}
               <Tooltip label="Send (Enter)">
                 <button type="submit" aria-label="Send" disabled={!draft.trim() || disabled} className="pressable flex size-8 items-center justify-center rounded-[8px] bg-action text-white disabled:bg-surface-2 disabled:text-ink-3">
-                  <ArrowUp aria-hidden size={16} strokeWidth={2} />
+                  <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden size={16} strokeWidth={2} />
                 </button>
               </Tooltip>
             </div>

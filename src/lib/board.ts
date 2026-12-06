@@ -4,7 +4,7 @@ import type { BoardReport, Peer, Section, StickyColor } from '../../shared/types
 import { coverOf, inForce, readDecisions, relockDecisionIn, reopenDecisionIn, writeDecision, type DecisionInput, type DecisionVia } from '../../shared/decision-schema.ts';
 import type { ApprovedSession } from '../../shared/meeting-schema.ts';
 import { layoutSessionDraft, type Rect } from '../../shared/session-layout.ts';
-import { PROBLEM_NODE_ID, STICKY, applyTextDiff, membersOf, parts, readBoard, writeNote, writeSection } from '../../shared/ydoc.ts';
+import { PROBLEM_CARD_WIDTH, PROBLEM_NODE_ID, STICKY, applyTextDiff, membersOf, parts, readBoard, writeNote, writeSection } from '../../shared/ydoc.ts';
 import { initialBoardState, useStore } from '../store.ts';
 import { getProfile, myNoteColor } from './profile.ts';
 
@@ -424,6 +424,12 @@ export const board = {
     if (!doc || !undo) return null;
     const st = useStore.getState();
     const existing: Rect[] = [...st.cards, ...st.sections].map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h }));
+    // The Problem card counts too (6 Dec): on a fresh board the session was centred on the view and
+    // landed on top of it. Its height is read from the canvas; the width is fixed.
+    if (st.problemPosition) {
+      const el = document.querySelector<HTMLElement>(`.react-flow__node[data-id="${PROBLEM_NODE_ID}"]`);
+      existing.push({ ...st.problemPosition, w: el?.offsetWidth || PROBLEM_CARD_WIDTH, h: el?.offsetHeight || 240 });
+    }
     const laid = layoutSessionDraft({ sections: s.sections, existing, viewCentre });
     const u = me();
     const ids: string[] = [];

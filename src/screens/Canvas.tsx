@@ -1,6 +1,5 @@
-import { AiChat02Icon } from '@hugeicons/core-free-icons';
+import { AiChat02Icon, ArrowLeft01Icon, ArrowUp02Icon, Cancel01Icon, MinimizeScreenIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { ArrowUp, ChevronLeft, Minimize2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Exploration, SnapshotChip } from '../../shared/types.ts';
 import { AgentChat, ChatTurn, useAgentTranscript } from '../canvas/AgentChat.tsx';
@@ -21,6 +20,7 @@ import { cx } from '../ui/cx.ts';
 import { isEmptyReport } from '../../shared/report-schema.ts';
 import { DraftSheet } from './DraftSheet.tsx';
 import { LockedBlock } from './LockedBlock.tsx';
+import { SelectedCardsBar } from '../canvas/SelectedCardsBar.tsx';
 
 const HEADER_ICON_BUTTON = 'pressable key-quiet flex size-11 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50';
 
@@ -96,7 +96,6 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
   const run = currentRun?.explorationId === ex.id ? currentRun : null;
   const transcript = useAgentTranscript(ex, setEx, chatPending);
   const agentBusy = run?.status === 'running' || transcript.busy;
-  const selectedCount = (ex.snapshot.reservedNoteIds ?? ex.snapshot.notes).length;
 
   useEffect(() => {
     if (!deciding && ex.status === 'open' && !ex.readOnly) useAgent.setState({ activeCanvasId: ex.id });
@@ -185,12 +184,12 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
           <p className="me-2 text-[13px] text-ink-3">{deciding ? 'Your chat and draft are private. Locking shares your decision with the board.' : 'Only you see this until you apply a plan or approve a report.'}</p>
           <Tooltip label="Minimise Agent chat">
             <button type="button" className={HEADER_ICON_BUTTON} aria-label="Minimise Agent chat" onClick={() => minimiseToSidebar(boardId)}>
-              <Minimize2 aria-hidden size={24} strokeWidth={2} className="shrink-0" />
+              <HugeiconsIcon icon={MinimizeScreenIcon} aria-hidden size={24} strokeWidth={2} className="shrink-0" />
             </button>
           </Tooltip>
           <Tooltip label="Close session">
             <button type="button" className={HEADER_ICON_BUTTON} aria-label="Close session" onClick={closeCanvas}>
-              <X aria-hidden size={24} strokeWidth={2} className="shrink-0" />
+              <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={24} strokeWidth={2} className="shrink-0" />
             </button>
           </Tooltip>
         </div>
@@ -209,6 +208,7 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
 
       <div className="flex min-h-0 flex-1">
         <section aria-label="Chat with the AI" className="flex min-w-0 flex-1 flex-col">
+          {!deciding && <SelectedCardsBar snapshot={ex.snapshot} />}
           <AgentChat
             boardId={boardId}
             ex={ex}
@@ -233,9 +233,6 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
                   <PrivateContextChips chips={ex.snapshot.chips.filter((c) => c.private)} />
                   <AddOwnContext ex={ex} setEx={setEx} />
                 </div>
-                {!deciding && <p className="text-[13px] text-ink-3">
-                  Working on: {selectedCount ? `${selectedCount} selected ${selectedCount === 1 ? 'note' : 'notes'}` : 'the whole board'}
-                </p>}
               </>
             )}
             footer={(
@@ -361,7 +358,7 @@ function SavedCanvas({ boardId, ex }: { boardId: string; ex: Exploration }) {
         <div className="flex items-center gap-4">
           <Tooltip label="Back to board">
             <Button variant="ghost" size="sm" className="w-8 px-0" aria-label="Back to board" onClick={() => go({ name: 'board', boardId })}>
-              <ChevronLeft aria-hidden size={18} strokeWidth={1.75} className="size-[18px] shrink-0" />
+              <HugeiconsIcon icon={ArrowLeft01Icon} aria-hidden size={18} strokeWidth={1.75} className="size-[18px] shrink-0" />
             </Button>
           </Tooltip>
           <div className="flex items-center gap-2">
@@ -503,7 +500,7 @@ function AddOwnContext({
             disabled={!value.trim() || busy}
             className="pressable key-primary absolute right-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
           >
-            <ArrowUp aria-hidden size={16} strokeWidth={2} />
+            <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden size={16} strokeWidth={2} />
           </button>
         </Tooltip>
       </div>

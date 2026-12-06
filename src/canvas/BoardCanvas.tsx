@@ -1,4 +1,5 @@
-import { LockKeyholeOpen, Minus, Plus, Sparkles, X } from 'lucide-react';
+import { Add01Icon, Cancel01Icon, MinusSignIcon, SparklesIcon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { coverOf } from '../../shared/decision-schema.ts';
 import {
   Background,
@@ -32,7 +33,7 @@ import { Button } from '../ui/Button.tsx';
 import { cx } from '../ui/cx.ts';
 import { AskAI } from './AskAI.tsx';
 import { Sidebar } from './Dock.tsx';
-import { LockGlyph, shorten } from './LockPanel.tsx';
+import { LockGlyph, UnlockGlyph, shorten } from './LockPanel.tsx';
 import { NoteColorPicker } from './ColorPicker.tsx';
 import { nodeTypes, noteByline, takeNotes } from './nodes.tsx';
 import { Toolbar, type Tool } from './Toolbar.tsx';
@@ -521,7 +522,10 @@ function CanvasInner({ boardId }: { boardId: string }) {
           if (tool !== 'select' || e.shiftKey || e.metaKey || e.ctrlKey) return;
           if ((e.target as Element).closest('button, a, input, textarea, [role="dialog"]')) return;
           // The callback receives the node before this click's selection update is applied.
-          if (node.type === 'sticky' || (node.type === 'problem' && node.selected)) {
+          // On the setup card one click anywhere in the Problem area starts typing; it does not need to be selected first.
+          const inSetupProblem = node.type === 'problem' && useStore.getState().meta.kind === 'blank'
+            && (e.target as Element).closest('.problem-card');
+          if (node.type === 'sticky' || (node.type === 'problem' && node.selected) || inSetupProblem) {
             useStore.setState({ editingId: node.id });
           }
         }}
@@ -582,7 +586,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
                 useStore.setState({ lockToast: { id: ids[0], text: ids.length === 1 ? unlockedSelection[0].text : `${ids.length} notes` } });
               }}
             >
-              {unlockSelection ? <LockKeyholeOpen aria-hidden className="size-4" /> : <LockGlyph className="size-4" />}
+              {unlockSelection ? <UnlockGlyph className="size-4" /> : <LockGlyph className="size-4" />}
               {unlockSelection ? 'Unlock' : 'Lock'}
             </Button>
             <Button variant="primary" size="sm" disabled={takeable.length === 0 || canvasLaunchBusy} onClick={() => void takeNotes(takeable.map((c) => c.id))}>
@@ -631,7 +635,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
               <ToastMotion key={`meeting-${meetingToast.sourceId}`}>
                 {/* Meeting addendum 3.3: the draft finished while the Context panel was closed. No focus is taken. */}
                 <div role="status" className="flex items-center gap-3 rounded-[13px] border border-line bg-ink py-1.5 pr-1.5 pl-3 text-[13px] text-white shadow-raised">
-                  <Sparkles aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-white/80" />
+                  <HugeiconsIcon icon={SparklesIcon} aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-white/80" />
                   Your session draft is ready
                   <button type="button" onClick={() => openSheet(meetingToast.sourceId, meetingToast.chipId)} className="pressable key-dark h-7 rounded-[7px] bg-white/15 px-2.5 font-medium hover:bg-white/25">
                     Review
@@ -642,7 +646,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
                     onClick={() => useStore.setState({ meetingToast: undefined })}
                     className="pressable key-quiet key-dark-quiet flex size-7 items-center justify-center rounded-[7px] text-white/70 hover:text-white"
                   >
-                    <X aria-hidden size={14} strokeWidth={1.75} />
+                    <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
                   </button>
                 </div>
               </ToastMotion>
@@ -660,7 +664,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
                     onClick={() => useStore.setState({ deletedLabel: undefined })}
                     className="pressable key-quiet key-dark-quiet flex size-7 items-center justify-center rounded-[7px] text-white/70 hover:text-white"
                   >
-                    <X aria-hidden size={14} strokeWidth={1.75} />
+                    <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
                   </button>
                 </div>
               </ToastMotion>
@@ -736,7 +740,7 @@ function TitleToast({ title }: { title: string }) {
         if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setHeld(false);
       }}
       role="status" className="flex w-max max-w-[min(640px,calc(100vw-40px))] items-center gap-3 rounded-[13px] border border-line bg-ink py-1.5 pr-1.5 pl-3 text-[13px] text-white shadow-raised">
-      <Sparkles aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-white/80" />
+      <HugeiconsIcon icon={SparklesIcon} aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-white/80" />
       <span className="min-w-0 truncate">
         AI named this board <span className="font-semibold">“{title}”</span>
       </span>
@@ -763,7 +767,7 @@ function TitleToast({ title }: { title: string }) {
         Undo
       </button>
       <button type="button" aria-label="Close" onClick={close} className="pressable key-quiet key-dark-quiet flex size-7 shrink-0 items-center justify-center rounded-[7px] text-white/70 hover:text-white">
-        <X aria-hidden size={14} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
       </button>
     </div>
   );
@@ -813,7 +817,7 @@ function LockToast({ text, notice }: { id: string; text: string; notice?: string
         Undo
       </button>
       <button type="button" aria-label="Close" onClick={close} className="pressable key-quiet key-dark-quiet flex size-7 shrink-0 items-center justify-center rounded-[7px] text-white/70 hover:text-white">
-        <X aria-hidden size={14} strokeWidth={1.75} />
+        <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
       </button>
     </div>
   );
@@ -857,10 +861,10 @@ function ZoomControls({ onFit }: { onFit: () => void }) {
   return (
     <div role="group" aria-label="Zoom" className="flex items-center gap-0.5 rounded-[14px] border border-line bg-surface p-1 shadow-card">
       <button type="button" aria-label="Zoom out" className={btn} onClick={() => flow.zoomOut({ duration: 160 })}>
-        <Minus aria-hidden size={18} strokeWidth={1.5} />
+        <HugeiconsIcon icon={MinusSignIcon} aria-hidden size={18} strokeWidth={1.5} />
       </button>
       <button type="button" aria-label="Zoom in" className={btn} onClick={() => flow.zoomIn({ duration: 160 })}>
-        <Plus aria-hidden size={18} strokeWidth={1.5} />
+        <HugeiconsIcon icon={Add01Icon} aria-hidden size={18} strokeWidth={1.5} />
       </button>
       <button type="button" aria-label="Fit to content" className={cx(btn, 'w-auto px-2.5 text-[13px] font-medium')} onClick={onFit}>
         Fit
