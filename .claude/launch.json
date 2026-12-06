@@ -83,6 +83,22 @@
         "COLLAB_PORT": "8832",
         "DATABASE_PATH": "./data/demo.db"
       }
+    },
+    {
+      "name": "layout-check",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 5231,
+      "env": {
+        "WEB_PORT": "5231",
+        "API_PORT": "8841",
+        "COLLAB_PORT": "8842",
+        "DATABASE_PATH": ":memory:",
+        "MOCK_AI": "1"
+      }
     }
   ]
 }

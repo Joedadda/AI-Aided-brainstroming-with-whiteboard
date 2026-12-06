@@ -14,7 +14,7 @@
 ## Buttons
 
 - Use Grey 900 charcoal for primary actions and selected canvas tools. Keep secondary and text buttons neutral.
-- Use indigo for Problem, green for Context, and info blue for Agent in the sidebar rail.
+- Use indigo for Problem, green for Context, info blue for Agent, and neutral ink (Ink 2 on Surface 2) for Reports and decisions in the sidebar rail.
 
 ## Agent chat
 

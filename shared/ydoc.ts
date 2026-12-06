@@ -6,7 +6,9 @@ import { decisionsMap, readDecisions } from './decision-schema.ts';
   The shared document for one board (Build PRD 5). Everything in it reaches every
   connected browser, so nothing private ever goes in here.
 
-    meta:     Y.Map  { title, titleSource, titleProposedBy, kind, decision, problemPosition }
+    meta:     Y.Map  { title, titleSource, titleProposedBy, kind, decision, problemPosition, sidePosition }
+              sidePosition: where Reports and Decisions sit, saved the first time they show so
+              they stay put when notes are added (user request, 6 Dec).
     problem:  Y.Text (the frame, edited together)
     notes:    Y.Map<id, Y.Map { text: Y.Text, x, y, w, h, color, authorId, authorName, authorColor,
                                  origin, sectionId, reservedBy, reservedByName, reservedByColor, createdAt }>
@@ -25,9 +27,13 @@ export const STICKY = 200;
 export const PROBLEM_NODE_ID = 'board-problem';
 export const PROBLEM_CARD_WIDTH = 560;
 /** Section geometry shared by the large-idea section and meeting placement. */
-export const SECTION_PAD = 28;
-export const SECTION_HEAD = 64;
-export const NOTE_GAP = 32;
+/** Space on all four sides of a section's notes, and between notes (user request, 6 Dec: uniform). */
+export const SECTION_PAD = 24;
+/** Height of the section header bar (title, lock, Take section with you). */
+export const SECTION_BAR = 48;
+/** Top of the first row: under the header bar, one pad down. */
+export const SECTION_HEAD = SECTION_BAR + SECTION_PAD;
+export const NOTE_GAP = 24;
 
 export const parts = (doc: Y.Doc) => ({
   meta: doc.getMap<unknown>('meta'),
@@ -43,8 +49,8 @@ const str = (m: Y.Map<unknown>, k: string, d = '') => (typeof m.get(k) === 'stri
 const num = (m: Y.Map<unknown>, k: string, d = 0) => (typeof m.get(k) === 'number' ? (m.get(k) as number) : d);
 const strOrNull = (m: Y.Map<unknown>, k: string) => (typeof m.get(k) === 'string' ? (m.get(k) as string) : null);
 
-function savedProblemPosition(meta: Y.Map<unknown>): { x: number; y: number } | undefined {
-  const value = meta.get('problemPosition') as { x?: unknown; y?: unknown } | undefined;
+function savedPosition(meta: Y.Map<unknown>, key: string): { x: number; y: number } | undefined {
+  const value = meta.get(key) as { x?: unknown; y?: unknown } | undefined;
   return typeof value?.x === 'number' && Number.isFinite(value.x) && typeof value.y === 'number' && Number.isFinite(value.y)
     ? { x: value.x, y: value.y }
     : undefined;
@@ -65,7 +71,7 @@ function defaultProblemPosition({ notes, sections }: ReturnType<typeof parts>) {
 /** Give older boards a stable starting position without touching their problem text. */
 export function ensureProblemPosition(doc: Y.Doc): boolean {
   const p = parts(doc);
-  if (savedProblemPosition(p.meta)) return false;
+  if (savedPosition(p.meta, 'problemPosition')) return false;
   p.meta.set('problemPosition', defaultProblemPosition(p));
   return true;
 }
@@ -163,7 +169,8 @@ export function readBoard(doc: Y.Doc) {
   return {
     meta: readMeta(doc),
     problem: p.problem.toString(),
-    problemPosition: savedProblemPosition(p.meta) ?? defaultProblemPosition(p),
+    problemPosition: savedPosition(p.meta, 'problemPosition') ?? defaultProblemPosition(p),
+    sidePosition: savedPosition(p.meta, 'sidePosition') ?? null,
     notes, sections, chips, reports, decisions: readDecisions(doc),
   };
 }

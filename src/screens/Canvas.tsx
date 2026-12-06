@@ -216,6 +216,7 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
             ex={ex}
             setEx={setEx}
             run={run}
+            runReply={run && <RunArea boardId={boardId} run={run} />}
             busy={agentBusy || drafting}
             onRequestReport={deciding ? undefined : () => onMakeReport(true)}
             intro={(
@@ -239,7 +240,6 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
             )}
             footer={(
               <>
-                {run && <RunArea boardId={boardId} run={run} />}
                 {transcript.error && <p role="alert" className="text-[13px] text-danger">{transcript.error} <Button size="sm" onClick={transcript.retry}>Retry</Button></p>}
               </>
             )}

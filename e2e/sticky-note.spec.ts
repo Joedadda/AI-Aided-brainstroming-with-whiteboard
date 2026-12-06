@@ -32,7 +32,7 @@ test('blank board adds general context and a meeting from the same field', async
   const proposed = page.getByRole('textbox', { name: 'Problem statement' });
   await expect(proposed).toHaveValue(/\?$/);
   const question = await proposed.inputValue();
-  await expect(page.getByRole('button', { name: /Next steps/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show notes in Next steps' })).toBeVisible();
   await page.getByRole('button', { name: 'Add to board' }).click();
   await expect(page.locator('#problem-field')).toHaveValue(question);
   await expect(page.getByText('Mira: revise the skip link by Friday.', { exact: true })).toBeVisible();
@@ -82,7 +82,7 @@ test('an owner can review extra meeting points by keyboard and the draft stays p
   await page.keyboard.press('Enter');
   await sheet.getByRole('button', { name: 'Add them', exact: true }).press('Enter');
   const group = sheet.getByRole('region', { name: 'Testing', exact: true });
-  await group.getByRole('button', { name: /^Testing/ }).press('Enter');
+  await group.getByRole('button', { name: 'Show notes in Testing' }).press('Enter');
   await group.getByRole('button', { name: 'From the meeting' }).first().press('Enter');
   await expect(group.getByRole('listitem').filter({ hasText: /The onboarding team/ }).last()).toBeVisible();
   await expect(group.getByText(/^Part \d+:/)).toHaveCount(0);

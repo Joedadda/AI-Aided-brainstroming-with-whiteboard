@@ -29,6 +29,8 @@ interface State {
   meta: BoardMeta;
   problem: string;
   problemPosition: { x: number; y: number } | null;
+  /** Where Reports and Decisions sit on the canvas, once saved. */
+  sidePosition: { x: number; y: number } | null;
   cards: Card[];
   sections: Section[];
   chips: ContextChip[];
@@ -61,7 +63,7 @@ interface State {
   problemInView: boolean;
   opinion: OpinionState | null;
   /** Which left sidebar panel is showing (Board, Context, AI ideas, Answer). */
-  dock: 'board' | 'context' | 'ideas' | 'answer';
+  dock: 'board' | 'context' | 'ideas' | 'answer' | 'reports';
   /** The sidebar panel is open beside the icon rail; closed leaves the rail only. */
   dockOpen: boolean;
   /** A starter card's choice for the Context box's kind label, read once by the box. */
@@ -86,6 +88,7 @@ export const initialBoardState = {
   meta: emptyMeta,
   problem: '',
   problemPosition: null,
+  sidePosition: null,
   cards: [] as Card[],
   sections: [] as Section[],
   chips: [] as ContextChip[],

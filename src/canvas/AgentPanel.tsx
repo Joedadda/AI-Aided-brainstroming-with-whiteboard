@@ -115,6 +115,7 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
         loading={!synced || Boolean(conversationId && !current && !loadError)}
         busy={openingCanvas || transcript.busy || currentRun?.status === 'running'}
         run={currentRun}
+        runReply={currentRun && <RunArea boardId={boardId} run={currentRun} />}
         header={current?.kind === 'explore' && <SelectedCardsBar cards={current.snapshot.reservedNoteIds ? sessionCards : null} />}
         intro={(
           <div>
@@ -126,7 +127,6 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
         )}
         footer={(
           <>
-            {currentRun && <RunArea boardId={boardId} run={currentRun} />}
             {transcript.error && <p role="alert" className="text-[13px] text-danger">{transcript.error} <Button size="sm" onClick={transcript.retry}>Retry</Button></p>}
             {loadError && <p role="status" className="text-[13px] text-ink-3">{loadError} Send a message to try again.</p>}
           </>
@@ -189,7 +189,7 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
     );
   }
   const plan = run.plan!;
-  if (plan.clarify || plan.answer) return null; // Both are plain replies in the transcript.
+  if (plan.clarify || plan.answer || !plan.steps.length) return null;
   return <PlanPreview boardId={boardId} run={run} plan={plan} />;
 }
 
@@ -250,20 +250,8 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
   const removes = ofType(plan.steps, 'removeEmptySection');
   const reopens = ofType(plan.steps, 'reopenDecision');
   const loose = plan.warnings.filter((w) => w.stepIndex === undefined);
-  const nothing = plan.steps.length === 0;
-  const summary = (
+  const stepDetails = (
     <>
-      <p className="text-[13px] leading-relaxed text-ink">{plan.summary}</p>
-      {nothing && <p className="mt-1 text-[12px] text-ink-2">There is nothing to apply.</p>}
-    </>
-  );
-
-  return (
-    <div className="plan-ready flex flex-col gap-3">
-      {/* The one place a card belongs in the chat: the Agent asks before it changes the board. */}
-      <AttentionCard title="Change the board?" icon={plan.warnings.length > 0 ? Alert02Icon : AiChat02Icon} tone={plan.warnings.length > 0 ? 'warning' : 'info'}>
-        {summary}
-      </AttentionCard>
       {loose.map((w, i) => (
         <Warn key={i}>{w.text}</Warn>
       ))}
@@ -411,46 +399,69 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
       )}
 
       {ideaStep && <IdeaPicker run={run} target={ideaStep.toRef ? (ideaStep.toRef.startsWith('#') ? createdTitle(ideaStep.toRef) : sectionTitle(ideaStep.toRef)) : 'a row below the board'} />}
-
-      <div className="sticky -bottom-4 z-10 -mx-3 -mb-4 flex flex-col gap-2 border-t border-line bg-surface px-3 pt-2.5 pb-4">
-        <p className="text-[12px] text-ink-2" aria-live="polite">
-          {counts.total ? counts.text : 'Nothing is ticked.'}
-        </p>
-        <div className="flex gap-2">
-          <Button variant="primary" size="sm" disabled={!counts.total} onClick={applyRun} className="flex-1">
-            Apply plan
-          </Button>
-          <Button size="sm" onClick={discardRun}>
-            Discard
-          </Button>
-        </div>
-        {run.refinements < AGENT_LIMITS.refinements && run.runId && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!refine.trim()) return;
-              void startRun(boardId, run.instruction, { refinement: refine.trim() });
-              setRefine('');
-            }}
-            className="flex gap-1.5"
-          >
-            <label htmlFor="agent-refine" className="sr-only">
-              Change the plan
-            </label>
-            <input
-              id="agent-refine"
-              value={refine}
-              onChange={(e) => setRefine(e.target.value)}
-              maxLength={AGENT_LIMITS.instruction}
-              placeholder="Change it, for example: make it four groups"
-              className="h-8 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-2 text-[12px] placeholder:text-ink-3 focus-visible:border-ink-3"
-            />
-            <Button type="submit" size="sm" disabled={!refine.trim()}>
-              Change it
-            </Button>
-          </form>
+    </>
+  );
+  return (
+    <div className="plan-ready max-w-[440px]">
+      <AttentionCard
+        title={<h3>Change the board?</h3>}
+        icon={plan.warnings.length ? Alert02Icon : AiChat02Icon}
+        tone={plan.warnings.length ? 'warning' : 'info'}
+      >
+        <p className="text-[13px] leading-relaxed text-ink [overflow-wrap:anywhere]">{plan.summary}</p>
+        {plan.warnings.length > 0 && (
+          <p className="mt-1 text-[12px] text-warning">
+            {plan.warnings.length} {plan.warnings.length === 1 ? 'warning' : 'warnings'} in plan details
+          </p>
         )}
-      </div>
+        <details className="group mt-2">
+          <summary className="pressable key-quiet flex min-h-8 w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-[12px] font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+            <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} className="transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+            Plan details
+          </summary>
+          <div className="flex flex-col gap-3 border-t border-line pt-2">
+            <p className="text-[12px] text-ink-2" aria-live="polite">
+              {counts.total ? counts.text : 'No changes selected.'}
+            </p>
+            {stepDetails}
+            {run.refinements < AGENT_LIMITS.refinements && run.runId && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!refine.trim()) return;
+                  void startRun(boardId, run.instruction, { refinement: refine.trim() });
+                  setRefine('');
+                }}
+                className="flex gap-1.5"
+              >
+                <label htmlFor="agent-refine" className="sr-only">
+                  Change the plan
+                </label>
+                <input
+                  id="agent-refine"
+                  value={refine}
+                  onChange={(e) => setRefine(e.target.value)}
+                  maxLength={AGENT_LIMITS.instruction}
+                  placeholder="Change it, for example: make it four groups"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-2 text-[12px] placeholder:text-ink-3 focus-visible:border-ink-3"
+                />
+                <Button type="submit" size="sm" disabled={!refine.trim()}>
+                  Change it
+                </Button>
+              </form>
+            )}
+          </div>
+        </details>
+        {!counts.total && (
+          <p className="mt-1 text-[12px] text-ink-2">
+            {ideaStep ? 'Choose ideas in Plan details to add them.' : 'Choose changes in Plan details to apply them.'}
+          </p>
+        )}
+        <div className="mt-2 flex flex-wrap justify-end gap-2">
+          <Button size="sm" onClick={discardRun}>Discard</Button>
+          <Button variant="primary" size="sm" disabled={!counts.total} onClick={applyRun}>Apply plan</Button>
+        </div>
+      </AttentionCard>
     </div>
   );
 }
@@ -485,7 +496,7 @@ function PlanGroup({
   ideasHere: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(count > 0 && count <= 3);
   return (
     <section className={cx('card-shell flex flex-col gap-1.5 px-3 py-2.5', !sectionOn && 'opacity-60')}>
       <div className="flex items-center gap-2">

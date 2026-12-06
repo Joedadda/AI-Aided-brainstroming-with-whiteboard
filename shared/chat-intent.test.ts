@@ -8,6 +8,7 @@ const BOARD = [
   'add a note saying "Offer a free trial"',
   'Can you add a note that says invites are hard to find?',
   'Could you please create a section called Pricing',
+  'Could we add a note about pricing?',
   'Make a section for onboarding ideas',
   'Make three sections: setup, invites and reminders',
   'Put these in a new section called Android link',
@@ -44,6 +45,7 @@ const CHAT = [
   'Explain why these two notes disagree',
   'Is the first section a good fit for the problem?',
   'Move on to the next risk',
+  'Can we move on to the next risk?',
   'How do I add a section?',
   'Tell me more about the second finding',
   'Thanks, that helps',
@@ -68,6 +70,6 @@ test('ideas asks are not board requests, and board requests are not ideas asks',
 });
 
 test('report asks are recognised and board asks are not mistaken for them', () => {
-  for (const text of ['Draft a report', 'Can you make a report now?', 'Please write the report']) assert.equal(isReportAsk(text), true, text);
+  for (const text of ['Draft a report', 'Can you make a report now?', 'Could we draft a report?', 'Please write the report']) assert.equal(isReportAsk(text), true, text);
   for (const text of ['Add a note about the report', 'Make a section called Report']) assert.equal(isReportAsk(text), false, text);
 });

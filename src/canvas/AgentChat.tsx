@@ -171,7 +171,7 @@ export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = fals
 }
 
 export function AgentChat({
-  boardId, ex, setEx, resolve, scopeNoteIds, header, intro, footer, run, busy, loading, compact, onPlace, focusTick, onRequestReport,
+  boardId, ex, setEx, resolve, scopeNoteIds, header, intro, footer, run, runReply, busy, loading, compact, onPlace, focusTick, onRequestReport,
 }: {
   boardId: string;
   ex: Exploration | null;
@@ -182,6 +182,7 @@ export function AgentChat({
   header?: ReactNode;
   footer?: ReactNode;
   run: AgentRun | null;
+  runReply?: ReactNode;
   busy: boolean;
   loading?: boolean;
   compact?: boolean;
@@ -259,11 +260,11 @@ export function AgentChat({
     if (top < bottom) stickToBottom.current = false;
   }, [messages.length, pending?.partial, pending?.text, run?.status, run?.ideas.length]);
 
-  const submit = async (asPlan: boolean, value = draft, handedOffNoteIds?: string[]) => {
+  const submit = async (value = draft, handedOffNoteIds?: string[]) => {
     const text = value.trim();
     if (!text || disabled) return;
     const selectedNoteIds = handedOffNoteIds ?? scopeNoteIds;
-    if (!asPlan && onRequestReport && isReportAsk(text)) {
+    if (onRequestReport && isReportAsk(text)) {
       if (!ex?.draft && (!messages.some((m) => m.role === 'user') || !messages.some((m) => m.role === 'assistant'))) {
         setLocalError('Chat with the Agent first, then ask it to draft a report.');
         return;
@@ -274,7 +275,7 @@ export function AgentChat({
       return;
     }
     const ideas = ex?.kind !== 'decide' && isIdeasAsk(text);
-    const plan = ex?.kind !== 'decide' && (asPlan || clarified || (!ideas && isBoardInstruction(text)));
+    const plan = ex?.kind !== 'decide' && (clarified || (!ideas && isBoardInstruction(text)));
     if (plan && text.length > AGENT_LIMITS.instruction) {
       setLocalError(`Keep board instructions under ${AGENT_LIMITS.instruction} characters.`);
       return;
@@ -309,7 +310,7 @@ export function AgentChat({
   };
 
   const submitSidebarPrompt = useEffectEvent((prompt: NonNullable<typeof sidebarPrompt>) => {
-    void submit(false, prompt.text, prompt.noteIds);
+    void submit(prompt.text, prompt.noteIds);
   });
   useEffect(() => {
     if (!compact || disabled || sidebarPrompt?.boardId !== boardId || useAgent.getState().sidebarPrompt !== sidebarPrompt) return;
@@ -318,6 +319,9 @@ export function AgentChat({
   }, [boardId, compact, disabled, sidebarPrompt]);
 
   const planPrompt = run?.status === 'running' ? run.prompt : undefined;
+  const hasPlanReply = run?.status === 'ready' && run.plan && !run.plan.clarify && !run.plan.answer && run.plan.steps.length > 0;
+  const replyId = hasPlanReply || run?.status === 'applied' ? run?.replyId : undefined;
+  const runMessage = replyId && messages.find((message) => message.id === replyId || message.id === `${ex?.id}-agent-${replyId}`);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -334,8 +338,11 @@ export function AgentChat({
         <div className={cx('mx-auto flex max-w-[720px] flex-col gap-5 px-4 py-4', compact ? 'text-[13px] leading-relaxed' : 'text-[15px] leading-relaxed')}>
           {intro}
           <div ref={logRef} role="log" aria-label="Chat messages" className="flex flex-col gap-5">
-            {messages.map((m) => <ChatTurn key={m.id} message={m} onPlace={place} canDragIdeas={Boolean(compact)} />)}
+            {messages.map((m) => m === runMessage ? (
+              <article key={replyId} aria-label="Agent" data-agent-reply={replyId} className="min-w-0">{runReply}</article>
+            ) : <ChatTurn key={m.id} message={m} onPlace={place} canDragIdeas={Boolean(compact)} />)}
             {planPrompt && <ChatTurn message={{ id: 'plan-user', role: 'user', text: planPrompt, at: 0 }} />}
+            {!runMessage && runReply}
             {pending && (
               <>
                 <ChatTurn message={{ id: 'pending-user', role: 'user', text: pending.text, at: 0 }} />
@@ -363,14 +370,14 @@ export function AgentChat({
               <ChatTurn message={{ id: 'failed-user', role: 'user', text: result.text, at: 0 }} />
               <div role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-danger">
                 {result.error}
-                <Button size="sm" variant="ghost" disabled={disabled} onClick={() => void submit(false, result.text)}>Retry</Button>
+                <Button size="sm" variant="ghost" disabled={disabled} onClick={() => void submit(result.text)}>Retry</Button>
               </div>
             </>
           )}
         </div>
       </ScrollArea>
       <form
-        onSubmit={(e) => { e.preventDefault(); void submit(false); }}
+        onSubmit={(e) => { e.preventDefault(); void submit(); }}
         className="shrink-0 px-4 pt-2 pb-4"
       >
         <div className="mx-auto max-w-[720px]">
@@ -391,18 +398,13 @@ export function AgentChat({
                   setDraft(shownPhrase.current);
                 } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  void submit(false);
+                  void submit();
                 }
               }}
               className={cx('block w-full resize-none bg-transparent px-2.5 pt-2 pb-9 text-[13px] leading-snug outline-none focus-visible:outline-none', hinting ? 'placeholder:text-transparent' : 'placeholder:text-ink-3')}
             />
             {hinting && <TypingHint phrases={talked ? AFTER_TALK : SUGGESTIONS} onPhrase={onPhrase} />}
             <div className="absolute end-1.5 bottom-1.5 flex items-center gap-1">
-              {!clarified && draft.trim() && ex?.kind !== 'decide' && (
-                <Button type="button" variant="ghost" size="sm" disabled={disabled || draft.trim().length > AGENT_LIMITS.instruction} onClick={() => void submit(true)}>
-                  Plan board changes
-                </Button>
-              )}
               <Tooltip label="Send (Enter)">
                 <button type="submit" aria-label="Send" disabled={!draft.trim() || disabled} className="pressable flex size-8 items-center justify-center rounded-[8px] bg-action text-white disabled:bg-surface-2 disabled:text-ink-3">
                   <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden size={16} strokeWidth={2} />

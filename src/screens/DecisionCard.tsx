@@ -1,6 +1,6 @@
 import { ArrowLeft01Icon, LockKeyholeIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { inForce, type Decision } from '../../shared/decision-schema.ts';
 import type { BoardDecision } from '../../shared/types.ts';
 import { LockDecision, LockGlyph, MeetingLine, ReportLinkList, lockedLine, reopenedLine, scopeOf } from '../canvas/LockPanel.tsx';
@@ -19,18 +19,20 @@ import { cx } from '../ui/cx.ts';
  * the full card (Because, Set aside, Effort, Follow-ups, Reports behind this). Old boards that
  * only have the static mock in meta.decision still show it, with its Mock tag.
  */
-export function DecisionCard() {
+/** `heading` is h2 on the canvas and h3 inside the sidebar's Reports and decisions panel. */
+export function DecisionCard({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
+  const headingId = useId();
   const decisions = useStore((s) => s.decisions);
   const legacy = useStore((s) => s.meta.decision);
   const boardId = useStore((s) => s.boardId)!;
 
   if (!decisions.length && legacy) {
     return (
-      <section aria-labelledby="decision-heading">
-        <h2 id="decision-heading" className="card-title mb-3 flex items-center gap-2 text-[15px] font-semibold">
+      <section aria-labelledby={headingId}>
+        <H id={headingId} className="card-title mb-3 flex items-center gap-2 text-[15px] font-semibold">
           <HugeiconsIcon icon={LockKeyholeIcon} aria-hidden size={16} />
           Decision <Badge>Mock</Badge>
-        </h2>
+        </H>
         <Decided d={legacy} boardId={boardId} />
       </section>
     );
@@ -38,12 +40,13 @@ export function DecisionCard() {
 
   const count = inForce(decisions).length;
   return (
-    <section aria-labelledby="decision-heading">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 id="decision-heading" className="card-title flex items-center gap-2 text-[15px] font-semibold">
+    <section aria-labelledby={headingId}>
+      {/* Wraps in the narrow sidebar so Lock a decision never runs past the edge. */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <H id={headingId} className="card-title flex items-center gap-2 text-[15px] font-semibold">
           <HugeiconsIcon icon={LockKeyholeIcon} aria-hidden size={16} />
           Decisions <span className="font-normal text-ink-3 tabular-nums">{count}</span>
-        </h2>
+        </H>
         {decisions.length > 0 && <LockButton />}
       </div>
       {!decisions.length ? (

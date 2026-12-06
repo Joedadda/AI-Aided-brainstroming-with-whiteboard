@@ -22,11 +22,11 @@ export const MeetingDraftSchema = z.object({
             }),
           )
           .min(1)
-          .max(8),
+          .max(20),
       }),
     )
     .min(1)
-    .max(6),
+    .max(12),
 });
 
 /**
@@ -132,7 +132,7 @@ export const MeetingDraftLoose = z.object({
       }),
     )
     .optional()
-    .describe('Decisions the meeting clearly agreed. At most 5. Empty when nothing was agreed'),
+    .describe('Decisions the meeting clearly agreed. At most 10. Empty when nothing was agreed'),
   nextSteps: z
     .array(
       z.object({
@@ -152,7 +152,7 @@ export const MeetingDraftLoose = z.object({
       }),
     )
     .optional()
-    .describe('Every other topic the meeting covered that is not in sections, with up to 4 notes each'),
+    .describe('Passing remarks that fit no section. Empty when every point is in a section'),
 });
 export type MeetingDraftLooseT = z.infer<typeof MeetingDraftLoose>;
 

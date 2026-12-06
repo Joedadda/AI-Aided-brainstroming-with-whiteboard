@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { InvalidDraft, checkDraft, withPassages } from './draft.ts';
+import { CAPS, InvalidDraft, checkDraft, withPassages } from './draft.ts';
 
 const segs = Array.from({ length: 10 }, (_, i) => ({ id: `S${i + 1}`, speaker: i % 2 ? 'Dev' : 'Asha', text: `Segment ${i + 1} text` }));
 const note = (text: string, sourceIds = ['S1'], kind: 'idea' | 'question' | 'decision' = 'idea') => ({ text, kind, sourceIds });
@@ -53,7 +53,7 @@ test('near duplicates are removed', () => {
   assert.deepEqual(d.sections[1].notes.map((n) => n.text), ['Ask about reminders']);
 });
 
-test('empty sections are dropped and caps apply from the longest section', () => {
+test('empty sections are dropped and long meetings keep every note in the sections', () => {
   const many = (p: string, n: number) => Array.from({ length: n }, (_, i) => note(`${p} distinct idea number ${i} about ${p}${i}x`, [`S${(i % 10) + 1}`]));
   const d = checkDraft(
     {
@@ -61,17 +61,29 @@ test('empty sections are dropped and caps apply from the longest section', () =>
       problem: '',
       sections: [
         { title: 'Empty', notes: [note('gone', ['S77'])] },
-        { title: 'A', notes: many('alpha', 8) },
-        { title: 'B', notes: many('beta', 8) },
-        { title: 'C', notes: many('gamma', 8) },
+        { title: 'A', notes: many('alpha', 12) },
+        { title: 'B', notes: many('beta', 12) },
+        { title: 'C', notes: many('gamma', 12) },
         { title: 'D', notes: many('delta', 5) },
       ],
     },
     segs,
   );
   assert.equal(d.sections.length, 4);
-  assert.equal(d.sections.reduce((a, s) => a + s.notes.length, 0), 25);
-  assert.equal(d.sections.find((s) => s.title === 'D')!.notes.length, 5);
+  assert.equal(d.sections.reduce((a, s) => a + s.notes.length, 0), 41);
+  assert.equal(d.moreTopics!.length, 0);
+});
+
+test('past the safety limits, notes move to moreTopics and none are dropped', () => {
+  const many = (p: string, n: number) => Array.from({ length: n }, (_, i) => note(`${p} distinct idea number ${i} about ${p}${i}x`, [`S${(i % 10) + 1}`]));
+  const sections = Array.from({ length: 14 }, (_, k) => ({ title: `T${k}`, notes: many(`w${k}x`, k === 0 ? 25 : 12) }));
+  const d = checkDraft({ title: 'T', problem: '', sections }, segs);
+  const kept = d.sections.reduce((a, s) => a + s.notes.length, 0);
+  const spilled = (d.moreTopics ?? []).reduce((a, t) => a + t.notes.length, 0);
+  assert.equal(d.sections.length, CAPS.sections);
+  assert.ok(d.sections.every((s) => s.notes.length <= CAPS.perSection));
+  assert.equal(kept, CAPS.total);
+  assert.equal(kept + spilled, 25 + 13 * 12);
 });
 
 test('fewer than 3 notes left is invalid', () => {
@@ -122,7 +134,7 @@ test('an unknown conflictsWith id from the model is dropped; a known one maps to
   );
 });
 
-test('meeting decisions: real ids only, capped at 5, no duplicates of each other or of a decision in force, sectionRef resolved', () => {
+test('meeting decisions: real ids only, capped at 10 with the rest kept as notes, no duplicates of each other or of a decision in force, sectionRef resolved', () => {
   const dec = (text: string, sourceIds = ['S1'], sectionRef: string | null = null) => ({ text, reasons: 'Because', sourceIds, sectionRef });
   const d = checkDraft(
     {
@@ -139,18 +151,24 @@ test('meeting decisions: real ids only, capped at 5, no duplicates of each other
         dec('Decision five'),
         dec('Decision six'),
         dec('Decision seven'),
+        dec('Decision eight'),
+        dec('Decision nine'),
+        dec('Decision ten'),
+        dec('Decision eleven'),
+        dec('Decision twelve'),
       ],
     },
     segs,
     known,
   );
-  assert.equal(d.decisions!.length, 5);
+  assert.equal(d.decisions!.length, 10);
+  assert.deepEqual(d.moreTopics!.find((t) => t.title === 'More agreements')!.notes.map((n) => n.text), ['Decision twelve']);
   assert.equal(d.decisions![0].sectionIndex, 0);
   assert.ok(!d.decisions!.some((x) => /invite step|No source/.test(x.text)));
   assert.equal(d.decisions!.filter((x) => x.text === 'Android release by day six').length, 1);
 });
 
-test('notes trimmed by the caps move to moreTopics, and next steps are all kept', () => {
+test('a 35-note meeting keeps every note in its sections, and next steps are all kept', () => {
   const many = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => note(`${prefix}${i} item${i} thing${i}`, [`S${(i % 10) + 1}`]));
   const d = checkDraft(
     {
@@ -172,9 +190,9 @@ test('notes trimmed by the caps move to moreTopics, and next steps are all kept'
   );
   const kept = d.sections.reduce((a, s) => a + s.notes.length, 0);
   const spilled = (d.moreTopics ?? []).reduce((a, t) => a + t.notes.length, 0);
-  assert.equal(kept, 25);
-  assert.equal(kept + spilled, 10 + 8 + 8 + 2 + 2 + 2 + 3 + 1);
-  assert.ok(d.moreTopics!.some((t) => t.title === 'G'));
+  assert.equal(kept, 10 + 8 + 8 + 2 + 2 + 2 + 3);
+  assert.equal(spilled, 1);
+  assert.equal(d.sections.length, 7);
   assert.ok(d.moreTopics!.some((t) => t.title === 'LinkedIn'));
   assert.equal(d.nextSteps!.length, 22);
   assert.equal(d.nextSteps![1].owner, 'Disha');

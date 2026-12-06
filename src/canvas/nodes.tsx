@@ -1,11 +1,16 @@
+import { Popover } from '@base-ui/react/popover';
 import { DashboardSquare01Icon, File02Icon, Layout01Icon, Note01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { NodeResizer, type Node, type NodeProps } from '@xyflow/react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import * as Y from 'yjs';
 import { coverOf } from '../../shared/decision-schema.ts';
+import { MIN_SECTION_H, MIN_SECTION_W } from '../../shared/board-layout.ts';
+import type { Passage } from '../../shared/meeting-schema.ts';
+import { meetingSourcePreview } from '../../shared/meeting-source-preview.ts';
 import { continueList } from '../../shared/note-list.ts';
 import { NOTE_SOURCE_LABEL, type Card, type Section } from '../../shared/types.ts';
+import { STICKY } from '../../shared/ydoc.ts';
 import { board } from '../lib/board.ts';
 import { checkLargeIdea, acceptLargeIdea } from '../lib/features.ts';
 import { openPrivateCanvas, useCanvasLaunchBusy } from '../lib/private-canvas.ts';
@@ -47,6 +52,19 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
   const selectedBy = peers.filter((p) => p.selection?.includes(id));
   const [draft, setDraft] = useState(card.text);
   const ref = useRef<HTMLTextAreaElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+
+  // The note is as tall as its text needs. Its height goes into the shared document, so sections
+  // lay their notes out with real sizes and nothing overlaps or spills (user request, 6 Dec).
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const report = () => board.setNoteHeight(id, el.offsetHeight);
+    report();
+    const ro = new ResizeObserver(report);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [id]);
 
   // While editing, the textarea is bound to the note's Y.Text both ways: each keystroke is a
   // small edit, and other people's edits flow in without moving this person's caret (MP-3).
@@ -99,9 +117,10 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
 
   return (
     <div
+      ref={root}
       className="sticky-note"
       data-color={card.color}
-      style={{ width: card.w, minHeight: card.h }}
+      style={{ width: card.w, minHeight: STICKY }}
       onDoubleClick={() => useStore.setState({ editingId: id })}
     >
       {selectedBy.length > 0 && !highlighted && (
@@ -222,82 +241,98 @@ const placedBy = (card: Card) => `Placed by ${card.author}`;
  */
 function MeetingMark({ card }: { card: Card }) {
   const [open, setOpen] = useState(false);
-  const [passages, setPassages] = useState<{ id: string; speaker?: string; text: string }[] | 'missing' | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [result, setResult] = useState<{ key: string; passages: Passage[] } | null>(null);
   const chip = useStore((s) => s.chips.find((c) => c.id === card.meetingChipId));
-  // Board context is readable by everyone on the board (user decision, 25 Nov): anyone sees the lines.
-  const hasSource = Boolean(chip?.sourceId);
-  const wrap = useRef<HTMLDivElement>(null);
-  // The popover runs past the note's edge: lift this note above its neighbours while it is open.
+  const contentId = useId();
+  const sourceId = chip?.sourceId;
+  const sourceIds = card.sourceIds?.join(',') ?? '';
+  const sourceKey = `${sourceId}:${sourceIds}`;
+  const passages = sourceId
+    ? (sourceIds ? (result?.key === sourceKey ? result.passages : null) : [])
+    : (chip?.summary ? [{ id: chip.id, text: chip.summary }] : []);
+
   useEffect(() => {
-    const node = wrap.current?.closest<HTMLElement>('.react-flow__node');
-    if (!node || !open) return;
-    const prev = node.style.zIndex;
-    node.style.zIndex = '1000';
+    if (!open || !sourceId || !sourceIds || result?.key === sourceKey) return;
+    let active = true;
+    void api.passages(sourceId, sourceIds.split(','))
+      .then(({ passages }) => passages, () => [])
+      .then((passages) => {
+        if (active) setResult({ key: sourceKey, passages });
+      });
     return () => {
-      node.style.zIndex = prev;
+      active = false;
     };
-  }, [open]);
+  }, [open, sourceId, sourceIds, sourceKey, result?.key]);
 
-  const toggle = async () => {
-    const next = !open;
-    setOpen(next);
-    if (!next || !hasSource || passages) return;
-    try {
-      const { api } = await import('../lib/api.ts');
-      const r = await api.passages(chip!.sourceId!, card.sourceIds ?? []);
-      setPassages(r.passages.length ? r.passages : 'missing');
-    } catch {
-      setPassages('missing');
-    }
-  };
-
+  const preview = open && passages ? meetingSourcePreview(card.text, passages) : [];
+  const hasMore = passages?.length !== preview.length || passages?.some((p, i) => p.text !== preview[i]?.text);
+  const sourceLabel = sourceId ? 'source' : 'summary';
   return (
-    <div ref={wrap} className="nodrag nowheel relative self-start">
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          void toggle();
+    <div className="nodrag nowheel relative self-start">
+      <Popover.Root
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setExpanded(false);
         }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        aria-expanded={open}
-        title={placedBy(card)}
-        className="note-ink text-left text-[12px] font-medium underline-offset-2 hover:underline"
       >
-        {NOTE_SOURCE_LABEL.meeting}
-      </button>
-      {open && (
-        <div role="note" className="absolute bottom-full left-0 z-30 mb-1 w-[280px] rounded-md border border-line bg-surface p-3 text-left text-[12px] leading-relaxed text-ink-2 shadow-raised">
-          {!chip ? (
-            <p>Source no longer available.</p>
-          ) : hasSource ? (
-            passages === null ? (
-              <p>Loading the passages…</p>
-            ) : passages === 'missing' ? (
-              <p>Source no longer available.</p>
-            ) : (
-              <>
-                <p className="mb-1.5 font-semibold text-ink">From {chip.title}</p>
-                <ul className="flex max-h-48 flex-col gap-1.5 overflow-y-auto">
-                  {passages.map((p) => (
-                    <li key={p.id}>
-                      {p.speaker && <span className="font-semibold text-ink">{p.speaker}: </span>}
-                      {p.text}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )
-          ) : (
-            <>
-              <p className="font-semibold text-ink">{chip.title}</p>
-              <span className="mt-1 block text-[11px] font-semibold text-ink-3">AI summary</span>
-              <p>{chip.summary}</p>
-              <p className="mt-1.5 text-ink-3">Added by {chip.addedByName}.</p>
-            </>
-          )}
-        </div>
-      )}
+        <Popover.Trigger
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          title={placedBy(card)}
+          className="note-ink text-left text-[12px] font-medium underline-offset-2 hover:underline"
+        >
+          {NOTE_SOURCE_LABEL.meeting}
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Positioner className="z-50" side="top" align="start" sideOffset={8} collisionPadding={12}>
+            <Popover.Popup
+              className="w-[280px] max-w-[var(--available-width)] rounded-md border border-line bg-surface p-3 text-left text-[12px] leading-relaxed text-ink-2 shadow-raised outline-none"
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              <Popover.Title className="mb-1.5 line-clamp-2 font-semibold text-ink">
+                {chip ? `From ${chip.title}` : 'Meeting source'}
+              </Popover.Title>
+              {passages === null ? (
+                <p role="status">Loading source…</p>
+              ) : !preview.length ? (
+                <p>Source no longer available.</p>
+              ) : (
+                <>
+                  {!sourceId && <p className="text-[11px] font-semibold text-ink-3">AI summary</p>}
+                  <ul
+                    id={contentId}
+                    aria-label={expanded ? `Linked ${sourceLabel}` : 'Source preview'}
+                    tabIndex={expanded ? 0 : undefined}
+                    className={cx('flex flex-col gap-1.5 wrap-anywhere', expanded && 'max-h-[min(12rem,40dvh)] overflow-y-auto')}
+                  >
+                    {(expanded ? passages : preview).map((p, i) => (
+                      <li key={`${p.id}:${i}`}>
+                        {p.speaker && <span className="font-semibold text-ink">{p.speaker}: </span>}
+                        {p.text}
+                      </li>
+                    ))}
+                  </ul>
+                  {!sourceId && chip && <p className="mt-1.5 text-ink-3">Added by {chip.addedByName}.</p>}
+                  {hasMore && (
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      aria-controls={contentId}
+                      onClick={() => setExpanded((value) => !value)}
+                      className="mt-2 min-h-6 font-medium text-ink underline-offset-2 hover:underline"
+                    >
+                      {expanded ? 'Hide' : 'Show'} {sourceLabel}
+                    </button>
+                  )}
+                </>
+              )}
+            </Popover.Popup>
+          </Popover.Positioner>
+        </Popover.Portal>
+      </Popover.Root>
     </div>
   );
 }
@@ -329,14 +364,14 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
       {/* Selected: a square blue box with white corner handles, as in Figma (styles.css). */}
       <NodeResizer
         isVisible={selected}
-        minWidth={280}
-        minHeight={200}
+        minWidth={MIN_SECTION_W}
+        minHeight={MIN_SECTION_H}
         onResizeEnd={(_, p) => board.updateSection(id, { x: p.x, y: p.y, w: p.width, h: p.height })}
       />
       <div className="card-shell h-full w-full shadow-card">
-        <div className="section-handle group/sec pointer-events-auto flex cursor-grab items-center justify-between gap-3 rounded-t-[4px] px-2 pt-2 pb-2 active:cursor-grabbing">
+        <div className="section-handle group/sec pointer-events-auto flex items-center justify-between gap-3 rounded-t-[4px] px-3 pb-1 pt-3">
           <span className="flex min-w-0 items-center gap-2">
-            <HugeiconsIcon icon={DashboardSquare01Icon} aria-hidden size={17} className="card-title ml-2 shrink-0" />
+            <HugeiconsIcon icon={DashboardSquare01Icon} aria-hidden size={17} className="card-title shrink-0" />
             {renaming ? (
               <input
                 autoFocus
@@ -348,22 +383,23 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
                   e.stopPropagation();
                   if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur();
                 }}
-                className="nodrag h-8 min-w-0 rounded-sm border border-line-strong bg-surface px-2 text-[14px] font-semibold outline-none focus-visible:outline-none"
+                className="nodrag h-8 min-w-0 rounded-sm border border-line-strong bg-surface px-3 text-[14px] leading-5 font-semibold outline-none focus-visible:outline-none"
               />
             ) : (
               <button
                 type="button"
-                onDoubleClick={() => setRenaming(true)}
+                onClick={() => setRenaming(true)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === 'F2') {
+                    e.preventDefault();
                     e.stopPropagation();
                     setRenaming(true);
                   }
                 }}
                 aria-label={`${section.title}. Press Enter to rename.`}
-                className="card-title h-8 min-w-0 truncate rounded-md px-1 text-[14px] font-semibold hover:bg-surface-2"
+                className="card-title relative flex h-8 min-w-0 items-center justify-center rounded-md px-3 text-center text-[14px] leading-5 font-semibold hover:bg-surface-2 after:absolute after:-inset-[3px] after:rounded-[9px] after:content-['']"
               >
-                {section.title}
+                <span className="truncate">{section.title}</span>
               </button>
             )}
             {/* Locked decisions 6.1: a section covered by a decision in force carries the Locked pill. */}
@@ -415,6 +451,16 @@ export async function takeNotes(ids: string[], anchor: HTMLElement, fromOpinionI
 export type ReportsNodeType = Node<Record<string, never>, 'reports'>;
 
 export function ReportsNode() {
+  return (
+    <div className="card-shell w-[360px] p-3 shadow-card">
+      <ReportsList />
+    </div>
+  );
+}
+
+/** Approved reports, newest first. On the canvas and in the sidebar's Reports and decisions panel. */
+export function ReportsList({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
+  const headingId = useId();
   const reports = useStore((s) => s.reports);
   const boardId = useStore((s) => s.boardId)!;
   const justLanded = useStore((s) => s.justLanded);
@@ -440,11 +486,11 @@ export function ReportsNode() {
   };
 
   return (
-    <section key={boardId} aria-labelledby="reports-heading" className="card-shell w-[360px] p-3 shadow-card">
-      <h2 id="reports-heading" className="card-title mb-3 flex h-8 items-center gap-2 px-1 text-[14px] font-semibold">
+    <section key={boardId} aria-labelledby={headingId}>
+      <H id={headingId} className="card-title mb-3 flex h-8 items-center gap-2 px-1 text-[14px] font-semibold">
         <HugeiconsIcon icon={File02Icon} aria-hidden size={17} />
         Reports <span className="font-normal text-ink-3 tabular-nums">{approved.length}</span>
-      </h2>
+      </H>
       {reportIds.length > 0 && (
         <div className="nodrag mb-3 flex gap-2">
           <Button size="sm" variant="primary" disabled={starting} onClick={() => void startDecision(false)}>Talk it through</Button>
@@ -484,11 +530,11 @@ export function ReportsNode() {
               data-card-treatment="attention"
               data-card-tone="success"
             >
-              <span className="card-banner">
+              <span className="card-banner flex-wrap">
                 <span aria-hidden className="w-4 shrink-0" />
                 <HugeiconsIcon icon={File02Icon} aria-hidden size={16} className="shrink-0" />
-                Approved report
-                <span className="ml-auto text-[12px] font-medium">
+                <span className="whitespace-nowrap">Approved report</span>
+                <span className="ml-auto text-[12px] font-medium whitespace-nowrap">
                   {r.cardNoteIds.length} {r.cardNoteIds.length === 1 ? 'note' : 'notes'}
                 </span>
               </span>

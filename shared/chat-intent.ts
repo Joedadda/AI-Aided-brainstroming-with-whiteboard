@@ -15,7 +15,7 @@
 */
 
 // "please", "can you", "I want you to", "okay then", "go ahead and" ... in front of the verb.
-const LEAD = String.raw`^\s*(?:(?:okay|ok|so|now|then|also|and|right|alright|great|thanks|thank you|hey|hi)[,.!]?\s+)*(?:(?:please|pls)[,]?\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|i(?:'d|\s+would)?\s+(?:like|want|need)\s+(?:you\s+)?to\s+|i\s+want\s+to\s+|you\s+(?:can|could|should|may)\s+|let'?s\s+|go\s+ahead\s+and\s+|just\s+)*(?:please\s+)?`;
+const LEAD = String.raw`^\s*(?:(?:okay|ok|so|now|then|also|and|right|alright|great|thanks|thank you|hey|hi)[,.!]?\s+)*(?:(?:please|pls)[,]?\s+)?(?:(?:can|could|would|will)\s+(?:you|we)\s+(?:please\s+)?|i(?:'d|\s+would)?\s+(?:like|want|need)\s+(?:you\s+)?to\s+|i\s+want\s+to\s+|you\s+(?:can|could|should|may)\s+|let'?s\s+|go\s+ahead\s+and\s+|just\s+)*(?:please\s+)?`;
 
 /** These verbs always mean "do something to the board" when they open a request. */
 const BOARD_VERBS = String.raw`(?:sort|group|regroup|cluster|organi[sz]e|reorgani[sz]e|arrange|rearrange|categori[sz]e|bucket|tidy|clean\s+up|declutter|move|drag|shift|place|rename|retitle|relabel|lock|unlock|reopen|finali[sz]e|split|merge|combine|delete|remove)`;
@@ -41,7 +41,7 @@ export function isBoardInstruction(text: string) {
 
 export function isReportAsk(text: string) {
   const request = text.trim().replace(/^(?:(?:okay|ok|sounds good|great|thanks)(?:[,.!]+\s*|\s+))+/i, '');
-  const match = /^(?:please\s+)?(?:(?:can|could|would|will) you\s+)?(?:please\s+)?(?:go ahead and\s+)?(?:draft|make|write|create|generate|put together)\s+(?:me\s+)?(?:(?:a|the|my|our)\s+)?(?:(?:short|brief|quick|draft)\s+)*report\b(.*)$/i.exec(request);
+  const match = /^(?:please\s+)?(?:(?:can|could|would|will) (?:you|we)\s+)?(?:please\s+)?(?:go ahead and\s+)?(?:draft|make|write|create|generate|put together)\s+(?:me\s+)?(?:(?:a|the|my|our)\s+)?(?:(?:short|brief|quick|draft)\s+)*report\b(.*)$/i.exec(request);
   return Boolean(match && /^(?:\s+(?:now|please|for (?:me|us|the board)|(?:from|of|on|about|based on) (?:this|our|the) (?:chat|conversation|discussion)))*[\s.!?,]*$/i.test(match[1]));
 }
 

@@ -22,6 +22,7 @@ export type AgentRun = {
   status: 'running' | 'ready' | 'error' | 'applied';
   stage: AgentStage;
   runId?: string;
+  replyId?: string;
   plan?: AgentPlan;
   ideas: AgentIdea[];
   /** Idea calls still out (the picker fills in as each lands). */
@@ -68,6 +69,7 @@ export function setCanvasDraft(explorationId: string, text: string) {
 function logForCanvas(explorationId: string | undefined, entries: { role: 'user' | 'assistant'; text: string }[]) {
   const clean = entries.map((e) => ({ id: nanoid(), at: Date.now(), role: e.role, text: e.text.trim().slice(0, 8000), explorationId })).filter((e) => e.text);
   useAgent.setState((s) => ({ log: [...s.log, ...clean].slice(-100) }));
+  return clean.at(-1)?.id;
 }
 
 let controller: AbortController | null = null;
@@ -173,11 +175,11 @@ export async function startRun(boardId: string, instruction: string, opts: { ref
           gotPlan = true;
           const plan = data.plan as AgentPlan;
           const hasIdeas = plan.steps.some((s) => s.type === 'proposeIdeas');
-          patchRun({ status: 'ready', plan, runId: data.runId as string, ideasPending: hasIdeas });
-          logForCanvas(useAgent.getState().run?.explorationId, [
+          const replyId = logForCanvas(useAgent.getState().run?.explorationId, [
             { role: 'user', text: opts.refinement ?? text },
             { role: 'assistant', text: plan.answer?.text ?? plan.clarify?.question ?? plan.summary },
           ]);
+          patchRun({ status: 'ready', plan, runId: data.runId as string, ideasPending: hasIdeas, replyId });
           if (plan.clarify) useAgent.setState((s) => ({ clarified: { instruction: s.run!.instruction, question: plan.clarify!.question }, focusTick: s.focusTick + 1 }));
           if (!agentVisible()) useAgent.setState({ toast: true });
         } else if (event === 'idea') {
@@ -235,8 +237,9 @@ export function applyRun() {
   const r = result as ApplyResult;
   controller?.abort('cancel'); // late ideas are dropped once applied
   controller = null;
-  patchRun({ status: 'applied', result: r, resultText: resultLine(r), ideasPending: false });
-  logForCanvas(run.explorationId, [{ role: 'assistant', text: `Applied to the board: ${resultLine(r)}` }]);
+  const resultText = resultLine(r);
+  const replyId = logForCanvas(run.explorationId, [{ role: 'assistant', text: `Applied to the board: ${resultText}` }]);
+  patchRun({ status: 'applied', result: r, resultText, ideasPending: false, replyId });
   if (run.runId) void post(`/api/agent-runs/${run.runId}/applied`, { counts: { sections: r.sections, moved: r.moved, added: r.added, edited: r.edited, ideas: r.ideas, locks: r.locks, skipped: r.skipped } });
   // Frame the changed area once React Flow has the new nodes.
   if (r.ids.length) window.setTimeout(() => useStore.setState({ reveal: r.ids }), 450);

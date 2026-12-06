@@ -4,6 +4,7 @@ import type { BoardReport, Peer, Section, StickyColor } from '../../shared/types
 import { coverOf, inForce, readDecisions, relockDecisionIn, reopenDecisionIn, writeDecision, type DecisionInput, type DecisionVia } from '../../shared/decision-schema.ts';
 import type { ApprovedSession } from '../../shared/meeting-schema.ts';
 import { layoutSessionDraft, type Rect } from '../../shared/session-layout.ts';
+import { settle } from '../../shared/board-layout.ts';
 import { PROBLEM_CARD_WIDTH, PROBLEM_NODE_ID, STICKY, applyTextDiff, membersOf, parts, readBoard, writeNote, writeSection } from '../../shared/ydoc.ts';
 import { initialBoardState, useStore } from '../store.ts';
 import { getProfile, myNoteColor } from './profile.ts';
@@ -12,6 +13,71 @@ import { getProfile, myNoteColor } from './profile.ts';
 // and an undo manager scoped to this person's own edits (WB-6).
 
 const LOCAL = Symbol('local-edit');
+/** A note's measured height, and the layout that follows it: not an undo step of its own. */
+const MEASURE = Symbol('measure');
+
+// ---------- auto-layout (user request, 6 Dec) ----------
+// After each of this person's own edits that changes where things are, the board is tidied in a
+// follow-up transaction with the same origin. It runs inside the edit's own cleanup, before
+// transact() returns, so the undo manager folds both into one step even when the caller closes
+// the step straight after (stopCapturing). Other people's edits are tidied by their own browser.
+
+const GEOMETRY = new Set(['x', 'y', 'w', 'h']);
+
+function onTransaction(tr: Y.Transaction) {
+  if (tr.meta.get('settle') || !doc || (tr.origin !== LOCAL && tr.origin !== MEASURE)) return;
+  const p = parts(doc);
+  const moved = new Set<string>();
+  let touched = false;
+  tr.changed.forEach((keys, type) => {
+    if ((type as unknown) === p.notes || (type as unknown) === p.sections) {
+      // Added or removed. A new note or section gives way to what is already there.
+      keys.forEach((k) => k && moved.add(k));
+      touched = true;
+      return;
+    }
+    const parent = type.parent as unknown;
+    if (parent !== p.notes && parent !== p.sections) return;
+    if (![...keys].some((k) => k && GEOMETRY.has(k))) return;
+    touched = true;
+    // A measured height is not a move; a drag or resize is.
+    if (tr.origin === LOCAL && [...keys].some((k) => k === 'x' || k === 'y' || k === 'w')) {
+      (parent as Y.Map<Y.Map<unknown>>).forEach((m, id) => (m as unknown) === type && moved.add(id));
+    }
+  });
+  if (touched) settleBoard(moved, tr.origin as symbol);
+}
+
+/** Reports and Decisions on the canvas: fixed, never moved by the layout, but kept clear of. */
+let fixedRects: Rect[] = [];
+
+function settleBoard(moved: Set<string>, origin: symbol) {
+  if (!doc) return;
+  const b = readBoard(doc);
+  const r = settle(
+    b.notes.map((n) => ({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h, sectionId: n.sectionId })),
+    b.sections.map((s) => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h })),
+    moved,
+    fixedRects,
+  );
+  if (!r.notes.size && !r.sections.size) return;
+  doc.transact((t) => {
+    t.meta.set('settle', true);
+    const p = parts(t.doc);
+    r.notes.forEach((v, id) => {
+      const m = p.notes.get(id);
+      if (!m) return;
+      if (m.get('x') !== v.x) m.set('x', v.x);
+      if (m.get('y') !== v.y) m.set('y', v.y);
+      if ((m.get('sectionId') ?? null) !== v.sectionId) m.set('sectionId', v.sectionId);
+    });
+    r.sections.forEach((v, id) => {
+      const m = p.sections.get(id);
+      if (!m) return;
+      (['x', 'y', 'w', 'h'] as const).forEach((k) => m.get(k) !== v[k] && m.set(k, v[k]));
+    });
+  }, origin);
+}
 
 let doc: Y.Doc | null = null;
 let provider: HocuspocusProvider | null = null;
@@ -60,6 +126,7 @@ function mirrorNow(extra: Partial<ReturnType<typeof useStore.getState>> = {}) {
       meta: b.meta,
       problem: b.problem,
       problemPosition: b.problemPosition,
+      sidePosition: b.sidePosition,
       cards: b.notes,
       sections: b.sections,
       chips: b.chips,
@@ -100,6 +167,7 @@ export function connect(boardId: string) {
   undo.on('stack-item-added', mirror);
   undo.on('stack-item-popped', mirror);
   doc.on('update', mirror);
+  doc.on('afterTransaction', onTransaction);
 
   const wsUrl = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/collab`;
   provider = new HocuspocusProvider({
@@ -117,6 +185,8 @@ export function connect(boardId: string) {
       // The board's content and the "synced" flag must land together, or the first-open
       // framing would see an empty board.
       cancelAnimationFrame(frame);
+      // Tidy a board saved before auto-layout (or by an older browser). Not an undo step.
+      settleBoard(new Set(), MEASURE);
       mirrorNow({ synced: true, status: 'connected' });
     },
     onAuthenticationFailed: () => useStore.setState({ status: 'refused' }),
@@ -211,6 +281,26 @@ export const board = {
       const t = parts(d).notes.get(id)?.get('text');
       if (t instanceof Y.Text) applyTextDiff(t, text);
     });
+  },
+
+  /** Save where Reports and Decisions sit, once, so adding notes never moves them. Not an undo step. */
+  pinSidePosition(at: { x: number; y: number }) {
+    if (!doc || parts(doc).meta.get('sidePosition')) return;
+    doc.transact(() => parts(doc!).meta.set('sidePosition', { x: Math.round(at.x), y: Math.round(at.y) }), MEASURE);
+  },
+
+  /** The measured rects of Reports and Decisions, so notes dropped there move clear of them. */
+  setFixedRects(rects: Rect[]) {
+    fixedRects = rects;
+  },
+
+  /** The height a note's text needs, measured on screen. The board is laid out again around it. */
+  setNoteHeight(id: string, h: number) {
+    if (!doc) return;
+    const m = parts(doc).notes.get(id);
+    const next = Math.max(STICKY, Math.ceil(h));
+    if (!m || Math.abs(((m.get('h') as number) ?? STICKY) - next) < 2) return;
+    doc.transact(() => m.set('h', next), MEASURE);
   },
 
   noteText(id: string): Y.Text | null {

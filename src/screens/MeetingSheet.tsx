@@ -166,7 +166,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
                       onChange={(e) => setProblem(e.target.value)}
                       maxLength={300}
                       rows={1}
-                      className="resize-none [field-sizing:content] rounded-md border border-line-strong bg-surface px-2.5 py-2 text-[14px] leading-snug disabled:text-ink-3 focus-visible:border-ink-3"
+                      className="-mx-2 w-[calc(100%+16px)] cursor-text resize-none [field-sizing:content] rounded-md bg-transparent px-2 py-1 text-[22px] leading-tight font-semibold tracking-[-0.01em] text-balance text-ink outline-none disabled:cursor-default disabled:text-ink-3"
                     />
                     <label className="flex items-center gap-2 text-[13px] text-ink-2">
                       <input type="checkbox" checked={useProblem} onChange={(e) => setUseProblem(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
@@ -229,7 +229,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
 
                 {/* Points that did not fit come after everything the draft already holds (user order, 6 Dec). */}
                 {moreTopics.length > 0 && (
-                  <AttentionCard title={`${morePoints} more ${morePoints === 1 ? 'point' : 'points'} did not fit`} icon={Alert02Icon} tone="warning">
+                  <AttentionCard title={`${morePoints} more ${morePoints === 1 ? 'point' : 'points'} outside the sections`} icon={Alert02Icon} tone="warning">
                     <div className="flex items-center justify-between gap-4">
                       <p className="text-[13px] leading-normal text-ink-2 text-pretty">
                         From {moreTopics.map((t) => t.title).join(', ')}.
@@ -309,7 +309,7 @@ function adds(text: string, passages: Passage[]) {
 }
 
 /** Plain text that turns into a box when clicked, so the sheet reads as a draft, not a form. */
-function EditableText({ value, onChange, label, max, className }: { value: string; onChange: (v: string) => void; label: string; max: number; className?: string }) {
+function EditableText({ value, onChange, label, max, className, fit, empty = 'Empty' }: { value: string; onChange: (v: string) => void; label: string; max: number; className?: string; fit?: boolean; empty?: string }) {
   const [editing, setEditing] = useState(false);
   const shown = useRef<HTMLButtonElement>(null);
   // Back to the text, so the keyboard keeps its place.
@@ -334,12 +334,12 @@ function EditableText({ value, onChange, label, max, className }: { value: strin
             done();
           }
         }}
-        className={cx('w-full resize-none [field-sizing:content] rounded-sm border border-line-strong bg-surface px-1 py-0.5 leading-snug text-ink', className)}
+        className={cx(fit ? 'min-w-[12ch] max-w-full' : 'w-full', 'resize-none [field-sizing:content] rounded-sm border border-transparent bg-transparent px-1 py-0.5 leading-snug text-ink outline-none', className)}
       />
     );
   return (
-    <button ref={shown} type="button" aria-label={`Edit ${label}`} onClick={() => setEditing(true)} className={cx('w-full cursor-text rounded-sm border border-transparent px-1 py-0.5 text-left leading-snug text-ink hover:border-line', className)}>
-      {value || <span className="text-ink-3">Empty</span>}
+    <button ref={shown} type="button" aria-label={`Edit ${label}`} onClick={() => setEditing(true)} className={cx(fit ? 'min-w-0 max-w-full truncate' : 'w-full', 'cursor-text rounded-sm border border-transparent px-1 py-0.5 text-left leading-snug text-ink', className)}>
+      {value || <span className="text-ink-3">{empty}</span>}
     </button>
   );
 }
@@ -348,7 +348,7 @@ function Source({ passages }: { passages: Passage[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex items-center gap-0.5 self-start px-1 text-[12px] text-ink-2 hover:text-ink hover:underline">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex items-center gap-0.5 self-start px-1 text-[12px] text-ink-2">
         <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} strokeWidth={1.5} className={cx('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
         From the meeting
       </button>
@@ -421,22 +421,29 @@ function Group({
           aria-label={`Include all of ${title}`}
           className="size-4 shrink-0 accent-[var(--color-accent)]"
         />
-        <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left">
-          <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={16} strokeWidth={1.75} className={cx('shrink-0 text-ink-2 transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
-          <span className="truncate text-[14px] font-medium text-ink">{title || 'Untitled section'}</span>
+        {/* Chevron on its own, with a 32px target, so opening a group never starts a rename (6 Dec). */}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={`Show notes in ${title || 'Untitled section'}`}
+          onClick={() => setOpen((o) => !o)}
+          className="-mx-1.5 flex size-8 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2 hover:text-ink"
+        >
+          <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={16} strokeWidth={1.75} className={cx('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
+        </button>
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          {onTitle ? (
+            <EditableText fit value={title} onChange={onTitle} label={`name of ${title || 'Untitled section'}`} max={40} empty="Untitled section" className="text-[14px] font-medium" />
+          ) : (
+            <span className="truncate px-1 text-[14px] font-medium text-ink">{title || 'Untitled section'}</span>
+          )}
           <span className="shrink-0 text-[13px] text-ink-3 tabular-nums">
             {on === notes.length ? notes.length : `${on} of ${notes.length}`}
           </span>
-        </button>
+        </div>
       </div>
       {open && (
         <div className="flex flex-col pb-2 pl-[26px]">
-          {onTitle && (
-            <label className="mb-1 flex items-center gap-2 text-[12px] text-ink-2">
-              Section name
-              <input value={title} maxLength={40} onChange={(e) => onTitle(e.target.value)} className="h-7 min-w-0 flex-1 rounded-sm border border-line px-2 text-[13px] text-ink focus-visible:border-line-strong" />
-            </label>
-          )}
           <ul className="flex flex-col">
             {notes.map((n, i) => (
               <NoteRow

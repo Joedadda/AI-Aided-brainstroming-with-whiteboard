@@ -2,7 +2,151 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated: Sun 6 Dec 2026 (Board setup copy, title case, and spacing).
+Last updated: Sun 6 Dec 2026 (From meeting source preview and dismissal).
+
+## From meeting source preview and dismissal, Sun 6 Dec
+
+The user approved the popover PRD and asked for a fresh review of this log before implementation. The board's From meeting control in `src/canvas/nodes.tsx` now uses the shared popover. An outside click dismisses it and still acts on its target. Escape dismisses it and returns focus to the trigger.
+
+`shared/meeting-source-preview.ts` ranks sentences and list items within the note's linked passages. It shows one original excerpt, with a second only when it covers additional terms from the note, up to 40 words. Long lines are quoted around the matching text. Show source expands the full linked passages. Older summary-only meeting chips use the same preview rule and retain their AI summary label. No new AI request or source access change is involved.
+
+Reproduced the original dismissal failure in Chrome. TypeScript, 110 unit tests and 11 offline Playwright tests passed. Chrome checked the account-list preview against a real linked passage, Show source and Hide source, click-away dismissal on the title and canvas, and Escape focus return. The screenshot and trace are in `test-results/meeting-source-regression/`. The full e2e suite and real-device touch were outside this check.
+
+## Meeting review sheet: no highlights, Sun 6 Dec
+
+User (screenshot of the Problem with a grey band while typing): no active state or highlight of any kind on any of these; the only exception is a hover state on the arrow, with no active state.
+
+- **`src/screens/MeetingSheet.tsx`.** Problem textarea: no focus band. `EditableText` while editing: no border, no fill, no outline (only the caret). Chevron: grey (Surface 2) and darker ink on hover only; the open and pressed states are gone. Keyboard users still get the app's standard focus outline (`html[data-keys]` in `src/styles.css`), which only shows after keyboard use.
+- **Checked** in the browser on `layout-check`: Problem focused shows only the caret; chevron grey on hover; an open group shows no grey once the mouse leaves; editing "Studies" shows a transparent textarea with no border or outline. `sticky-note` and `meeting-steps` specs 9/10, the failure (canvas sticky note long text, not the sheet) passed on rerun alone. Nothing committed.
+
+
+## Meeting review sheet: rows without hover, rename in place, Sun 6 Dec
+
+User (screenshot of the sheet with 18 sections): no hover state on any of these (the outline on hover); remove the "Section name" label and input, click the section title to edit it, the dropdown is only for viewing details; the dropdown arrow needs an active state and a target large enough not to misclick.
+
+- **`src/screens/MeetingSheet.tsx`.**
+  - Hover removed: `EditableText` (notes, decisions, section titles) no longer shows a border on hover; the Problem text has no hover band (it keeps the grey band while focused); "From the meeting" no longer underlines on hover.
+  - `Group`: the chevron is its own 32px button ("Show notes in <title>"), grey (Surface 2) and darker ink while open, Line colour while pressed. The title is an `EditableText` (new `fit` and `empty` props): click it to rename, Enter or Escape finishes, and it does not open the group. The "Section name" row inside the open group is gone. Groups without `onTitle` show a plain title.
+- **e2e:** `e2e/sticky-note.spec.ts` lines 35 and 85 now open groups by "Show notes in ..." (the title is a separate button now).
+- **Checked:** browser on `layout-check` with a sample meeting: chevron 32x32, open state grey; clicking "Studies" opened an inline box, typed "Case studies", Enter saved it and the group stayed closed. Typecheck clean. `sticky-note` and `meeting-steps` specs: 9/10, the one failure was the selector above, fixed and passing on rerun. Nothing committed.
+- **Not checked:** the sheet with 18 sections at narrow widths; very long section titles while editing (capped at 40 characters).
+
+
+## Meeting review sheet: Problem without a box, Sun 6 Dec
+
+User (screenshot of the review sheet's Problem field): the problem text should not sit in a box; use the biggest text size in the design system.
+
+- **`src/screens/MeetingSheet.tsx`.** The "Problem statement" textarea lost its border and white fill. It now uses the largest size in the app, 28px semibold with -0.02em tracking (same as report and decision titles, and the report editor's inline title). It is still editable: a soft grey band (Surface 2) shows on hover and focus. Unticking "Use as the board's problem" greys the text (Ink 3).
+- **Checked:** in the browser on `layout-check` (offline AI) with a short sample meeting: the sheet shows the Problem as a large heading-like line; focus and unticked states looked right. Typecheck clean. `e2e/sticky-note.spec.ts` 7/8 on the first run; the failure was the board setup card test (not this sheet), which passed when rerun alone.
+- **Not checked:** a very long problem (up to 300 characters) at 28px, which wraps to several lines. Nothing committed.
+- **Follow-up, same day.** User: 28px was a little too big, use the second-biggest size. Now 22px semibold, -0.01em tracking (the size of the "Join the whiteboard" heading; 28px is the only larger one). Checked in the browser: computed 22px, weight 600, no border, no fill. Nothing committed.
+
+
+## Meeting draft limits raised, Sun 6 Dec
+
+User, after the explanation of the "N more points did not fit" card: "Yeah, raise the limit. I don't want anything to be dropped."
+
+- **`server/meeting/draft.ts`.** `CAPS` is now a safety limit only: 12 sections, 20 notes a section, 150 in all, 10 decisions (was 6, 8, 25, 5). Past them, notes still move to `moreTopics` (nothing lost). Removed the remaining silent drops: `checkTopics` no longer cuts a topic at 6 notes or the list at 10 topics; `checkSteps` no longer cuts at 40 steps; decisions past 10 come back from `checkDecisions` as `extra` and go into `moreTopics` under "More agreements" as notes.
+- **`server/prompts.ts` session prompt.** Rule 2: as many sections as the meeting needs, usually 3 to 10. Rule 6 rewritten: every point raised becomes a note in a section, merge only true repeats, split a section past about 8 notes into two narrower sections, `moreTopics` only for passing remarks that fit no section. Rule 11: at most 10 decisions.
+- **`shared/meeting-schema.ts`.** Loose schema descriptions match (10 decisions; moreTopics is for passing remarks). The strict `MeetingDraftSchema` (types only) now says max 20 notes a section, 12 sections.
+- **`src/screens/MeetingSheet.tsx`.** The card title reads "N more points outside the sections" (was "did not fit"), since it now only shows passing remarks or the rare safety overflow.
+- **Not changed:** `meetingSession` maxTokens stays 8000. The user's 70-item marketing meeting fit in it before (the spilled notes were already in the model's output), so the volume is about the same. A much longer meeting could run out; then the call fails and falls back to glm. Not tested live.
+- **Tests.** `server/meeting/draft.test.ts`: cap tests rewritten (41 notes stay in sections; a 181-note draft keeps 150 in sections and spills the rest; 11 decisions keep 10 and the 11th becomes a note; the 35-note test keeps all 35 in 7 sections). `npm test` 106/106, typecheck clean. e2e on own ports: meeting-steps, sticky-note, context-composer 13/14 on the first run; the failure (sticky-note "extra meeting points", observer step) passed on rerun alone.
+- **Not checked:** a live model run with the new prompt (does it now split long themes and keep every point?). Nothing committed.
+
+
+## Reports and Decisions stay put, sidebar tab, Agent icon, Sun 6 Dec
+
+The user placed a note between a section and Reports/Decisions, and Reports/Decisions moved right as it landed. They asked (1) to stop that kind of automatic movement, (2) for a sidebar tab with a document icon that reaches Reports and Decisions, built with the better-interface skill and within the design system, with design-system changes asked first, and (3) for the Agent rail icon to use the chat-with-sparkle icon already in the app.
+
+- **Cause.** This was not the section auto-layout. `BoardCanvas` placed Reports and Decisions 160 to the right of the rightmost note or section, recalculated on every change, so any note out there pushed them along.
+- **(1) Fixed position.** Meta `sidePosition` (in `shared/ydoc.ts`, `readBoard`, the store and `mirrorNow`) is saved once by `board.pinSidePosition` the first time they show, as an untracked edit (not an undo step). It is never recalculated after that. `BoardCanvas` reports their measured sizes to `board.setFixedRects`. `settle()` gained a `fixed` argument: a loose note, or a section just dropped, moves clear of them and they never move. Unit test added (`shared/board-layout.test.ts`, 9 tests).
+- **(2) Sidebar tab** in `src/canvas/Dock.tsx`:
+  - A "Reports and decisions" tab with `File02Icon`. Its panel shows `ReportsList` and `DecisionCard` with h3 headings, and a header button finds them on the canvas ("Find Reports and decisions on the board", shown only while they are on the canvas). The private-session screen's rail opens it too.
+  - `ReportsNode` was split into `ReportsList`, used by the canvas card and the panel. `DecisionCard` takes `heading`. Both use `useId` headings, so the two copies never share an id.
+  - Rail colour: the user chose **neutral ink** (`--color-ink-2` on `--color-surface-2`). Added to `src/styles.css` and the rail rule in `DESIGN.md`.
+- **(3) Agent rail icon** is now `AiChat02Icon` (`SparklesIcon` removed from the rail).
+- **Interface review** (better-interface with the accessibility, layout, writing, colour, UI and typography skills; better-motion is not installed, so motion was not reviewed). Fixed:
+  - At the 260 px minimum width, "Lock a decision" ran past the panel edge and caused a horizontal scroll. The Decisions header row now wraps.
+  - Report banners broke mid-label ("Approved / report"). The banner now wraps whole labels.
+  - The find button's tooltip now matches its accessible name (WCAG 2.5.3).
+  - Measured: no overflow at 260 px, and the heading order is h2 > h3 > h3. The rail icon (#394050 on #f3f4f6) is about 9:1. Keyboard focus on the new tab uses the same `pressable key-latch` ring as the other tabs, but it was not walked with Tab (not verified).
+- **Checked:**
+  - Typecheck passed, and `npm test` passed 105 of 105.
+  - The new `e2e/reports-panel.spec.ts` (2 tests) and `e2e/section-layout.spec.ts` (4 tests) pass. Covered: a note placed beside Reports leaves Reports and Decisions in place, including after a reload, and the note sits clear of them; the tab, its h3 headings, unique ids, the find button and folding.
+  - Checked by hand in the browser pane on the finished example.
+- **Full suite** (run against a copy of the Playwright config on ports 5395/8995/8996, because another session's server held 8895/8896; the copy is in the session scratchpad): 39 of 43. `home.spec.ts:19`, `private-chat-context.spec.ts:57` and `private-report.spec.ts:44` time out only in the parallel run and pass alone. `board-cursor.spec.ts` is another session's untracked cursor work and fails on that work.
+- The user reported that a note did not get placed and withdrew the report before anything was found. No change was made for it.
+
+## Why the "N more points did not fit" card exists, Sun 6 Dec (no code change)
+
+User asked what the amber "27 more points did not fit ... Add them" card in the meeting review sheet is for. Answered from this log: the 5 Dec Steve Jobs review of the meeting import found that the draft caps (`CAPS` in `server/meeting/draft.ts`: 6 sections, 8 notes per section, 25 notes in all) silently dropped 8 topics and all 20 next steps of the user's marketing meeting. The fix ("nothing dropped silently", 5 Dec) moves notes cut by the caps, and topics the model could not fit, into `moreTopics`; the card names them and "Add them" merges them into the matching sections or new ones. Later moves: simplified sheet (5 Dec), under the Notes list (6 Dec), own block after Decisions (6 Dec, user's order). Raised with the user: with the caps at 25 notes, a long meeting will nearly always show this card; options are to raise or drop the caps, or keep the card. Waiting on the user.
+
+## Canvas cursor and From meeting PRD, Sun 6 Dec
+
+The canvas uses an outlined arrow from `src/canvas/board-cursor.svg`. The subagent refined it to 22 px with a white stroke of about 1.1 px at that size. The React Flow pane's pan state controls the grabbing cursor, and the arrow stays over notes and section headers, including while moving a note. The placement tool keeps its crosshair.
+
+Reproduced the built-in grab cursor over a note before editing. TypeScript and both focused Chrome tests passed. Checked the arrow on notes and section titles, note dragging, middle-button panning starting on a note, right-button and Space panning, the Hand tool, the placement crosshair, and section-title editing. The traces in `test-results/board-cursor-final/` showed the existing favicon 404. The full e2e suite was outside this check.
+
+The user asked for a short PRD before changing From meeting. The proposed default is the meeting title and one short note-specific source excerpt, with a second excerpt only when needed and a 40-word combined limit. One shared excerpt rule would rank sentences and list items inside the note's linked passages, with the linked source revealed on demand. Outside clicks and Escape would dismiss the popover. The popover work is pending the user's review.
+
+## Section auto-layout: no overlaps, even padding, sections grow and push, Sun 6 Dec
+
+The user sent a screenshot of a section whose tall notes overlapped each other and spilled out of the bottom. They asked that notes never overlap and never spill, that sections get the same padding on all four sides, and that a section grows as notes are added and pushes nearby sections and notes along with their spacing kept (a standard gap where things already overlapped). Answers to two questions: notes inside a section **snap to a grid**, and the no-overlap rule applies **everywhere**, loose notes included.
+
+- **Cause.** A note's saved height stayed at 200 while its text made it taller on screen, so every layout worked with the wrong sizes.
+- **Engine** `shared/board-layout.ts` (pure, tested in `shared/board-layout.test.ts`, 8 tests, added to `npm test`):
+  - `layoutSection` puts a section's notes in a grid in reading order. The section width sets the columns (at least 2, for the header). The height always hugs the notes. A note dropped in takes the slot nearest the drop point.
+  - `pushAway` moves what is below a grown section (or to its right) by the same amount, with no double moves in a chain. Anything that overlapped ends up `ITEM_GAP` (48) clear.
+  - `findFreeSpot` nudges a dropped loose note, or a section dropped on another section, to the nearest free place.
+  - `settle` runs all of these in order and returns only what changed.
+- **Spacing** `shared/ydoc.ts`: `SECTION_PAD` 24 on all sides and `NOTE_GAP` 24. The new `SECTION_BAR` (48) is the header height, and `SECTION_HEAD` = bar + pad, so the gap under the header matches the sides. The meeting and Agent placement code reads the same constants.
+- **Wiring** `src/lib/board.ts`:
+  - An `afterTransaction` hook settles the board after each of this person's own edits that touch positions or sizes, so it covers drag, toolbar, Agent, meeting placement and large-idea sections alike.
+  - The tidy-up runs inside the edit's own cleanup with the same origin, so one Undo reverts the edit and the layout together, even where the caller calls `stopCapturing` straight after.
+  - Measured heights use a separate untracked origin (`MEASURE`). The board is also settled once on load, which fixes boards saved before this change.
+  - Other people's edits are settled by their own browser.
+- **Notes** `src/canvas/nodes.tsx`: a `ResizeObserver` writes each note's real height to the shared document (`board.setNoteHeight`). Its minimum height is now `STICKY`, not the stored height. Section resize limits use `MIN_SECTION_W` and `MIN_SECTION_H`. Resizing a section changes its column count, and the height snaps back to fit the notes.
+- **Checked:**
+  - Typecheck passed, and `npm test` passed 104 of 104.
+  - The new `e2e/section-layout.spec.ts` passed 4 of 4, with real mouse drags. It checks no overlaps, no spill, equal padding, a drop that grows a section and pushes what is below with the same gap, Undo, typing a long note, and a loose note dropped on another.
+  - Checked by hand in the browser pane on a mid-session board (new `layout-check` config in `.claude/launch.json`, in-memory database). Dropping a note into a 3-note section grew it by one row, and the Ideas section below moved down 224 with its 292 gap kept. One Ctrl+Z restored the note, the section and the pushed section.
+- **Full Playwright suite:** 37 of 40. `home.spec.ts:19` and `private-chat-context.spec.ts:57` fail only in the parallel run. They pass alone, and they still fail with the auto-layout hook switched off, so they are not caused by this change. A third private-chat test fails on some full runs, a different one each time.
+- **Not checked:** two people editing at once (each browser settles its own edits, and the result is deterministic). Existing boards will rearrange their sections into grids the first time they are opened.
+- **Housekeeping:** stopped two leftover Playwright test servers on ports 5295/8895/8896 from earlier today. Prettier briefly reformatted `src/lib/board.ts`, and it was restored from HEAD with only this change reapplied. Another session edited the section header in `nodes.tsx` at the same time (`px-3 pb-1 pt-3`, still 48 tall). Its changes were left as they were.
+
+**Decision (user, 6 Dec):** a section dropped onto loose notes takes in every note whose centre falls inside it. Keep this behaviour.
+
+**Follow-up, same day:** the user reported that a note did not get placed, then said it does get placed. I began reproducing it on a blank board in the `layout-check` preview and stopped when they withdrew the report. No code changed and nothing was found.
+
+**Next steps:** look into the two parallel-only Playwright failures (load or timing).
+
+## Section title editing and spacing, Sun 6 Dec
+
+The title shown in the screenshots is the canvas section title. In `src/canvas/nodes.tsx`, clicking its pill or within 3 canvas px of its edge opens the editor. The pill uses centered text and 12 px of padding on each side. The section icon and Take section with you button are inset equally from the border, and the title and action align along the top.
+
+Reproduced the double-click requirement in Chrome before the change. TypeScript passed. The focused Playwright test in `e2e/section-title.spec.ts` passed for single-click editing, the narrow hit area, saving with Enter, opening with F2, spacing, and dragging the section by the title. Eight existing sticky-note and board-setup tests passed before the final header inset adjustment. The browser trace is in `test-results/section-title-final/`. The console showed the existing favicon 404. The full e2e suite was outside this check.
+
+## Live Agent board edits verified, Sun 6 Dec
+
+The user asked whether the Agent can actually change the board and reiterated that every turn must be logged here. Ran Chrome Playwright on disposable blank boards with synthetic text. The live Sarvam planner (deepseekv4.1-flash-1017) proposed adding a sticky note in two runs. The note was absent for both profiles before Apply plan. After applying, both saw the note. Undo removed it for both. The two offline checks for add/sync/undo and reword/undo also passed.
+
+Found a placement issue on blank boards. After the setup prompt settled, the Problem card still covered 60% of the new note. The Agent placement bounds in src/lib/agent-apply.ts account for notes and sections. The blank board starts the Problem card at the same point as the first loose Agent note. Evidence: test-results/agent-verification-live-confirmed/. This turn verified the add flow and updated the log. It left placement and other live board actions outside the changes.
+
+
+## Inline board-change confirmation, Sun 6 Dec
+
+The user asked to remove the composer’s Plan board changes button and show approval in the Agent’s reply after it proposes a board edit. The attached usability transcript supplied context. The user also requested a sub-agent and a short PRD spelling out the interpretation.
+
+- The composer has one Send action. The full and sidebar chats use the same routing and show “Change the board?” inline for an actionable plan. Its summary and Apply plan / Discard buttons are visible immediately. Plan details opens the existing controls for reviewing and changing the proposed steps, with small note groups open inside it.
+- Ordinary replies and clarifying questions stay plain. Applying uses the existing board transaction and Undo. The live proposal attaches to its matching reply so it stays in place when the conversation continues. “Can we” and “Could we” are supported for board and report requests.
+- The sub-agent wrote `Adithya added docs/PRD - Inline Board Change Confirmation.md`. Existing files changed this turn were backed up under `backups/pre-inline-board-plan-2026-12-06/`.
+- Typecheck, 96 unit tests and all 35 Playwright tests passed with offline AI. Playwright checked the collapsed and expanded proposal, opened details with Enter, continued the chat with the proposal still in place, discarded without writing to the board, and applied and undid a note edit in the sidebar. Reviewed both proposal screenshots in `test-results/plan-card-final/`. Live model behavior was outside these checks.
+
+## Plan board changes explained, Sun 6 Dec
+
+The user asked what Plan board changes should do after clicking it with “hey” in the composer. Checked AgentChat, the Agent run handler, the offline mock and the Agent PRD. The button submits the composer text to the board planner. With an actionable request it offers a preview and applies only the steps the person approves. With “hey” the offline planner returns clarification or examples in the conversation, with no preview. The screenshot alone does not establish why the reply was absent. No app changes or browser checks were made for this explanation.
+
 
 ## Board setup copy and spacing, Sun 6 Dec
 
@@ -246,6 +390,10 @@ Checked with real pointer events in headless Chrome on "Start a new board": rest
 
 Asked: every icon on the blank-board setup card in the card's purple, and the grey footer a lighter purple. `src/canvas/StarterContext.tsx`: the meeting and other-context icons use `var(--card-ink)` (#2b3587, same as the Board setup and Problem icons); the footer ("You can also add context later...") uses the card tint mixed 55% with white, with a faint card-edge border. Colours come from the existing card tokens in `src/styles.css` (`--card-ink`, `--card-tint`, `--card-tint-edge`); no separate design system file was found in the project, so none was used. The white arrows inside the dark Add buttons are unchanged.
 Checked on the running 5221 server (another session's): new blank board, all four icons computed #2b3587, footer light purple. Typecheck passes. Tests not re-run (colour classes only).
+
+## Usability test 2 (Revathi Rajesh, product designer), triage, Sun 6 Dec (no code change)
+
+User pasted a call transcript with a designer at WongDoody (the earlier test was Abhinav, Skit AI) and asked for every criticism and fix, flagging what depends on a screen. Triage given in chat, grouped as bugs, product gaps, wording, and visual items to check by eye. Checked in code: the "up to five notes" message she hit comes from the Ask AI quick-suggestions limit (`src/canvas/AskAI.tsx` line 58), not from Explore privately; file upload accepts only .txt, .md, .vtt, .srt (`ContextComposer.tsx` line 219); "Plan board changes" is a button in `AgentChat.tsx` (line 403). Noted that `src/canvas/PrivateSessionChoice.tsx` now exists (not written this turn, probably from the PRD work). Also noted: in the call the user said GLM 5.6, while `models.config.ts` has glm5.3-flash. Not checked: any of the visual items. Not committed.
 
 ## PRD for the private chat fixes, Sun 6 Dec (no code change)
 
@@ -1617,6 +1765,11 @@ TypeScript and the diff check passed. Browser interaction is pending.
 TypeScript, the production bundle, and the diff check passed. Browser interaction, live model replies, and clipboard behaviour still need a click-through.
 
 ## Next steps
+
+- Meeting limits (6 Dec): paste the marketing meeting again and check that every point lands in a section, long themes split, and the review sheet shows no "outside the sections" card or only a few passing remarks. Watch for an output cut-off on very long meetings (maxTokens 8000).
+- Agent placement (6 Dec): the live add and undo flow works. First loose Agent note on a blank board still lands under the Problem card.
+
+- Inline board-change confirmation (6 Dec): the new interaction passed the offline suite. Review how the live Agent summarizes proposals in the next usability check.
 
 - Private chat context (6 Dec): A to D verified with offline AI. The optional meeting-note copy, section Agent action and first-use hint remain open.
 

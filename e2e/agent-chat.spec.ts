@@ -44,6 +44,40 @@ test('a plain question stays a chat reply and offers no plan', async ({ page }) 
   await expect(page.getByRole('button', { name: 'Apply plan' })).toHaveCount(0);
 });
 
+test('the full chat proposes a change inline and Discard leaves the board as it was', async ({ page }, testInfo) => {
+  await openCase(page);
+  await openAgent(page);
+  await page.getByRole('button', { name: 'Open private session' }).click();
+  const chat = page.getByRole('region', { name: 'Chat with the AI' });
+  const input = chat.getByRole('textbox', { name: 'Message the Agent' });
+  const note = 'Offer a free trial for a month';
+  await input.fill('Could we add a note: ' + note);
+  await expect(page.getByRole('button', { name: 'Plan board changes' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const proposal = page.getByRole('log').getByRole('article', { name: 'Agent' }).filter({
+    has: page.getByRole('heading', { name: 'Change the board?' }),
+  });
+  await expect(proposal.getByRole('button', { name: 'Apply plan' })).toBeEnabled();
+  const noteField = proposal.getByRole('textbox', { name: 'Text of the new note' });
+  await expect(noteField).toBeHidden();
+  await expect(proposal).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('proposal-collapsed.png'), animations: 'disabled' });
+  const details = proposal.getByText('Plan details', { exact: true });
+  await details.press('Enter');
+  await expect(noteField).toHaveValue(note);
+  await page.screenshot({ path: testInfo.outputPath('proposal-expanded.png'), animations: 'disabled' });
+  await details.click();
+  await expect(noteField).toBeHidden();
+
+  await send(page, 'What are the strongest objections?');
+  await expect(chat.getByRole('log').getByRole('article', { name: 'Agent' }).last()).toContainText('The strongest objections:');
+  await expect(proposal).toBeVisible();
+  await proposal.getByRole('button', { name: 'Discard' }).click();
+  await expect(proposal).toBeHidden();
+  await page.getByRole('button', { name: 'Close session' }).click();
+  await expect(page.getByRole('application', { name: 'Board canvas' }).getByText(note, { exact: true })).toHaveCount(0);
+});
+
 // Reply formatting review, 6 Dec: replies used to render as one pre-wrapped paragraph, and a long
 // reply opened at its last line.
 test('a reply shows its numbered points as a list and opens at its first line', async ({ page }) => {
@@ -117,6 +151,12 @@ test('the Agent rewords a selected note, shows before and after, and one undo pu
   await page.getByText(original, { exact: true }).click();
   await openAgent(page);
   await send(page, 'Shorten this note');
+  const proposal = page.getByRole('log').getByRole('article', { name: 'Agent' }).filter({
+    has: page.getByRole('heading', { name: 'Change the board?' }),
+  });
+  await expect(proposal.getByRole('button', { name: 'Apply plan' })).toBeVisible();
+  await expect(proposal.getByRole('heading', { name: 'New wording' })).toBeHidden();
+  await proposal.getByText('Plan details', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'New wording' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'New wording of the note' })).toHaveValue(shorter);
   await page.getByRole('button', { name: 'Apply plan' }).click();

@@ -77,12 +77,19 @@ function CanvasInner({ boardId }: { boardId: string }) {
   const flow = useReactFlow();
   const [tool, setTool] = useState<Tool>('select');
 
-  // Reports and the decision mock sit to the right of everything else on the board.
-  const right = useMemo(() => {
+  // Reports and Decisions first appear to the right of everything else on the board, and that spot is
+  // saved: adding a note out there no longer pushes them along (user request, 6 Dec).
+  const sidePosition = useStore((s) => s.sidePosition);
+  const computedRight = useMemo(() => {
     const edges = [...cards.map((c) => c.x + c.w), ...sections.map((s) => s.x + s.w)];
     const tops = [...cards.map((c) => c.y), ...sections.map((s) => s.y)];
     return { x: (edges.length ? Math.max(...edges) : 0) + 160, y: tops.length ? Math.min(...tops) : 0 };
   }, [cards, sections]);
+  const right = sidePosition ?? computedRight;
+  const showSide = reports.length > 0 || decisionCount > 0 || kind !== 'blank';
+  useEffect(() => {
+    if (synced && showSide && !sidePosition) board.pinSidePosition(computedRight);
+  }, [synced, showSide, sidePosition, computedRight]);
 
   // ---- Build nodes from the shared document; keep React Flow's own selection and measurements. ----
   const built = useMemo<Node[]>(() => {
@@ -125,7 +132,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
       };
     });
     // Case boards show the Reports and Decision slots from the start (spec section 8).
-    const fixed: Node[] = reports.length || decisionCount || kind !== 'blank'
+    const fixed: Node[] = showSide
       ? [
           // React Flow turns pointer events off on nodes that are neither draggable nor selectable,
           // which made every report and decision link unclickable. "all" turns them back on.
@@ -145,11 +152,19 @@ function CanvasInner({ boardId }: { boardId: string }) {
         ]
       : [];
     return [...problemNodes, ...sectionNodes, ...stickyNodes, ...fixed];
-  }, [synced, problemPosition, cards, sections, reports.length, decisionCount, kind, right, me]);
+  }, [synced, problemPosition, cards, sections, showSide, right, me]);
 
   const [nodes, setNodes] = useState<Node[]>(built);
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
+  // The layout keeps dropped notes and sections clear of Reports and Decisions, at their measured size.
+  useEffect(() => {
+    board.setFixedRects(
+      nodes
+        .filter((n) => (n.id === 'reports' || n.id === 'decision') && n.measured?.width)
+        .map((n) => ({ x: n.position.x, y: n.position.y, w: n.measured!.width!, h: n.measured!.height ?? 0 })),
+    );
+  }, [nodes]);
   const dragging = useRef(false);
   useEffect(() => {
     setNodes((prev) => {
@@ -474,7 +489,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1">
-    <Sidebar boardId={boardId} onPlace={(s) => placeSuggestion(s, viewCentre())} onShowProblem={() => frameNodes([PROBLEM_NODE_ID], 260, true)} />
+    <Sidebar boardId={boardId} onPlace={(s) => placeSuggestion(s, viewCentre())} onShowProblem={() => frameNodes([PROBLEM_NODE_ID], 260, true)} onShowReports={showSide ? () => frameNodes(['reports', 'decision'], 260) : undefined} />
     <div
       ref={wrapRef}
       className="relative min-h-0 min-w-0 flex-1"
@@ -552,7 +567,8 @@ function CanvasInner({ boardId }: { boardId: string }) {
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}
         attributionPosition="bottom-left"
-        className={cx(tool === 'hand' && 'cursor-grab', (tool === 'sticky' || tool === 'section') && '[&_.react-flow__pane]:cursor-crosshair')}
+        className="board-canvas"
+        data-placing={tool === 'sticky' || tool === 'section' || undefined}
         aria-label="Board canvas"
       >
         <Background variant={BackgroundVariant.Dots} gap={22} size={2.6} color="var(--color-dots)" />

@@ -1,4 +1,4 @@
-import { AiChat02Icon, ArrowRight01Icon, Attachment01Icon, BubbleChatIcon, Cancel01Icon, FullScreenIcon, MoreHorizontalIcon, ScanIcon, SidebarLeftIcon, SparklesIcon, Target02Icon } from '@hugeicons/core-free-icons';
+import { AiChat02Icon, ArrowRight01Icon, Attachment01Icon, BubbleChatIcon, Cancel01Icon, File02Icon, FullScreenIcon, MoreHorizontalIcon, ScanIcon, SidebarLeftIcon, Target02Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon, type HugeiconsIconProps } from '@hugeicons/react';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Menu } from '@base-ui/react/menu';
@@ -15,7 +15,8 @@ import { cx } from '../ui/cx.ts';
 import { removeMeetingChip } from '../lib/meeting.ts';
 import { MeetingChipOwner } from './MeetingContext.tsx';
 import { ContextComposer } from './ContextComposer.tsx';
-import { takeNotes } from './nodes.tsx';
+import { ReportsList, takeNotes } from './nodes.tsx';
+import { DecisionCard } from '../screens/DecisionCard.tsx';
 import { ProblemField } from './ProblemField.tsx';
 import { AgentPanel } from './AgentPanel.tsx';
 import { openPrivateCanvas, useCanvasLaunchBusy } from '../lib/private-canvas.ts';
@@ -33,14 +34,17 @@ import { refreshSessions, usePrivateSessions } from '../lib/sessions.ts';
   entry survive.
 */
 
-export type DockTab = 'board' | 'context' | 'ideas' | 'answer' | 'agent';
+export type DockTab = 'board' | 'context' | 'ideas' | 'answer' | 'agent' | 'reports';
 
 const PANELS: { id: DockTab; label: string; icon: HugeiconsIconProps['icon'] }[] = [
   { id: 'board', label: 'Problem', icon: ScanIcon },
   { id: 'context', label: 'Context', icon: Attachment01Icon },
   // One AI tab (user request, 25 Nov): ask for ideas, or tell it what to do with the board. It is the
   // agent panel, with the private idea cards inside. Its open state lives in src/lib/agent.ts.
-  { id: 'agent', label: 'Agent', icon: SparklesIcon },
+  // The chat icon the Agent panel's header already uses (user request, 6 Dec).
+  { id: 'agent', label: 'Agent', icon: AiChat02Icon },
+  // Reports and Decisions also live on the canvas; this tab reaches them from anywhere (user request, 6 Dec).
+  { id: 'reports', label: 'Reports and decisions', icon: File02Icon },
   { id: 'answer', label: 'Answer', icon: BubbleChatIcon },
 ];
 
@@ -163,10 +167,12 @@ export function SidebarRail({ tab, onSelect, controls }: { tab?: DockTab; onSele
   );
 }
 
-export function Sidebar({ boardId, onPlace, onShowProblem }: {
+export function Sidebar({ boardId, onPlace, onShowProblem, onShowReports }: {
   boardId: string;
   onPlace: (s: { id: string; text: string }) => void;
   onShowProblem: () => void;
+  /** Frames Reports and Decisions on the canvas. Absent while they are not on it. */
+  onShowReports?: () => void;
 }) {
   const dock = useStore((s) => s.dock);
   const open = useStore((s) => s.dockOpen);
@@ -239,6 +245,18 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
               </button>
             </Tooltip>
           )}
+          {tab === 'reports' && onShowReports && (
+            <Tooltip label="Find Reports and decisions on the board">
+              <button
+                type="button"
+                onClick={onShowReports}
+                aria-label="Find Reports and decisions on the board"
+                className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-3 hover:bg-surface-2 hover:text-ink"
+              >
+                <HugeiconsIcon icon={Target02Icon} aria-hidden size={16} strokeWidth={1.75} />
+              </button>
+            </Tooltip>
+          )}
           <Tooltip label="Fold the sidebar">
             <button
               type="button"
@@ -257,6 +275,12 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
         <div className={cx(body, tab !== 'context' && 'hidden')}>
           <ContextPanel boardId={boardId} />
         </div>
+        {tab === 'reports' && (
+          <div className={cx(body, 'flex flex-col gap-6')}>
+            <ReportsList heading="h3" />
+            <DecisionCard heading="h3" />
+          </div>
+        )}
         <div className={cx('dock-panel-content nowheel min-h-0 flex-1 flex-col', tab === 'agent' ? 'flex' : 'hidden')}>
           <AgentPanel boardId={boardId} onPlace={onPlace} />
         </div>

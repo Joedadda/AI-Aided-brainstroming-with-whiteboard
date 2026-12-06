@@ -4,7 +4,9 @@ import type { Segment } from './segment.ts';
 
 // Meeting addendum 7: checks after the draft parses. Pure, tested in draft.test.ts.
 
-export const CAPS = { sections: 6, perSection: 8, total: 25, minNotes: 3, decisions: 5, nextSteps: 40, moreTopics: 10, perTopic: 6 };
+// Safety limits only (6 Dec: "I don't want anything to be dropped"). A normal meeting stays well
+// under them, and anything past them moves to moreTopics, which keeps every note.
+export const CAPS = { sections: 12, perSection: 20, total: 150, minNotes: 3, decisions: 10 };
 
 /** Locked decisions in force as the prompt named them: per-call id (D1) and the real id. */
 export type KnownDecision = { id: string; realId: string; text: string };
@@ -70,7 +72,7 @@ export function checkDraft(d: MeetingDraftLooseT | MeetingDraft, segments: Segme
   });
   // 4. Empty sections go.
   sections = sections.filter((s) => s.notes.length > 0 && s.title.length > 0);
-  // 5. Caps: 6 sections, 8 a section, 25 in all, trimmed from the end of the longest sections.
+  // 5. Caps: 12 sections, 20 a section, 150 in all, trimmed from the end of the longest sections.
   // Nothing trimmed is lost (design review, 5 Dec): it moves to moreTopics, which the sheet offers.
   const spill: DraftTopic[] = sections.slice(CAPS.sections).map((s) => ({ title: s.title, notes: s.notes.map(plainNote) }));
   const spillTo = (title: string, n: { text: string; kind: NoteKind; sourceIds: string[] }) => {
@@ -92,7 +94,9 @@ export function checkDraft(d: MeetingDraftLooseT | MeetingDraft, segments: Segme
   if (total < CAPS.minNotes || sections.length < 1)
     throw new InvalidDraft(`Only ${total} usable notes were left after checking source ids and duplicates. Return at least ${CAPS.minNotes} notes, each with sourceIds that appear in the meeting.`);
   const title = cleanText(d.title).slice(0, 60);
-  const decisions = checkDecisions(d, sections, ids, known);
+  const { decisions, extra } = checkDecisions(d, sections, ids, known);
+  // Agreements past the decision cap stay in the draft as notes to choose from.
+  if (extra.length) spill.push({ title: 'More agreements', notes: extra.map((x) => ({ text: x.text, kind: 'idea' as const, sourceIds: x.sourceIds })) });
   return {
     title,
     problem: meetingProblem({ title, problem: cleanText(d.problem), sections }),
@@ -105,10 +109,10 @@ export function checkDraft(d: MeetingDraftLooseT | MeetingDraft, segments: Segme
 
 /**
  * Locked decisions PRD 9A: plain text, clamped (300 and 500), real source ids only (none left: dropped),
- * no duplicates in the draft or of a decision already in force, at most 5. sectionRef becomes an
+ * no duplicates in the draft or of a decision already in force, at most 10 (the rest come back as extra). sectionRef becomes an
  * index into the checked sections, or null.
  */
-function checkDecisions(d: MeetingDraftLooseT | MeetingDraft, sections: { title: string }[], ids: Set<string>, known: KnownDecision[]): DraftDecision[] {
+function checkDecisions(d: MeetingDraftLooseT | MeetingDraft, sections: { title: string }[], ids: Set<string>, known: KnownDecision[]): { decisions: DraftDecision[]; extra: DraftDecision[] } {
   const raw = ((d as MeetingDraftLooseT).decisions ?? []) as { text: string; reasons?: string; sourceIds?: string[]; sectionRef?: string | null; sectionIndex?: number | null; conflictsWith?: string | null; conflictLine?: string }[];
   const out: DraftDecision[] = [];
   for (const x of raw) {
@@ -127,7 +131,7 @@ function checkDecisions(d: MeetingDraftLooseT | MeetingDraft, sections: { title:
       ...filterConflict(x, known),
     });
   }
-  return out.slice(0, CAPS.decisions);
+  return { decisions: out.slice(0, CAPS.decisions), extra: out.slice(CAPS.decisions) };
 }
 
 const plainNote = (n: { text: string; kind: NoteKind; sourceIds: string[] }) => ({ text: n.text, kind: n.kind, sourceIds: n.sourceIds });
@@ -143,7 +147,7 @@ function checkSteps(d: MeetingDraftLooseT | MeetingDraft, ids: Set<string>): Dra
     const theme = cleanText(x.theme ?? '').replace(/[.:]+$/, '').slice(0, 40);
     out.push({ owner: cleanText(x.owner ?? '').slice(0, 40), text, sourceIds, ...(theme ? { theme } : {}) });
   }
-  return out.slice(0, CAPS.nextSteps);
+  return out;
 }
 
 /** Topics left out of the sections: merged by title, without repeats of anything already in the draft. */
@@ -160,10 +164,10 @@ function checkTopics(raw: DraftTopic[], ids: Set<string>, already: string[]): Dr
       if (!text || !sourceIds.length || seen.includes(norm(text))) continue;
       seen.push(norm(text));
       if (!topic) out.push((topic = { title, notes: [] }));
-      if (topic.notes.length < CAPS.perTopic) topic.notes.push({ text, kind: n.kind === 'question' && /[?？]/.test(text) ? 'question' : 'idea', sourceIds });
+      topic.notes.push({ text, kind: n.kind === 'question' && /[?？]/.test(text) ? 'question' : 'idea', sourceIds });
     }
   }
-  return out.slice(0, CAPS.moreTopics);
+  return out;
 }
 
 /** 7. Each note gets its source passages. Only ever sent to the owner. */

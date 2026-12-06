@@ -1,0 +1,75 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// User request, 6 Dec: placing a note between the sections and Reports must not push Reports and
+// Decisions to the right, and both are reachable from a sidebar tab.
+
+async function openExample(page: Page) {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Reports Tester');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'See a finished example' }).click();
+  await expect(page.locator('.react-flow__node[data-id="reports"]')).toBeVisible();
+}
+
+/** A node's box in canvas units, from its own position (unaffected by a zoom still animating). */
+const boxOf = (page: Page, id: string) =>
+  page.evaluate((id) => {
+    const el = document.querySelector(`.react-flow__node[data-id="${id}"]`) as HTMLElement;
+    const m = new DOMMatrix(getComputedStyle(el).transform);
+    return { x: Math.round(m.e), y: Math.round(m.f), w: el.offsetWidth, h: el.offsetHeight };
+  }, id);
+
+test('a note placed next to Reports leaves Reports and Decisions where they are', async ({ page }) => {
+  await openExample(page);
+  await page.getByRole('button', { name: 'Fit to content' }).click();
+  await page.waitForTimeout(700); // let the zoom finish before turning canvas units into screen points
+  const reports = await boxOf(page, 'reports');
+  const decision = await boxOf(page, 'decision');
+
+  // Place a note with the sticky tool just left of Reports, in the gap after the sections.
+  await page.getByRole('button', { name: 'Sticky note (S)', exact: true }).click();
+  const at = await page.evaluate(({ x, y }) => {
+    const m = new DOMMatrix(getComputedStyle(document.querySelector('.react-flow__viewport')!).transform);
+    return { x: x * m.a + m.e, y: y * m.a + m.f };
+  }, { x: reports.x - 60, y: reports.y + 200 });
+  const before = await page.locator('.react-flow__node-sticky').count();
+  await page.mouse.click(at.x, at.y);
+  const editor = page.getByRole('textbox', { name: 'Sticky note text' });
+  await editor.fill('A note beside Reports.');
+  await editor.press('Escape');
+  await expect(page.locator('.react-flow__node-sticky')).toHaveCount(before + 1);
+
+  expect(await boxOf(page, 'reports')).toMatchObject({ x: reports.x, y: reports.y });
+  expect(await boxOf(page, 'decision')).toMatchObject({ x: decision.x, y: decision.y });
+  // The new note was moved clear of Reports instead.
+  const note = await page.locator('.react-flow__node-sticky', { hasText: 'A note beside Reports.' }).getAttribute('data-id');
+  const n = await boxOf(page, note!);
+  const now = await boxOf(page, 'reports');
+  expect(n.x + n.w <= now.x || n.x >= now.x + now.w || n.y + n.h <= now.y || n.y >= now.y + now.h).toBe(true);
+
+  // Still there after a reload.
+  await page.reload();
+  await expect(page.locator('.react-flow__node[data-id="reports"]')).toBeVisible();
+  expect(await boxOf(page, 'reports')).toMatchObject({ x: reports.x, y: reports.y });
+});
+
+test('the sidebar tab shows Reports and Decisions and finds them on the board', async ({ page }) => {
+  await openExample(page);
+  const rail = page.getByRole('navigation', { name: 'Sidebar panels' });
+  await rail.getByRole('button', { name: 'Reports and decisions', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Reports and decisions' });
+  await expect(panel.getByRole('heading', { level: 3, name: /^Reports/ })).toBeVisible();
+  await expect(panel.getByRole('heading', { level: 3, name: /^Decisions/ })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /Approved report/ }).first()).toBeVisible();
+
+  // Headings keep unique ids now that the lists render twice.
+  const ids = await page.locator('[id]').evaluateAll((els) => els.map((e) => e.id));
+  expect(ids.length).toBe(new Set(ids).size);
+
+  await page.getByRole('button', { name: 'Find Reports and decisions on the board' }).click();
+  await expect(page.locator('.react-flow__node[data-id="reports"]')).toBeInViewport();
+
+  // A second click on the open tab folds the panel, as the other tabs do.
+  await rail.getByRole('button', { name: 'Reports and decisions', exact: true }).click();
+  await expect(panel).toBeHidden();
+});
