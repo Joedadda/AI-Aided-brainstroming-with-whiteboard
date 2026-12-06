@@ -1,7 +1,7 @@
 import { ArrowLeft01Icon, LockKeyholeIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import type { Decision } from '../../shared/decision-schema.ts';
+import { inForce, type Decision } from '../../shared/decision-schema.ts';
 import type { BoardDecision } from '../../shared/types.ts';
 import { LockDecision, LockGlyph, MeetingLine, ReportLinkList, lockedLine, reopenedLine, scopeOf } from '../canvas/LockPanel.tsx';
 import { board } from '../lib/board.ts';
@@ -36,7 +36,7 @@ export function DecisionCard() {
     );
   }
 
-  const count = decisions.filter((d) => d.status === 'locked').length;
+  const count = inForce(decisions).length;
   return (
     <section aria-labelledby="decision-heading">
       <div className="mb-3 flex items-center justify-between gap-2">

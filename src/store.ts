@@ -65,11 +65,12 @@ interface State {
   /** The sidebar panel is open beside the icon rail; closed leaves the rail only. */
   dockOpen: boolean;
   /** A starter card's choice for the Context box's kind label, read once by the box. */
-  contextPreset: 'meeting' | null;
   /** Meeting addendum: builds by source id, the open review sheet, and the "draft is ready" toast. */
   meetingBuilds: Record<string, MeetingBuild>;
   meetingSheet?: { sourceId: string; chipId: string };
   meetingToast?: { sourceId: string; chipId: string };
+  /** "Added 13 notes in 6 sections from the meeting. Undo" after placing a session. `title` is the board title it set, if any. */
+  placedToast?: { key: number; notes: number; sections: number; decisions: number; title: string | null };
   /** Bumped after a session lands, so owner chips re-read "Session built, N notes". */
   meetingTick: number;
 
@@ -107,10 +108,10 @@ export const initialBoardState = {
   opinion: null,
   dock: 'board' as State['dock'],
   dockOpen: true,
-  contextPreset: null as State['contextPreset'],
   meetingBuilds: {} as Record<string, MeetingBuild>,
   meetingSheet: undefined,
   meetingToast: undefined,
+  placedToast: undefined,
   meetingTick: 0,
 };
 

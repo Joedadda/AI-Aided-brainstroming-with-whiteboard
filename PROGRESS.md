@@ -1,8 +1,58 @@
-﻿# Progress log
+# Progress log
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated: Sun 6 Dec 2026 (meeting next steps split by theme; long sections grow sideways).
+Last updated: Sun 6 Dec 2026 (Board setup copy, title case, and spacing).
+
+## Board setup copy and spacing, Sun 6 Dec
+
+- Replaced the list and its explanation in `src/canvas/StarterContext.tsx` with the requested sentence. Notes, Links, Text Files, and Meeting Notes and Transcripts appear inline in title case. The two meeting formats share the existing meeting icon. The sentence spans two lines with more space between the lines, the icons and labels, and the action buttons. This update was scoped to the prototype.
+- TypeScript passed. Two focused offline Playwright checks verified the displayed copy, one meeting icon, and adding general text and a meeting through the shared field. Inspected the desktop screenshot at `backups/board-setup-verification/context-copy.png`. The live AI and full browser suite were outside these checks.
+
+## Board setup card in Figma, Sun 6 Dec
+
+- Removed the dotted underlines from the five context labels in `src/canvas/StarterContext.tsx`. Each label keeps its icon and medium font weight. A focused Chrome check verified the rendered labels and that Add context focuses the shared field. Screenshot: `backups/board-setup-verification/context-labels.png`.
+- Rebuilt the revised [Board setup card](https://www.figma.com/design/yLbYnYA5fEQu6VH0fCGK53/Final-Sprint?node-id=51-2) beside `12 Final Design` on the `DDS and Misc` page. The 560 px-wide frame uses editable Auto Layout, Inter text, and vector icons from the prototype. Verified the layer structure and inspected the Figma render. The Figma card is a static design.
+
+## Simplified section-lock form, Sun 6 Dec
+
+The user asked to remove **Why** and **Applies to** when locking a section. `src/canvas/LockPanel.tsx` now shows one text field from the section header lock button. The section title still prefills the editable decision, and the lock is scoped to that section automatically. Enter adds a line in the section form, and Ctrl/Cmd+Enter submits. The Decisions area and report form still offer **Why** and **Applies to**.
+
+TypeScript and all 96 unit tests passed. A focused offline Chrome check confirmed a single text field, blank-text validation, Cancel, line breaks, section-lock persistence after reload, Unlock, and the board-wide form's optional reason and scope. All three private chat context tests passed, including the live update of section decisions. Screenshot: `test-results/section-lock.png`. The report form was reviewed in code, and the full browser suite was outside these checks.
+
+## Context examples on the Board setup card, Sun 6 Dec
+
+The user asked for each accepted input to be easier to spot. `src/canvas/StarterContext.tsx` now shows Research notes, Links, Text files, Meeting notes, and Transcripts in a single list. Each label has a matching icon, medium text, and a dotted underline. The copy below the list explains that meeting notes and transcripts can draft a starting board for review. The single Add context button opens the shared field.
+
+- Updated the existing flow test in `e2e/sticky-note.spec.ts` to check the five labels. TypeScript and three focused offline Playwright checks passed. Chrome verified the icons and computed styles, the opening card at 1280 and 1000 px, focus in the shared field, text and meeting entry, and Skip persistence. Screenshot: `backups/board-setup-verification/context-examples.png`. The live AI and full browser suite were outside these checks.
+
+## Private chat context and selection, Sun 6 Dec
+
+Read AGENTS.md, PROGRESS.md and the private chat PRD. Implemented features A to D in Prototype. The user reaffirmed that every turn needs a progress entry.
+
+- Taking a different set of cards opens an anchored choice between adding to the existing session and starting a new one. Empty and identical picks reopen the current session. Cancel and Escape leave the session untouched. An explicit continue request starts fresh if its named session was closed while the choice was open.
+- The selected-cards strip is available in the full and compact explore chats. It uses the same saved cards as the session list, report and AI prompt. Per-turn focus stays separate and deleted cards drop out. The server reconciles reservation dots across all open sessions after opening, approving, closing or discarding a session.
+- The private chat shows decisions that affect its cards first, with a control for the rest. Both the board and chat count only locked decisions. The previous private-chat prompt cap was 20 locked decisions. The private chat now receives all locked decisions on the board.
+- Existing files were backed up under `backups/pre-private-chat-context-2026-12-06/`. No commit. The three optional items in the PRD are pending.
+- Typecheck, 96 unit tests and the final three private-chat Playwright tests passed. Playwright checked taking two cards, identical and empty selection, both session choices, cancellation by button, Escape and outside click, the strip while scrolling, reservation dots, turn focus, live deletion and a new decision from another profile. The decision-session test passed with no strip. The screenshots in `test-results/private-chat-context-final/` show the choice and both strip states.
+- The full offline Playwright suite passed 33 of 34 on isolated localhost ports. It caught a board-edit request that saved selected cards when opening the compact chat's first session. Board-edit requests now keep their scope for the plan only. The failed reword-and-undo test passed on rerun. Browser runs used mock AI. Live model behaviour was not checked.
+
+## One Context prompt in Board setup, Sun 6 Dec
+
+The opening card now has one **Add context** action. The copy names research notes, links, and text files as background, and explains that meeting notes or a transcript can draft the starting board. The action opens and focuses the shared Context field, where meeting detection and confirmation work as usual.
+
+- `src/canvas/StarterContext.tsx` hides the prompt after the first context item is added, the first sticky note is written, or the viewer selects Skip. The Context tab stays available in the sidebar. Previously skipping both context prompts still counts as a dismissal.
+- Removed the setup-only Meeting preset from `src/canvas/ContextComposer.tsx` and `src/store.ts`. Updated `DESIGN.md` and the Playwright tests in `e2e/sticky-note.spec.ts` and `e2e/meeting-steps.spec.ts`.
+- Checked with offline AI. TypeScript, 90 unit tests, and all 14 relevant Playwright tests passed in an isolated prototype snapshot. In the shared checkout, TypeScript passed and 12 browser tests passed on the first run. The meeting Undo and draft privacy tests passed on retry. Verified that general text and a meeting go through the same focused field, meeting notes populate the board after review, and Skip persists after reload. The desktop screenshot is in `backups/board-setup-verification/board-setup.png`. The console showed a missing favicon. The live AI and full browser suite were outside these checks.
+
+## Undo after adding a meeting, Sun 6 Dec
+
+User tested the themed next steps ("works fine") and reported: after Add to board, the toast's Undo does not work. Reproduced with a real click: the only toast was "AI named this board" (the meeting set the title); its Undo cleared the title, which reset `titleSource`, so the auto-title AI named the board again at once ("Ideas about about"), and the notes stayed.
+- **New toast** `PlacedToast` (`src/canvas/BoardCanvas.tsx`, store `placedToast`, set in `approveSession` in `src/lib/meeting.ts`): "Added N notes in M sections (and locked K decisions) from the meeting." with Undo and Close, 8 s, paused on hover or focus. Undo calls new `board.undoPlacement()` (`src/lib/board.ts`), which undoes the placement's own step (kept as `placedStep`) only if it is still the latest change; otherwise the toast says "Other changes came after it. Use Undo in the toolbar, or Ctrl+Z, to step back." One step takes back notes, sections, title, Problem and decisions.
+- **No duplicate title toast**: `BoardHeader.tsx` skips "AI named this board" when the title is the one the placed meeting set.
+- **Title Undo sticks**: `board.setTitle('', 'user')` now keeps `titleSource: 'user'`, so `claimTitle` refuses and the AI does not rename a board the person cleared. Reports and meetings still name an untitled board (they check only the title).
+- **Tests**: new e2e in `e2e/meeting-steps.spec.ts` (add a meeting, the Added toast shows, no AI-named toast, real click on Undo: no notes, no sections, empty title, still empty 1.5 s later). Typecheck; `npm test` 90/90. Serial run (own ports 5405) of meeting-steps, sticky-note, context-composer, private-report: 16 passed, 3 failed under load; sticky-note "Enter in a sticky note" and private-report "decision sessions stay private" then passed alone; private-report "sparkle popover" was failing before this change (other session's area).
+- **Not checked**: after Undo the meeting chip still says "Session built, N notes" (the server recorded the approval; Build again works); the "Other changes came after it" path by hand; the title toast Undo on a board named by the auto-title (code path only). Side note: a too-short meeting (under 30 words) shows the right error in the box; an earlier stuck "Reading the meeting…" in tests was my probe's short text, not a hang. Not committed.
 
 ## Meeting next steps split by theme, long sections grow sideways, Sun 6 Dec
 
@@ -1568,9 +1618,11 @@ TypeScript, the production bundle, and the diff check passed. Browser interactio
 
 ## Next steps
 
+- Private chat context (6 Dec): A to D verified with offline AI. The optional meeting-note copy, section Agent action and first-use hint remain open.
+
 - Agent reply formatting (6 Dec): findings 1, 2, 3 built. Next: try a few live questions to see the new reply shape from the real model; the user will bring the other session's card findings (finding 4) before we go further.
 - Sticky-note lists (6 Dec): re-run the full e2e suite while no other session is editing `server/` (random failures seen, see the private-report entry); decide if a small hint ("Ctrl+Enter to finish") is wanted in the note editor.
-- Context box (6 Dec): built, see top entry. Next: try the AI kind check live on a real long summary and a long article; decide whether the starter cards keep two separate cards now that one box takes both; commit.
+- Context box (6 Dec): the shared field and unified Board setup prompt are built. Next: try the AI kind check live on a long meeting summary and a long article, then commit.
 - Agent chat (6 Dec): add a search key to `.env` before the next user test; try the new reword step live (done offline only); run a live check of the search decision and queries; then commit. Details in the top entry.
 - Verify generated report and Problem copy on a live example when available. Observe the waiting and recovery experience during a user test. Leave model latency tuning outside the current design pass. The offline follow-up and browser results are near the top of this log.
 

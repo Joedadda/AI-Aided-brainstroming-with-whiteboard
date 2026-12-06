@@ -1,6 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog';
 import { useEffect, useRef, useState } from 'react';
-import { isEmptyReport, reportNotes, type ReportBody } from '../../shared/report-schema.ts';
+import { isEmptyReport, type ReportBody } from '../../shared/report-schema.ts';
+import { cardsInSession } from '../../shared/session-cards.ts';
 import type { Exploration } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { board } from '../lib/board.ts';
@@ -142,7 +143,6 @@ export function DraftSheet({
         editedAt: r.editedAt,
         cardNoteIds: r.noteIds,
       });
-      board.reserve(r.reservedNoteIds, false);
       useProfile.getState().markRead(r.reportId);
       useStore.setState({ justLanded: r.reportId });
       go({ name: 'board', boardId });
@@ -193,7 +193,7 @@ export function DraftSheet({
                     who={profile.name}
                     at={draft.createdAt}
                     edited={Boolean(draft.editedAt || draft.body.decision)}
-                    notes={draft.selectedNotes ?? reportNotes(ex.snapshot)}
+                    notes={draft.selectedNotes ?? cardsInSession(ex.snapshot)}
                     titleField={<TitleField value={editing.title} error={errors['report-title']} onChange={(v) => setEditing((e) => (e ? { ...e, title: v } : e))} />}
                   />
                   <ReportEditor value={editing} onChange={(fn) => setEditing((e) => (e ? fn(e) : e))} errors={errors} />

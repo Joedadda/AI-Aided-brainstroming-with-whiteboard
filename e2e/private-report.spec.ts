@@ -79,6 +79,7 @@ test('report decision sessions stay private to their owner', async ({ page, brow
   await page.getByRole('button', { name: 'Talk it through' }).click();
   const evidence = page.getByRole('region', { name: 'What the AI was given' });
   await expect(evidence.getByText(reportTitle, { exact: true })).toBeVisible();
+  await expect(page.getByTestId('selected-cards-bar')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Draft decision' })).toBeVisible();
   const sessionUrl = page.url();
   const sessionId = sessionUrl.split('/').at(-1)!;

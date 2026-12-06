@@ -1,8 +1,9 @@
+import { create } from 'zustand';
 import { AGENT_LIMITS } from '../../shared/agent-schema.ts';
+import type { PrivateSession } from '../../shared/types.ts';
 import { useStore } from '../store.ts';
 import { useAgent } from './agent.ts';
 import { api } from './api.ts';
-import { board } from './board.ts';
 import { useConversation } from './conversation.ts';
 import { getProfile } from './profile.ts';
 import { go, useRoute } from './router.ts';
@@ -10,6 +11,30 @@ import { animateSidebar } from './sidebar-motion.ts';
 import { refreshSessions } from './sessions.ts';
 
 const MESSAGE_BATCH = 6;
+type Mode = 'new' | 'continue';
+type SessionChoice = {
+  anchor: HTMLElement;
+  title: string;
+  count: number;
+  added: number;
+  selected: number;
+  finish: (mode?: Mode) => void;
+};
+
+export const useSessionChoice = create<{ choice: SessionChoice | null }>(() => ({ choice: null }));
+
+function chooseSession(anchor: HTMLElement, session: PrivateSession, added: number, selected: number) {
+  return new Promise<Mode | undefined>((resolve) => {
+    useSessionChoice.setState({ choice: {
+      anchor, title: session.title, count: session.count, added, selected,
+      finish: (mode) => {
+        useSessionChoice.setState({ choice: null });
+        if (!mode) requestAnimationFrame(() => anchor.focus({ preventScroll: true }));
+        resolve(mode);
+      },
+    } });
+  });
+}
 
 export function useCanvasLaunchBusy() {
   const agentBusy = useAgent((s) => s.openingCanvas || s.run?.status === 'running');
@@ -32,51 +57,66 @@ function discardSavedAgentMessages(ids: string[]) {
   useAgent.setState((s) => ({ log: s.log.filter((m) => !saved.has(m.id)) }));
 }
 
-/** Both board launchers resume the same saved conversation. */
 export async function openPrivateCanvas(
   boardId: string,
   ids: string[],
-  { fromOpinionId, expandSidebar = false }: { fromOpinionId?: string; expandSidebar?: boolean } = {},
+  { anchor, fromOpinionId, expandSidebar = false }: { anchor: HTMLElement; fromOpinionId?: string; expandSidebar?: boolean },
 ) {
   const state = useAgent.getState();
   const viewerId = getProfile()?.userId;
   if (state.openingCanvas || state.run?.status === 'running' || useConversation.getState().pending?.workspace === state.workspace) return;
-  const picked = useStore.getState().cards
-    .filter((c) => ids.includes(c.id) && c.text.trim())
-    .slice(0, AGENT_LIMITS.scopeNotes)
-    .map((c) => c.id);
+  const picked = [...new Set(ids)];
+  const stillHere = () => {
+    const route = useRoute.getState().route;
+    return route.name === 'board' && route.boardId === boardId &&
+      useAgent.getState().workspace === state.workspace && getProfile()?.userId === viewerId;
+  };
   useAgent.setState({ openingCanvas: true });
   try {
-    const unassigned = state.log.filter((m) => !m.explorationId);
-    const first = unassigned.slice(0, MESSAGE_BATCH);
-    const { explorationId, noteIds } = await api.openExploration(boardId, picked, first, fromOpinionId, state.activeCanvasId ?? undefined);
-    const remaining = [...unassigned.slice(MESSAGE_BATCH), ...state.log.filter((m) => m.explorationId === explorationId)];
-    await saveCanvasAgentMessages(explorationId, remaining);
-    // Prepare the real chat while the sidebar is still visible so the transition skips the loading screen.
+    // Refresh before deciding. A session can be closed or discarded in another tab.
+    const { sessions } = await api.sessions(boardId);
+    if (!stillHere() || !anchor.isConnected) return;
+    const open = sessions.filter((session) => session.kind === 'explore' && session.status !== 'locked');
+    const current = open.find((session) => session.id === state.activeCanvasId) ?? open[0];
+    const existing = new Set(current?.reservedNoteIds);
+    const added = picked.filter((id) => !existing.has(id)).length;
+    const valid = useStore.getState().cards.filter((card) => picked.includes(card.id) && card.text.trim());
+    const identical = added === 0 && existing.size === picked.length && valid.length === picked.length;
+    const reuse = current && !fromOpinionId && (!picked.length || identical);
+    let explorationId: string;
+    if (reuse) {
+      explorationId = current.id;
+    } else {
+      const mode = current ? await chooseSession(anchor, current, added, picked.length) : 'new';
+      if (!mode || !stillHere()) return;
+      if (!current && picked.length > AGENT_LIMITS.scopeNotes) {
+        throw new Error('Select up to ' + AGENT_LIMITS.scopeNotes + ' cards to start a private session.');
+      }
+      const preferred = mode === 'continue' ? current?.id : undefined;
+      const unassigned = state.log.filter((message) => !message.explorationId);
+      const first = unassigned.slice(0, MESSAGE_BATCH);
+      ({ explorationId } = await api.openExploration(boardId, picked.slice(0, AGENT_LIMITS.scopeNotes), first, fromOpinionId, preferred, mode));
+      if (!stillHere()) return;
+      discardSavedAgentMessages(first.map((message) => message.id));
+      const remaining = [...unassigned.slice(MESSAGE_BATCH), ...state.log.filter((message) => message.explorationId === explorationId)];
+      await saveCanvasAgentMessages(explorationId, remaining);
+      if (!stillHere()) return;
+      const run = useAgent.getState().run;
+      if (run && !run.explorationId) useAgent.setState({ run: { ...run, explorationId }, toast: false });
+    }
     const exploration = expandSidebar && viewerId ? await api.exploration(explorationId) : undefined;
     const handoff = viewerId && exploration ? { viewerId, exploration } : undefined;
-    const route = useRoute.getState().route;
-    if (useAgent.getState().workspace !== state.workspace || route.name !== 'board' || route.boardId !== boardId) return;
-    discardSavedAgentMessages(first.map((m) => m.id));
-    const run = useAgent.getState().run;
-    if (run && !run.explorationId) useAgent.setState({ run: { ...run, explorationId }, toast: false });
+    if (!stillHere()) return;
     useAgent.setState({ activeCanvasId: explorationId });
     void refreshSessions(boardId);
-    if (noteIds.length) board.reserve(noteIds, true);
     useStore.setState({ selected: [] });
     const navigate = () => {
-      const current = useRoute.getState().route;
-      if (current.name === 'board' && current.boardId === boardId && getProfile()?.userId === viewerId) {
-        go({ name: 'canvas', boardId, explorationId, handoff });
-      }
+      if (stillHere()) go({ name: 'canvas', boardId, explorationId, handoff });
     };
     if (handoff) animateSidebar(navigate);
     else navigate();
   } catch (e) {
-    const route = useRoute.getState().route;
-    if (useAgent.getState().workspace === state.workspace && route.name === 'board' && route.boardId === boardId) {
-      alert(e instanceof Error ? e.message : 'Could not open the private session.');
-    }
+    if (stillHere()) alert(e instanceof Error ? e.message : 'Could not open the private session.');
   } finally {
     if (useAgent.getState().workspace === state.workspace) useAgent.setState({ openingCanvas: false });
   }

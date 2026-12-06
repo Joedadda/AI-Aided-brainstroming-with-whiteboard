@@ -6,7 +6,6 @@ import { guessKind, KIND_CHECK_MIN, KIND_LABEL, type ContextKind } from '../../s
 import { api, ApiError } from '../lib/api.ts';
 import { board } from '../lib/board.ts';
 import { buildSession } from '../lib/meeting.ts';
-import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
@@ -33,8 +32,8 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
   const [fileNote, setFileNote] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  // The kind the person picked, from the label or the question. 'preset' came from a starter card.
-  const [chosen, setChosen] = useState<{ kind: ContextKind; from: 'you' | 'preset' } | null>(null);
+  // The kind the person picked, from the label or the question.
+  const [picked, setPicked] = useState<ContextKind | null>(null);
   // The AI's answer, kept with the text it was for.
   const [checked, setChecked] = useState<{ text: string; kind: ContextKind } | null>(null);
   const [checking, setChecking] = useState(false);
@@ -44,20 +43,10 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
   const [sendAfterAnswer, setSendAfterAnswer] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const yesRef = useRef<HTMLButtonElement>(null);
-  const preset = useStore((s) => s.contextPreset);
 
   const value = text.trim();
   const rules = useMemo(() => guessKind(value), [value]);
 
-  // A starter card's choice ("Add meeting context") counts as the person's, until a link is pasted.
-  useEffect(() => {
-    if (!preset) return;
-    setChosen({ kind: preset, from: 'preset' });
-    useStore.setState({ contextPreset: null });
-  }, [preset]);
-
-  const presetGivesWay = chosen?.from === 'preset' && rules.kind === 'link' && rules.sure;
-  const picked = chosen && !presetGivesWay ? chosen.kind : null;
   const guessed: ContextKind = rules.sure ? rules.kind : checked?.text === value ? checked.kind : rules.kind;
   const kind: ContextKind = picked ?? guessed;
   const needsAnswer = !picked && kind === 'meeting';
@@ -92,7 +81,7 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
     setText('');
     setName('');
     setFileNote('');
-    setChosen(null);
+    setPicked(null);
     setChecked(null);
     setAsking(false);
     setAskedFor('');
@@ -100,7 +89,7 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
   };
 
   const pick = (k: ContextKind) => {
-    setChosen({ kind: k, from: 'you' });
+    setPicked(k);
     setAsking(false);
     setAskedFor(value);
   };

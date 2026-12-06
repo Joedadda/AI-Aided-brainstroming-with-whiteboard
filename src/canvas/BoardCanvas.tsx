@@ -39,6 +39,7 @@ import { nodeTypes, noteByline, takeNotes } from './nodes.tsx';
 import { Toolbar, type Tool } from './Toolbar.tsx';
 import { MeetingSheet } from '../screens/MeetingSheet.tsx';
 import { openSheet } from '../lib/meeting.ts';
+import { PrivateSessionChoice } from './PrivateSessionChoice.tsx';
 import { useCanvasLaunchBusy } from '../lib/private-canvas.ts';
 
 
@@ -69,6 +70,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
   const lockToast = useStore((s) => s.lockToast);
   const decisionCount = useStore((s) => s.decisions.length);
   const meetingToast = useStore((s) => s.meetingToast);
+  const placedToast = useStore((s) => s.placedToast);
   const problemPosition = useStore((s) => s.problemPosition);
   const me = useProfile((s) => s.profile!.userId);
 
@@ -589,12 +591,13 @@ function CanvasInner({ boardId }: { boardId: string }) {
               {unlockSelection ? <UnlockGlyph className="size-4" /> : <LockGlyph className="size-4" />}
               {unlockSelection ? 'Unlock' : 'Lock'}
             </Button>
-            <Button variant="primary" size="sm" disabled={takeable.length === 0 || canvasLaunchBusy} onClick={() => void takeNotes(takeable.map((c) => c.id))}>
+            <Button variant="primary" size="sm" disabled={takeable.length === 0} aria-disabled={canvasLaunchBusy} onClick={(event) => void takeNotes(takeable.map((c) => c.id), event.currentTarget)}>
               Explore privately
             </Button>
           </div>
         </NodeToolbar>
 
+        <PrivateSessionChoice />
         <Panel position="bottom-center" className="!mb-5">
           <Toolbar tool={tool} noteColor={nextColor} onChange={setTool} />
           <p className="sr-only" aria-live="polite">
@@ -621,6 +624,11 @@ function CanvasInner({ boardId }: { boardId: string }) {
         {/* Above the toolbar row (56 px bar + 20 px margin), so a wide toast never runs under it. */}
         <Panel position="bottom-left" className="pointer-events-none !mb-[88px] !ml-5 flex flex-col items-start gap-2">
           <AnimatePresence initial={false}>
+            {placedToast && (
+              <ToastMotion key={`placed-${placedToast.key}`}>
+                <PlacedToast notes={placedToast.notes} sections={placedToast.sections} decisions={placedToast.decisions} />
+              </ToastMotion>
+            )}
             {titleToast && (
               <ToastMotion key={`title-${titleToast}`}>
                 <TitleToast title={titleToast} />
@@ -766,6 +774,56 @@ function TitleToast({ title }: { title: string }) {
       >
         Undo
       </button>
+      <button type="button" aria-label="Close" onClick={close} className="pressable key-quiet key-dark-quiet flex size-7 shrink-0 items-center justify-center rounded-[7px] text-white/70 hover:text-white">
+        <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * After a meeting session lands (user, 6 Dec: the only toast was "AI named this board", whose Undo
+ * cleared the title and the AI named it again). Says what was added; Undo takes all of it back in
+ * one step: notes, sections, title, Problem and decisions. Same timing as the title toast.
+ */
+function PlacedToast({ notes, sections, decisions }: { notes: number; sections: number; decisions: number }) {
+  const close = () => useStore.setState({ placedToast: undefined });
+  const [held, setHeld] = useState(false);
+  const [stale, setStale] = useState(false);
+  useEffect(() => {
+    if (held) return;
+    const t = window.setTimeout(close, TITLE_TOAST_MS);
+    return () => window.clearTimeout(t);
+  }, [held]);
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  return (
+    <div
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setHeld(false);
+      }}
+      role="status"
+      className="flex w-max max-w-[min(640px,calc(100vw-40px))] items-center gap-3 rounded-[13px] border border-line bg-ink py-1.5 pr-1.5 pl-4 text-[13px] text-white shadow-raised"
+    >
+      <span className="min-w-0">
+        {stale
+          ? 'Other changes came after it. Use Undo in the toolbar, or Ctrl+Z, to step back.'
+          : `Added ${plural(notes, 'note')} in ${plural(sections, 'section')}${decisions ? ` and locked ${plural(decisions, 'decision')}` : ''} from the meeting.`}
+      </span>
+      {!stale && (
+        <button
+          type="button"
+          onClick={() => {
+            if (board.undoPlacement()) close();
+            else setStale(true);
+          }}
+          className="pressable key-dark h-7 shrink-0 rounded-[7px] bg-white/15 px-2.5 font-medium hover:bg-white/25"
+        >
+          Undo
+        </button>
+      )}
       <button type="button" aria-label="Close" onClick={close} className="pressable key-quiet key-dark-quiet flex size-7 shrink-0 items-center justify-center rounded-[7px] text-white/70 hover:text-white">
         <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
       </button>

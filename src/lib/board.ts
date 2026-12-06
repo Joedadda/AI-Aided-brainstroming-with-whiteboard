@@ -16,6 +16,8 @@ const LOCAL = Symbol('local-edit');
 let doc: Y.Doc | null = null;
 let provider: HocuspocusProvider | null = null;
 let undo: Y.UndoManager | null = null;
+/** The undo step of the last placed meeting session, for the "Added ..." toast's Undo (6 Dec). */
+let placedStep: unknown = null;
 let currentId: string | null = null;
 let frame = 0;
 
@@ -319,7 +321,8 @@ export const board = {
     tx((d) => {
       const m = parts(d).meta;
       m.set('title', title.trim());
-      m.set('titleSource', title.trim() ? source : null);
+      // A title cleared by the person stays cleared: 'user' with no title stops the AI naming it again (6 Dec).
+      m.set('titleSource', title.trim() || source === 'user' ? source : null);
     });
   },
 
@@ -489,6 +492,7 @@ export const board = {
       }
     });
     undo.stopCapturing();
+    placedStep = undo.undoStack[undo.undoStack.length - 1] ?? null;
     return { ids, bounds: laid.bounds, titleUsed, problemUsed, decisionCount, noteCount: laid.sections.reduce((a, x) => a + x.notes.length, 0), sectionCount: laid.sections.length };
   },
 
@@ -583,6 +587,16 @@ export const board = {
     return { downgraded };
   },
 
+  /**
+   * Takes back the last placed meeting session, only if it is still the latest change: Y.UndoManager
+   * can only undo the top step, and undoing someone's later edit by mistake would be worse.
+   */
+  undoPlacement() {
+    if (!undo || !placedStep || undo.undoStack[undo.undoStack.length - 1] !== placedStep) return false;
+    undo.undo();
+    placedStep = null;
+    return true;
+  },
   undo() {
     undo?.undo();
     useStore.setState({ deletedLabel: undefined });

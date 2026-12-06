@@ -1,28 +1,32 @@
 import { expect, test } from '@playwright/test';
 import type { MeetingDraftView } from '../shared/meeting-schema.ts';
 
-test('blank board offers both context sources and a meeting fills the Problem', async ({ page }) => {
+test('blank board adds general context and a meeting from the same field', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Facilitator');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
 
-  const meeting = page.getByRole('region', { name: 'Add meeting context' });
-  const other = page.getByRole('region', { name: 'Add other context' });
-  await expect(meeting).toBeInViewport();
-  await expect(other).toBeInViewport();
-  await other.getByRole('button', { name: 'Add other context' }).click();
-  await expect(page.getByRole('textbox', { name: 'Add context' })).toBeVisible();
-  await other.getByRole('button', { name: 'Skip other context' }).click();
-  await expect(other).toHaveCount(0);
-  await meeting.getByRole('button', { name: 'Add meeting context' }).click();
-  await page.getByRole('textbox', { name: 'Add context' }).fill([
+  const setup = page.getByRole('region', { name: 'Board setup' });
+  const context = setup.getByRole('region', { name: 'Context', exact: true });
+  await expect(context).toBeInViewport();
+  await expect(context).toContainText('Add Notes, Links, and Text Files, or build out a board from Meeting Notes and Transcripts.');
+  await expect(context.getByText('Meeting Notes and Transcripts', { exact: true }).locator('svg')).toHaveCount(1);
+  await context.getByRole('button', { name: 'Add context', exact: true }).click();
+  const box = page.getByRole('textbox', { name: 'Add context' });
+  await expect(box).toBeFocused();
+  await box.fill('Research shows people missed the onboarding tooltip.');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Pasted text, added by you' })).toBeVisible();
+  await expect(context).toHaveCount(0);
+  await box.fill([
     'WEBVTT',
     '00:00.000 --> 00:06.000\n<v Mira>The critique focused on the onboarding screen and the labels used on its first two steps.',
     '00:06.000 --> 00:12.000\n<v Dev>The progress indicator is too subtle and people missed the step count when reviewing the prototype.',
     '00:12.000 --> 00:18.000\n<v Mira>We also noticed the primary action and the skip link are hard to distinguish at a glance.',
     '00:18.000 --> 00:24.000\n<v Dev>The welcome headline is clear. Mira will revise the skip link by Friday.',
   ].join('\n\n'));
+  await page.getByRole('button', { name: 'Yes, a meeting' }).click();
   await page.getByRole('button', { name: 'Add and build notes' }).click();
   await page.getByRole('button', { name: 'Review', exact: true }).click();
   const proposed = page.getByRole('textbox', { name: 'Problem statement' });
@@ -32,7 +36,6 @@ test('blank board offers both context sources and a meeting fills the Problem', 
   await page.getByRole('button', { name: 'Add to board' }).click();
   await expect(page.locator('#problem-field')).toHaveValue(question);
   await expect(page.getByText('Mira: revise the skip link by Friday.', { exact: true })).toBeVisible();
-  await expect(meeting).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+z');
   await expect(page.locator('#problem-field')).toBeEmpty();
   await expect(page.locator('.sticky-note')).toHaveCount(0);
@@ -59,12 +62,14 @@ test('an owner can review extra meeting points by keyboard and the draft stays p
   await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Meeting Owner');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
-  await page.getByRole('button', { name: 'Add meeting context', exact: true }).click();
+  await page.getByRole('button', { name: 'Add context', exact: true }).click();
   await page.getByRole('textbox', { name: 'Add context' }).fill([
     'The onboarding team wants to know whether people see the current skip link.',
     'The existing progress counter is visible on the welcome screen only.',
     'The next test will use the existing onboarding screens and new participants.',
   ].map((line) => `- ${line}`).join('\n'));
+  await page.getByRole('button', { name: /^Kind: Text/ }).click();
+  await page.getByRole('menuitem', { name: 'Meeting' }).click();
   await page.getByRole('button', { name: 'Add and build notes' }).click();
   const review = page.getByRole('button', { name: 'Review', exact: true });
   await review.press('Enter');
@@ -109,15 +114,13 @@ test('an owner can review extra meeting points by keyboard and the draft stays p
   }
 });
 
-test('the first written note clears the blank-board context prompts', async ({ page }) => {
+test('the first written note clears the blank-board context prompt', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Note Editor');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
-  const meeting = page.getByRole('region', { name: 'Add meeting context' });
-  const other = page.getByRole('region', { name: 'Add other context' });
-  await expect(meeting).toBeVisible();
-  await expect(other).toBeVisible();
+  const context = page.getByRole('region', { name: 'Board setup' }).getByRole('region', { name: 'Context', exact: true });
+  await expect(context).toBeVisible();
   await page.locator('#board-panel').getByRole('heading', { name: 'Problem', exact: true }).click();
   await page.keyboard.press('s');
   await page.keyboard.press('Enter');
@@ -127,13 +130,27 @@ test('the first written note clears the blank-board context prompts', async ({ p
   const paper = await page.locator('.sticky-note').getAttribute('data-color');
   await expect(page.getByRole('button', { name: 'Sticky note (S)', exact: true }).locator('svg path').first())
     .toHaveAttribute('fill', `var(--color-paper-${paper})`);
-  await expect(meeting).toHaveCount(0);
-  await expect(other).toHaveCount(0);
+  await expect(context).toHaveCount(0);
   await expect(page.locator('#problem-field')).toBeVisible();
   await page.reload();
   await expect(page.locator('#problem-field')).toBeVisible();
-  await expect(meeting).toHaveCount(0);
-  await expect(other).toHaveCount(0);
+  await expect(context).toHaveCount(0);
+});
+
+test('skipping the setup prompt keeps context available in the sidebar', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Board Owner');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'Start a new board' }).click();
+
+  const context = page.getByRole('region', { name: 'Board setup' }).getByRole('region', { name: 'Context', exact: true });
+  await context.getByRole('button', { name: 'Skip context' }).click();
+  await expect(context).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Board setup' })).toBeVisible();
+  await expect(context).toHaveCount(0);
+  await page.getByRole('button', { name: /^Context(?:,|$)/ }).click();
+  await expect(page.getByRole('textbox', { name: 'Add context' })).toBeVisible();
 });
 
 test('the selection toolbar locks and unlocks the same note', async ({ page }) => {

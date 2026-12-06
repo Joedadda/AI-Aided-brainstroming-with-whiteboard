@@ -41,7 +41,9 @@ export function BoardTitle({ boardId }: { boardId: string }) {
     const before = prevTitle.current?.boardId === boardId ? prevTitle.current.title : null;
     prevTitle.current = { boardId, title: meta.title };
     if (before === null) return; // first sync of this board: an existing title is not news
-    if (!before && meta.title && meta.titleSource === 'ai') useStore.setState({ titleToast: meta.title });
+    // A title that came with a placed meeting is announced by that toast, whose Undo takes it back too.
+    const fromMeeting = useStore.getState().placedToast?.title === meta.title;
+    if (!before && meta.title && meta.titleSource === 'ai' && !fromMeeting) useStore.setState({ titleToast: meta.title });
     else if (before !== meta.title) useStore.setState({ titleToast: undefined });
   }, [synced, boardId, meta.title, meta.titleSource]);
 

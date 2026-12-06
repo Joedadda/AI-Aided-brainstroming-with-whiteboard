@@ -145,8 +145,8 @@ export const api = {
 
   myExplorations: (boardId: string) =>
     call<{ explorations: { id: string; status: string; noteCount: number; messageCount: number; createdAt: number }[] }>('GET', `/api/boards/${boardId}/explorations`),
-  openExploration: (boardId: string, noteIds: string[], messages: Exploration['messages'], fromOpinionId?: string, explorationId?: string) =>
-    call<{ explorationId: string; noteIds: string[] }>('POST', '/api/explorations', { boardId, noteIds, messages, fromOpinionId, explorationId }),
+  openExploration: (boardId: string, noteIds: string[], messages: Exploration['messages'], fromOpinionId?: string, explorationId?: string, mode?: 'new' | 'continue') =>
+    call<{ explorationId: string; noteIds: string[]; reservedCount: number }>('POST', '/api/explorations', { boardId, noteIds, messages, fromOpinionId, explorationId, mode }),
   exploration: (id: string) => call<Exploration>('GET', `/api/explorations/${id}`),
   saveAgentMessages: (id: string, messages: Exploration['messages']) =>
     call<{ messages: Exploration['messages'] }>('POST', `/api/explorations/${id}/agent-messages`, messages),

@@ -226,9 +226,13 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
             <Tooltip label="Open private session">
               <button
                 type="button"
-                onClick={() => void openPrivateCanvas(boardId, useStore.getState().selected, { expandSidebar: true })}
+                onClick={(event) => {
+                  const { cards, selected } = useStore.getState();
+                  const picked = cards.filter((card) => selected.includes(card.id)).map(({ id }) => id);
+                  void openPrivateCanvas(boardId, picked, { anchor: event.currentTarget, expandSidebar: true });
+                }}
                 aria-label="Open private session"
-                disabled={canvasLaunchBusy}
+                aria-disabled={canvasLaunchBusy}
                 className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-3 hover:bg-surface-2 hover:text-ink disabled:opacity-50"
               >
                 <HugeiconsIcon icon={FullScreenIcon} aria-hidden size={18} strokeWidth={1.5} />
@@ -271,6 +275,8 @@ export function Sidebar({ boardId, onPlace, onShowProblem }: {
 function BoardPanel({ boardId }: { boardId: string }) {
   const sessions = usePrivateSessions(boardId);
   const cards = useStore((s) => s.cards);
+  const synced = useStore((s) => s.synced);
+  const liveIds = useMemo(() => new Set(cards.map(({ id }) => id)), [cards]);
   const me = useProfile((s) => s.profile!.userId);
   const [error, setError] = useState('');
   const discard = async (id: string) => {
@@ -323,7 +329,9 @@ function BoardPanel({ boardId }: { boardId: string }) {
           </p>
         ) : (
           <ul className="flex flex-col gap-0.5">
-            {sessions.map((c) => (
+            {sessions.map((c) => {
+              const count = synced && c.reservedNoteIds ? c.reservedNoteIds.filter((id) => liveIds.has(id)).length : c.count;
+              return (
               <li key={c.id} className="flex items-start rounded-[8px] hover:bg-surface-2">
                 <button
                   type="button"
@@ -336,7 +344,7 @@ function BoardPanel({ boardId }: { boardId: string }) {
                   </span>
                   <span className="w-full truncate text-[13px] font-medium">{c.title}</span>
                   <span className="text-[12px] text-ink-3">
-                    {c.count} {c.kind === 'decide' ? 'report' : 'note'}{c.count === 1 ? '' : 's'}
+                    {count} {c.kind === 'decide' ? 'report' : 'card'}{count === 1 ? '' : 's'}
                     {' · '}
                     <time dateTime={new Date(c.lastUsedAt).toISOString()}>{new Date(c.lastUsedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
                   </span>
@@ -354,7 +362,8 @@ function BoardPanel({ boardId }: { boardId: string }) {
                   </Menu.Portal>
                 </Menu.Root>
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>
@@ -550,7 +559,7 @@ function AnswerPanel() {
           <Button size="sm" onClick={saveAsNote}>
             Save as note
           </Button>
-          <Button size="sm" variant="primary" disabled={canvasLaunchBusy} onClick={() => void takeNotes(o.noteIds, o.opinionId)}>
+          <Button size="sm" variant="primary" aria-disabled={canvasLaunchBusy} onClick={(event) => void takeNotes(o.noteIds, event.currentTarget, o.opinionId)}>
             Take these into a private session
           </Button>
           <Button size="sm" variant="ghost" onClick={() => useStore.setState({ opinion: null, dock: 'ideas', highlight: [] })}>

@@ -1,5 +1,5 @@
 import type { Snapshot } from '../shared/types.ts';
-import { reportNotes } from '../shared/report-schema.ts';
+import { cardsForTurn, cardsInSession } from '../shared/session-cards.ts';
 import type { Segment } from './meeting/segment.ts';
 
 // System prompts (Build PRD 13.3). The rules and the context always come first and stay
@@ -90,8 +90,8 @@ export function webBlock(results: { title: string; url: string; snippet: string 
 
 /** Private canvas context: the snapshot taken when the notes were taken. */
 export function snapshotBlock(s: Snapshot) {
-  const explicit = new Set(s.reservedNoteIds ?? s.notes.map((n) => n.id));
-  const notes = s.notes.map((n, i) => `<note n="${i + 1}" author="${esc(n.author)}" selected="${explicit.has(n.id)}">${esc(n.text)}</note>`).join('\n');
+  const explicit = new Set(s.focusedNotes?.map((n) => n.id) ?? s.reservedNoteIds ?? []);
+  const notes = cardsForTurn(s).map((n, i) => `<note n="${i + 1}" author="${esc(n.author)}" selected="${explicit.has(n.id)}">${esc(n.text)}</note>`).join('\n');
   const shared = s.chips.filter((c) => !c.private);
   const mine = s.chips.filter((c) => c.private);
   const chips = shared.map((c) => `<chip title="${esc(c.title)}" source="${esc(c.source.slice(0, 200))}">${esc(c.summary)}</chip>`).join('\n');
@@ -199,7 +199,7 @@ Respond as JSON matching the schema.
 
 <context>
 Selected notes, for reference only:
-${reportNotes(s).map((n) => `<note author="${esc(n.author)}">${esc(n.text)}</note>`).join('\n') || '(none)'}
+${cardsInSession(s).map((n) => `<note author="${esc(n.author)}">${esc(n.text)}</note>`).join('\n') || '(none)'}
 </context>`,
 };
 

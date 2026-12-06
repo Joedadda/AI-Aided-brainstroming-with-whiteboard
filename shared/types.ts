@@ -168,7 +168,7 @@ export interface Snapshot {
   chips: SnapshotChip[];
   /** Cards explicitly taken into the conversation, as distinct from background notes. */
   reservedNoteIds?: string[];
-  /** Cards explicitly selected for a chat turn or Agent request, without a reservation. */
+  /** Extra cards provided to the prompt for the current turn only. */
   focusedNotes?: SnapshotNote[];
 }
 
@@ -219,6 +219,7 @@ export interface PrivateSession {
   kind: Exploration['kind'];
   title: string;
   count: number;
+  reservedNoteIds?: string[];
   lastUsedAt: number;
   status: 'open' | 'draft' | 'locked';
 }

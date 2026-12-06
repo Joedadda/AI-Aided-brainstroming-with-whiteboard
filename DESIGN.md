@@ -4,7 +4,7 @@
 
 - Use a white shell and a coloured icon or heading for repeated user-created cards, including ideas, notes, clusters, and saved context.
 - Reserve the soft tinted shell and white inset panel for setup, Agent answers, approvals, and feedback that requires attention.
-- Treat blank-board setup as one card because Problem, the two context options, and the sidebar hint belong to the same opening section. Use internal dividers to group them.
+- Keep Problem and Context in one blank-board setup card. Use one Add context action for background material and meeting notes, with a hint that the same input is available in the sidebar.
 - New sticky notes default to white. Amber, Lilac, Sky, and Mint are optional papers with their own byline colours. Keep saved note colour keys stable.
 
 ## Icons

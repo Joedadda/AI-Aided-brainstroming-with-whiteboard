@@ -6,7 +6,6 @@ import { AiError, checkLimit, json, type Msg } from '../ai.ts';
 import { newId, requireUser } from '../auth.ts';
 import { boardDoc } from '../collab.ts';
 import { q } from '../db.ts';
-import { rememberFocusedNotes } from '../exploration-notes.ts';
 import { InvalidPlan, checkPlan, mergeIdeas } from './checks.ts';
 import { buildAgentContext, type AgentContext } from './context.ts';
 import { agentMock, ideasMock } from './mock.ts';
@@ -152,10 +151,6 @@ agentRouter.post('/api/boards/:boardId/agent', requireUser, async (req: Request,
     }
 
     q.run('UPDATE agent_runs SET plan_json = ?, status = ?, refinements = refinements + ? WHERE id = ?', JSON.stringify({ plan }), 'planned', refining ? 1 : 0, runId);
-    if (session && body.selectedNoteIds.length) {
-      const selected = new Set(body.selectedNoteIds);
-      rememberFocusedNotes(session.id, c.notes.filter((n) => selected.has(n.id)));
-    }
     send('plan', { runId, plan });
 
     // 6.4: ideas from up to three angles in parallel, each streamed as it lands.

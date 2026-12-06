@@ -10,7 +10,7 @@ import { closeAgent, discardRun, openAgent, setCanvasDraft, useAgent } from '../
 import { ApiError, api } from '../lib/api.ts';
 import { useConversation } from '../lib/conversation.ts';
 import { go } from '../lib/router.ts';
-import { refreshSessions } from '../lib/sessions.ts';
+import { refreshSessions, useSessionCards } from '../lib/sessions.ts';
 import { animateSidebar } from '../lib/sidebar-motion.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
@@ -86,6 +86,8 @@ export function Canvas({ boardId, explorationId, initialExploration, reviewRepor
 
 function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex: Exploration; setEx: (fn: (e: Exploration | null) => Exploration | null) => void; reviewReport: boolean }) {
   const deciding = ex.kind === 'decide';
+  const sessionCards = useSessionCards(ex.snapshot);
+  const selectedCards = ex.snapshot.reservedNoteIds ? sessionCards : null;
   const [sheetOpen, setSheetOpen] = useState(false);
   const [drafting, setDrafting] = useState(false);
   const [draftError, setDraftError] = useState<string | undefined>();
@@ -208,7 +210,7 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
 
       <div className="flex min-h-0 flex-1">
         <section aria-label="Chat with the AI" className="flex min-w-0 flex-1 flex-col">
-          {!deciding && <SelectedCardsBar snapshot={ex.snapshot} />}
+          {!deciding && <SelectedCardsBar cards={selectedCards} />}
           <AgentChat
             boardId={boardId}
             ex={ex}
@@ -218,7 +220,7 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
             onRequestReport={deciding ? undefined : () => onMakeReport(true)}
             intro={(
               <>
-                <LockedBlock boardId={boardId} seen={seen} />
+                <LockedBlock boardId={boardId} seen={seen} cards={deciding ? null : selectedCards} />
                 {deciding && (
                   <section aria-label="What the AI was given" className="flex flex-col gap-2">
                     <h2 className="text-[13px] font-semibold">What the AI was given</h2>

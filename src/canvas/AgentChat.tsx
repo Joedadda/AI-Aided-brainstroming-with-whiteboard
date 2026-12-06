@@ -1,4 +1,4 @@
-import { Alert02Icon, ArrowUp02Icon } from '@hugeicons/core-free-icons';
+import { Alert02Icon, ArrowUp02Icon, SparklesIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AGENT_LIMITS } from '../../shared/agent-schema.ts';
@@ -171,14 +171,15 @@ export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = fals
 }
 
 export function AgentChat({
-  boardId, ex, setEx, resolve, scopeNoteIds, intro, footer, run, busy, loading, compact, onPlace, focusTick, onRequestReport,
+  boardId, ex, setEx, resolve, scopeNoteIds, header, intro, footer, run, busy, loading, compact, onPlace, focusTick, onRequestReport,
 }: {
   boardId: string;
   ex: Exploration | null;
   setEx: UpdateConversation;
-  resolve?: () => Promise<Exploration>;
+  resolve?: (noteIds: string[]) => Promise<Exploration>;
   scopeNoteIds?: string[];
   intro?: ReactNode;
+  header?: ReactNode;
   footer?: ReactNode;
   run: AgentRun | null;
   busy: boolean;
@@ -281,7 +282,8 @@ export function AgentChat({
     const target = async () => {
       if (ex) return ex;
       if (!resolve) throw new Error('Could not open this conversation.');
-      return resolve();
+      // A board edit uses its own selection without taking cards into the session.
+      return resolve(plan ? [] : selectedNoteIds ?? []);
     };
     setLocalError('');
     if (!handedOffNoteIds && value === draft) setDraft('');
@@ -319,6 +321,7 @@ export function AgentChat({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {header}
       <ScrollArea
         ref={viewport}
         className="flex-1"
@@ -341,7 +344,16 @@ export function AgentChat({
                     <ReplyText text={pending.partial} className="[overflow-wrap:anywhere]" />
                     {pending.sources?.length ? <Sources sources={pending.sources} /> : null}
                   </div>
-                ) : <p role="status" className="text-[13px] text-ink-3">{pending.searching?.length ? `Searching the web for “${pending.searching.join('” and “')}”…` : pending.sources ? 'Reading the results…' : 'Thinking…'}</p>}
+                ) : pending.searching?.length || pending.sources ? (
+                  <p role="status" className="text-[13px] text-ink-3">
+                    {pending.searching?.length ? `Searching the web for “${pending.searching.join('” and “')}”…` : 'Reading the results…'}
+                  </p>
+                ) : (
+                  <p role="status" className="agent-thinking">
+                    <HugeiconsIcon icon={SparklesIcon} aria-hidden size={16} className="motion-safe:animate-[spin_2.4s_linear_infinite]" />
+                    Thinking…
+                  </p>
+                )}
               </>
             )}
           </div>

@@ -62,7 +62,11 @@ export function approveSession(sourceId: string, chipId: string, draftId: string
   const placed = board.placeSession(approved, chipId, viewCentre);
   if (!placed) return null;
   setBuild(sourceId, null);
-  useStore.setState({ meetingSheet: undefined, meetingToast: undefined });
+  useStore.setState({
+    meetingSheet: undefined,
+    meetingToast: undefined,
+    placedToast: { key: Date.now(), notes: placed.noteCount, sections: placed.sectionCount, decisions: placed.decisionCount, title: placed.titleUsed ? approved.title.trim() : null },
+  });
   const body = { noteCount: placed.noteCount, sectionCount: placed.sectionCount, titleUsed: placed.titleUsed, problemUsed: placed.problemUsed };
   const tick = () => useStore.setState((s) => ({ meetingTick: s.meetingTick + 1 }));
   api

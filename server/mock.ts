@@ -1,4 +1,5 @@
 import type { ReportBody, Snapshot } from '../shared/types.ts';
+import { cardsForTurn } from '../shared/session-cards.ts';
 import type { BoardContext } from './prompts.ts';
 
 // Canned replies for offline demos (no SARVAM_API_KEY, or MOCK_AI=1).
@@ -144,7 +145,7 @@ export const mock = {
       const summaries = s.reports.map(({ body }) => `${body.title}: ${body.summary}`).join('\n\n');
       return `${summaries}\n\nWhich tradeoff should the decision prioritize, and what evidence would change your mind?`;
     }
-    const [a, b, c] = s.notes;
+    const [a, b, c] = cardsForTurn(s);
     const first = a ? q(a.text) : 'the first note';
     const second = b ? q(b.text) : 'the second note';
     const own = s.chips.filter((x) => x.private && !x.unread && x.type === 'text').flatMap((x) => factsIn(x.source));

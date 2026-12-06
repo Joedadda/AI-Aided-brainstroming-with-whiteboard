@@ -392,7 +392,7 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
                 <LockGlyph className="size-4" />
               </LockDecision>
             )}
-            <Button variant="primary" size="sm" className="nodrag" disabled={memberIds.length === 0 || canvasLaunchBusy} onClick={() => void takeNotes(memberIds)}>
+            <Button variant="primary" size="sm" className="nodrag" disabled={memberIds.length === 0} aria-disabled={canvasLaunchBusy} onClick={(event) => void takeNotes(memberIds, event.currentTarget)}>
               Take section with you
               <span className="tabular-nums opacity-80">{memberIds.length}</span>
             </Button>
@@ -404,12 +404,10 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
 }
 
 /** "Take cards with you" (PC-1): the server snapshots the notes, then they get this person's reservation dot. */
-export async function takeNotes(ids: string[], fromOpinionId?: string) {
-  const s = useStore.getState();
-  const boardId = s.boardId;
-  const pick = s.cards.filter((c) => ids.includes(c.id) && c.text.trim()).map((c) => c.id);
-  if (!boardId || !pick.length) return;
-  await openPrivateCanvas(boardId, pick, { fromOpinionId });
+export async function takeNotes(ids: string[], anchor: HTMLElement, fromOpinionId?: string) {
+  const boardId = useStore.getState().boardId;
+  if (!boardId || !ids.length) return;
+  await openPrivateCanvas(boardId, ids, { anchor, fromOpinionId });
 }
 
 // ---------- Reports ----------

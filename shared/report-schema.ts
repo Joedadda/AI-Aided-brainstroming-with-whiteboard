@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { Snapshot } from './types.ts';
 
 // The fixed report template (Build PRD 12.4, Micro PRD RPT-1).
 // Every finding, objection and rejected direction carries a reason:
@@ -34,13 +33,6 @@ export const ReportSchema = GeneratedReportSchema.extend({
 });
 
 export type ReportBody = z.infer<typeof ReportSchema>;
-
-/** Older snapshots only stored the cards taken into the canvas. */
-export function reportNotes(snapshot: Snapshot) {
-  const reserved = snapshot.reservedNoteIds ? new Set(snapshot.reservedNoteIds) : null;
-  const notes = snapshot.notes.filter((note) => !reserved || reserved.has(note.id));
-  return [...new Map([...notes, ...(snapshot.focusedNotes ?? [])].map((note) => [note.id, note])).values()];
-}
 
 /** The report when the canvas has no conversation yet: nothing was explored, so nothing is claimed (RPT-1). */
 export const EMPTY_REPORT_TITLE = 'Nothing explored yet';

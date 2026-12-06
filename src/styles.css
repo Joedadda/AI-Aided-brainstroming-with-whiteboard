@@ -227,6 +227,38 @@ html[data-keys] .screen-enter {
   }
 }
 
+.agent-thinking {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  padding: 5px 10px;
+  background-color: var(--color-ai-bg);
+  color: var(--color-ai);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-thinking::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 22%, white 50%, transparent 78%);
+    animation: agent-thinking-sweep 1.8s linear infinite;
+    content: '';
+  }
+}
+
+@keyframes agent-thinking-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
 /* Thinking dots */
 .dots span {
   animation: dot 1s ease-in-out infinite;

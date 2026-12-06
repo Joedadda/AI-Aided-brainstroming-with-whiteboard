@@ -150,7 +150,7 @@ export function LockDecision({
     if (!canLock) return;
     const r = lockAndToast({
       text: text.trim(),
-      reasons: reasons.trim(),
+      reasons: p.sectionOnly ? undefined : reasons.trim(),
       scope: scope === 'section' && !sectionOff ? 'section' : 'board',
       sectionId: scope === 'section' && !sectionOff ? section!.id : null,
       sourceNoteIds: sources.slice(0, 20),
@@ -192,7 +192,8 @@ export function LockDecision({
                 rows={3}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key !== 'Enter') return;
+                  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                  if (p.sectionOnly && !e.metaKey && !e.ctrlKey) return;
                   e.preventDefault();
                   if (e.metaKey || e.ctrlKey) lock();
                   else if (!e.shiftKey) reasonsRef.current?.focus();
@@ -208,53 +209,55 @@ export function LockDecision({
               {dup && <p className="text-[12px] text-warning">Something very similar is already locked.</p>}
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor={`${uid}-why`} className="text-[13px] font-semibold text-ink">
-                Why <span className="font-normal text-ink-3">(optional)</span>
-              </label>
-              <textarea
-                id={`${uid}-why`}
-                ref={reasonsRef}
-                value={reasons}
-                maxLength={DECISION_REASONS_MAX}
-                rows={2}
-                onChange={(e) => setReasons(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault();
-                    lock();
-                  }
-                }}
-                className={field}
-              />
-            </div>
+            {!p.sectionOnly && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${uid}-why`} className="text-[13px] font-semibold text-ink">
+                  Why <span className="font-normal text-ink-3">(optional)</span>
+                </label>
+                <textarea
+                  id={`${uid}-why`}
+                  ref={reasonsRef}
+                  value={reasons}
+                  maxLength={DECISION_REASONS_MAX}
+                  rows={2}
+                  onChange={(e) => setReasons(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                      e.preventDefault();
+                      lock();
+                    }
+                  }}
+                  className={field}
+                />
+              </div>
+            )}
 
-            <fieldset className="flex flex-col gap-1.5">
-              <legend className="mb-1.5 text-[13px] font-semibold text-ink">Applies to</legend>
-              {!p.sectionOnly && (
+            {!p.sectionOnly && (
+              <fieldset className="flex flex-col gap-1.5">
+                <legend className="mb-1.5 text-[13px] font-semibold text-ink">Applies to</legend>
                 <label className="flex items-center gap-2 text-[13px] text-ink">
                   <input type="radio" name={`${uid}-scope`} checked={scope === 'board'} onChange={() => setScope('board')} className="accent-accent" />
                   The whole problem
                 </label>
-              )}
-              {section && (
-                <label className={cx('flex items-start gap-2 text-[13px]', sectionOff ? 'text-ink-3' : 'text-ink')}>
-                  <input
-                    type="radio"
-                    name={`${uid}-scope`}
-                    checked={scope === 'section' && !sectionOff}
-                    disabled={sectionOff}
-                    onChange={() => setScope('section')}
-                    className="mt-0.5 accent-accent"
-                  />
-                  <span className="min-w-0">
-                    This section: {section.title}
-                    {cover && <span className="block text-[12px]">Already covered by "{shorten(cover.text, 70)}"</span>}
-                  </span>
-                </label>
-              )}
-              {!section && <p className="text-[12px] text-ink-3">To lock one section, use the lock button on its header.</p>}
-            </fieldset>
+                {section && (
+                  <label className={cx('flex items-start gap-2 text-[13px]', sectionOff ? 'text-ink-3' : 'text-ink')}>
+                    <input
+                      type="radio"
+                      name={`${uid}-scope`}
+                      checked={scope === 'section' && !sectionOff}
+                      disabled={sectionOff}
+                      onChange={() => setScope('section')}
+                      className="mt-0.5 accent-accent"
+                    />
+                    <span className="min-w-0">
+                      This section: {section.title}
+                      {cover && <span className="block text-[12px]">Already covered by "{shorten(cover.text, 70)}"</span>}
+                    </span>
+                  </label>
+                )}
+                {!section && <p className="text-[12px] text-ink-3">To lock one section, use the lock button on its header.</p>}
+              </fieldset>
+            )}
 
             {sources.length > 0 && (
               <p className="text-[13px] text-ink-2">

@@ -7,13 +7,14 @@ import type { Card, Exploration } from '../../shared/types.ts';
 import { countsLine, isOn, tickKey } from '../lib/agent-apply.ts';
 import { applyRun, cancelRun, discardRun, openAgent, setEdit, setTick, startRun, undoApplied, useAgent, type AgentRun } from '../lib/agent.ts';
 import { api } from '../lib/api.ts';
-import { refreshSessions, usePrivateSessions } from '../lib/sessions.ts';
+import { refreshSessions, usePrivateSessions, useSessionCards } from '../lib/sessions.ts';
 import { useConversation } from '../lib/conversation.ts';
 import { useProfile } from '../lib/profile.ts';
 import { go } from '../lib/router.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { AttentionCard } from '../ui/AttentionCard.tsx';
+import { SelectedCardsBar } from './SelectedCardsBar.tsx';
 import { AgentChat, useAgentTranscript } from './AgentChat.tsx';
 import { LockGlyph, UnlockGlyph } from './LockPanel.tsx';
 import { cx } from '../ui/cx.ts';
@@ -49,6 +50,7 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
   const [ex, setEx] = useState<Exploration | null>(null);
   const [loadError, setLoadError] = useState('');
   const current = ex?.boardId === boardId && ex.id === activeCanvasId ? ex : null;
+  const sessionCards = useSessionCards(current?.snapshot);
   const currentRun = run?.boardId === boardId && run.explorationId === current?.id ? run : null;
   const selectedNotes = useMemo(() => cards.filter((c) => selected.includes(c.id) && c.text.trim()).slice(0, AGENT_LIMITS.scopeNotes), [cards, selected]);
   const selectedIds = useMemo(() => selectedNotes.map((note) => note.id), [selectedNotes]);
@@ -82,8 +84,11 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const resolve = async () => {
-    const { explorationId } = await api.openExploration(boardId, [], [], undefined, activeCanvasId ?? undefined);
+  const resolve = async (noteIds: string[]) => {
+    const { sessions } = await api.sessions(boardId);
+    const open = sessions.filter((session) => session.kind === 'explore');
+    const existing = open.find((session) => session.id === activeCanvasId) ?? open[0];
+    const explorationId = existing?.id ?? (await api.openExploration(boardId, noteIds, [], undefined, undefined, 'new')).explorationId;
     const result = await api.exploration(explorationId);
     if (useAgent.getState().workspace !== workspace) throw new Error('The board changed.');
     useAgent.setState({ activeCanvasId: result.id });
@@ -110,6 +115,7 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
         loading={!synced || Boolean(conversationId && !current && !loadError)}
         busy={openingCanvas || transcript.busy || currentRun?.status === 'running'}
         run={currentRun}
+        header={current?.kind === 'explore' && <SelectedCardsBar cards={current.snapshot.reservedNoteIds ? sessionCards : null} />}
         intro={(
           <div>
             {selectedNotes.length > 0 && <SelectedNotePreview notes={selectedNotes} />}

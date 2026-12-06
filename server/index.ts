@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type Request, type Response } from 'express';
 import * as Y from 'yjs';
 import { z } from 'zod';
-import { emptyReport, GeneratedReportSchema, reportNotes, ReportSchema, type ReportBody } from '../shared/report-schema.ts';
+import { emptyReport, GeneratedReportSchema, ReportSchema, type ReportBody } from '../shared/report-schema.ts';
 import type { ChatMessage, DraftReport, Exploration, PrivateSession, Snapshot, SnapshotNote, WebSource } from '../shared/types.ts';
 import { searchAll } from './web-search.ts';
 import { ensureProblemPosition, readBoard } from '../shared/ydoc.ts';
@@ -13,7 +13,9 @@ import { boardDoc, collab, COLLAB_PORT } from './collab.ts';
 import { db, q } from './db.ts';
 import { PEOPLE } from './cases/split-buddy.ts';
 import { seedBlank, seedCase } from './demo-seed.ts';
-import { rememberFocusedNotes } from './exploration-notes.ts';
+import { cardsForTurn, cardsInSession } from '../shared/session-cards.ts';
+import { refreshReservations } from './exploration-reservations.ts';
+import { shouldContinue, takeCards } from './exploration-scope.ts';
 import { FetchError, fetchPage } from './fetch-page.ts';
 import { meetingMock, mock } from './mock.ts';
 import { InvalidDraft, checkDraft, filterConflict, withPassages } from './meeting/draft.ts';
@@ -70,9 +72,9 @@ function boardExists(id: string) {
  * Locked decisions PRD 8.1: decisions in force, newest first, at most 20, read from the shared doc at
  * call time. Ids are per call (D1, D2); `realId` maps them back and never goes into a prompt.
  */
-function decisionsCtx(b: ReturnType<typeof readBoard>): DecisionCtx[] {
+function decisionsCtx(b: ReturnType<typeof readBoard>, limit = 20): DecisionCtx[] {
   return inForce(b.decisions)
-    .slice(0, 20)
+    .slice(0, limit)
     .map((d, i) => {
       const sec = d.scope === 'section' && d.sectionId ? b.sections.find((s) => s.id === d.sectionId) : undefined;
       return { id: `D${i + 1}`, realId: d.id, text: d.text.slice(0, 300), reasons: d.reasons.slice(0, 500), scope: sec ? 'section' : 'board', section: sec?.title ?? null };
@@ -80,7 +82,7 @@ function decisionsCtx(b: ReturnType<typeof readBoard>): DecisionCtx[] {
 }
 function decisionsOfBoard(boardId: string): DecisionCtx[] {
   const doc = boardDoc(boardId);
-  return doc ? decisionsCtx(readBoard(doc)) : [];
+  return doc ? decisionsCtx(readBoard(doc), Infinity) : [];
 }
 
 /** AI context built on the server from the shared document, so a client cannot inject private text. */
@@ -381,7 +383,13 @@ app.post(
 type ExRow = { id: string; board_id: string; user_id: string; status: string; snapshot_json: string; created_at: number; kind: Exploration['kind']; report_ids_json: string; decision_draft_json: string | null; decision_id: string | null };
 const decisionDraftSchema = z.object({ text: z.string().trim().min(1).max(300), reasons: z.string().trim().max(500) });
 const touchSession = (id: string) => q.run('UPDATE explorations SET last_used_at = ? WHERE id = ?', now(), id);
-const reservedIds = (snapshot?: Snapshot): string[] => snapshot?.reservedNoteIds ?? snapshot?.notes.map((n) => n.id) ?? [];
+const reservedIds = (snapshot: Snapshot) => cardsInSession(snapshot).map(({ id }) => id);
+function snapshotOf(e: ExRow, doc = boardDoc(e.board_id)): Snapshot {
+  const snapshot = JSON.parse(e.snapshot_json) as Snapshot;
+  const liveIds = doc ? new Set(doc.getMap('notes').keys()) : undefined;
+  // Older snapshots contain accumulated turn focus. Do not send it in later turns.
+  return { ...snapshot, notes: cardsInSession(snapshot, liveIds), focusedNotes: undefined };
+}
 const agentMessages = z.array(z.object({
   id: z.string().regex(/^[\w-]{1,64}$/),
   role: z.enum(['user', 'assistant']),
@@ -477,7 +485,7 @@ const exView = (e: ExRow, viewerId: string) => {
     reportIds: JSON.parse(e.report_ids_json),
     decisionDraft: e.decision_draft_json ? JSON.parse(e.decision_draft_json) : undefined,
     decisionId: e.decision_id ?? undefined,
-    snapshot: JSON.parse(e.snapshot_json) as Snapshot,
+    snapshot: snapshotOf(e),
     messages: messagesOf(e.id),
     draft: e.user_id === viewerId ? draftOf(e.id) : null,
     createdAt: e.created_at,
@@ -496,7 +504,7 @@ app.get(
       explorations: rows.map((e) => ({
         id: e.id,
         status: e.status,
-        noteCount: (JSON.parse(e.snapshot_json) as Snapshot).notes.length,
+        noteCount: cardsInSession(snapshotOf(e)).length,
         messageCount: q.get<{ n: number }>('SELECT COUNT(*) AS n FROM messages WHERE exploration_id = ?', e.id)!.n,
         createdAt: e.created_at,
       })),
@@ -517,16 +525,19 @@ app.get(
       FROM explorations e WHERE board_id = ? AND user_id = ? AND (status = 'open' OR (status = 'closed' AND decision_id IS NOT NULL))
       ORDER BY activity DESC, e.rowid DESC
     `, req.params.boardId, req.user!.id);
+    const doc = boardDoc(String(req.params.boardId));
     const sessions = rows.map((e): PrivateSession => {
-      const snapshot = JSON.parse(e.snapshot_json) as Snapshot;
+      const snapshot = snapshotOf(e, doc);
+      const cards = cardsInSession(snapshot);
       const draft = draftOf(e.id);
       const reports = snapshot.reports ?? [];
       const title = e.kind === 'decide'
         ? reports[0]?.body.title || 'Decision session'
-        : draft?.body.title || reportNotes(snapshot)[0]?.text || snapshot.boardTitle || 'Private exploration';
+        : draft?.body.title || cards[0]?.text || snapshot.boardTitle || 'Private exploration';
       return {
         id: e.id, kind: e.kind, title,
-        count: e.kind === 'decide' ? reports.length : reportNotes(snapshot).length,
+        count: e.kind === 'decide' ? reports.length : cards.length,
+        reservedNoteIds: e.kind === 'explore' ? cards.map(({ id }) => id) : undefined,
         lastUsedAt: e.activity,
         status: e.decision_id ? 'locked' : draft || e.decision_draft_json ? 'draft' : 'open',
       };
@@ -546,6 +557,7 @@ app.post(
       reportIds: z.array(z.string()).max(20).default([]),
       fromOpinionId: z.string().optional(),
       explorationId: z.string().optional(),
+      mode: z.enum(['new', 'continue']).optional(),
       messages: agentMessages.default([]),
     }).parse(req.body);
     const doc = boardDoc(body.boardId);
@@ -564,39 +576,39 @@ app.post(
       };
       const id = newId();
       q.run("INSERT INTO explorations (id, board_id, user_id, status, snapshot_json, created_at, kind, report_ids_json) VALUES (?, ?, ?, 'open', ?, ?, 'decide', ?)", id, body.boardId, userId, JSON.stringify(snapshot), now(), JSON.stringify(reportIds));
-      return res.json({ explorationId: id, noteIds: [] });
+      return res.json({ explorationId: id, noteIds: [], reservedCount: 0 });
     }
-    const preferred = body.explorationId
-      ? q.get<ExRow>("SELECT * FROM explorations WHERE id = ? AND board_id = ? AND user_id = ? AND status = 'open' AND kind = 'explore'", body.explorationId, body.boardId, userId)
-      : undefined;
-    const existing = preferred ?? q.get<ExRow>(
-      "SELECT * FROM explorations WHERE board_id = ? AND user_id = ? AND status = 'open' AND kind = 'explore' ORDER BY created_at DESC, rowid DESC LIMIT 1",
-      body.boardId, userId,
-    );
-    const previous = existing ? JSON.parse(existing.snapshot_json) as Snapshot : undefined;
-    const picked = b.notes.filter((n) => body.noteIds.includes(n.id) && n.text.trim());
-    if (body.noteIds.length && !picked.length) return res.status(400).json({ error: 'Those notes are empty.' });
-    const selectedNotes = new Map((previous ? reportNotes(previous) : []).map((note) => [note.id, note]));
-    for (const { id, text, author } of picked) selectedNotes.set(id, { id, text, author });
-    const reservedNoteIds = [...new Set([...reservedIds(previous), ...picked.map((n) => n.id)])];
-    const notes = b.notes.filter((n) => n.text.trim())
-      .sort((a, c) => Number(reservedNoteIds.includes(c.id)) - Number(reservedNoteIds.includes(a.id)) || c.createdAt - a.createdAt)
-      .slice(0, AGENT_LIMITS.scopeNotes)
-      .sort((a, c) => a.y - c.y || a.x - c.x);
-    const snapshot: Snapshot = {
+    const liveIds = new Set(b.notes.map(({ id }) => id));
+    let existing: ExRow | undefined;
+    if (shouldContinue(body.mode, body.explorationId)) {
+      const open = "SELECT * FROM explorations WHERE board_id = ? AND user_id = ? AND status = 'open' AND kind = 'explore'";
+      if (body.explorationId) existing = q.get<ExRow>(`${open} AND id = ?`, body.boardId, userId, body.explorationId);
+      // An explicit choice names one session. If it disappeared, start fresh.
+      if (!body.explorationId || !body.mode) {
+        existing ??= q.get<ExRow>(`${open} ORDER BY COALESCE(last_used_at, created_at) DESC, rowid DESC LIMIT 1`, body.boardId, userId);
+      }
+    }
+    const previous = existing ? snapshotOf(existing, doc) : undefined;
+    const selected = new Set(body.noteIds);
+    const picked = b.notes.filter((n) => selected.has(n.id) && n.text.trim())
+      .sort((a, c) => a.y - c.y || a.x - c.x)
+      .map(({ id, text, author }) => ({ id, text, author }));
+    if (selected.size && !picked.length) return res.status(400).json({ error: 'Those notes are empty.' });
+    const notes = takeCards(previous, liveIds, picked);
+    const snapshot: Snapshot = previous && !picked.length ? previous : {
       problem: b.problem,
       boardTitle: b.meta.title,
-      notes: notes.map((n) => ({ id: n.id, text: n.text, author: n.author })),
+      notes,
       chips: [
         ...b.chips.filter((c) => c.status === 'ready').map((c) => ({ id: c.id, type: c.type, title: c.title, summary: c.summary, source: c.source })),
         ...(previous?.chips.filter((c) => c.private) ?? []),
       ],
-      reservedNoteIds,
-      focusedNotes: [...selectedNotes.values()],
+      reservedNoteIds: notes.map(({ id }) => id),
     };
     const id = existing?.id ?? newId();
-    if (existing) q.run('UPDATE explorations SET snapshot_json = ? WHERE id = ?', JSON.stringify(snapshot), id);
-    else q.run('INSERT INTO explorations (id, board_id, user_id, status, snapshot_json, created_at) VALUES (?, ?, ?, ?, ?, ?)', id, body.boardId, userId, 'open', JSON.stringify(snapshot), now());
+    if (existing) {
+      if (picked.length) q.run('UPDATE explorations SET snapshot_json = ? WHERE id = ?', JSON.stringify(snapshot), id);
+    } else q.run('INSERT INTO explorations (id, board_id, user_id, status, snapshot_json, created_at) VALUES (?, ?, ?, ?, ?, ?)', id, body.boardId, userId, 'open', JSON.stringify(snapshot), now());
     const t = now();
     appendAgentMessages(id, body.messages);
     touchSession(id);
@@ -604,7 +616,9 @@ app.post(
       const op = q.get<{ answer: string }>('SELECT answer FROM opinions WHERE id = ? AND user_id = ? AND board_id = ?', body.fromOpinionId, userId, body.boardId);
       if (op) q.run('INSERT OR IGNORE INTO messages (id, exploration_id, role, content, model, created_at) VALUES (?, ?, ?, ?, ?, ?)', `${id}-opinion-${body.fromOpinionId}`, id, 'assistant', op.answer, null, t);
     }
-    res.json({ explorationId: id, noteIds: picked.map((n) => n.id) });
+    refreshReservations(body.boardId, doc);
+    const savedIds = new Set(reservedIds(snapshot));
+    res.json({ explorationId: id, noteIds: picked.filter(({ id }) => savedIds.has(id)).map(({ id }) => id), reservedCount: snapshot.reservedNoteIds ? savedIds.size : 0 });
   }),
 );
 
@@ -628,10 +642,9 @@ app.get(
     const e = q.get<ExRow>('SELECT * FROM explorations WHERE id = ?', req.params.id);
     if (!e || e.status === 'discarded' || (e.user_id !== req.user!.id && !isSeed(e.user_id))) return notFound(res);
     if (e.user_id === req.user!.id) touchSession(e.id);
-    // Locked decisions 7.4: decisions in force on the board now, newest first, at most 20. Not for
-    // saved chats of the finished example (scripted, read only). Shared board content only.
+    // Decisions in force now. The finished example's scripted chats use their saved context.
     const doc = e.user_id === req.user!.id ? boardDoc(e.board_id) : null;
-    const decisions = doc ? inForce(readBoard(doc).decisions).slice(0, 20) : [];
+    const decisions = doc ? inForce(readBoard(doc).decisions) : [];
     res.json({ ...exView(e, req.user!.id), decisions });
   }),
 );
@@ -676,18 +689,15 @@ app.post(
     const ctx = ctxOf(req, e.board_id);
     if (ideas) checkLimit(ctx, 'suggestions', 10);
     else checkLimit(ctx);
-    const snapshot = JSON.parse(e.snapshot_json) as Snapshot;
-    let focusedNotes: Snapshot['notes'] = [];
-    if (noteIds && e.kind === 'explore') {
-      const live = boardDoc(e.board_id);
-      const picked = live ? readBoard(live).notes.filter((n) => noteIds.includes(n.id) && n.text.trim()) : [];
-      snapshot.reservedNoteIds = picked.map((n) => n.id);
-      const selected = new Set(snapshot.reservedNoteIds);
-      focusedNotes = picked.map(({ id, text, author }) => ({ id, text, author }));
-      snapshot.notes = [
-        ...focusedNotes,
-        ...snapshot.notes.filter((n) => !selected.has(n.id)),
-      ].slice(0, AGENT_LIMITS.scopeNotes);
+    const doc = boardDoc(e.board_id);
+    const snapshot = snapshotOf(e, doc);
+    if (noteIds && e.kind === 'explore' && doc) {
+      const ids = new Set(noteIds);
+      const wholeBoard = !ids.size;
+      snapshot.focusedNotes = readBoard(doc).notes
+        .filter((n) => (wholeBoard || ids.has(n.id)) && n.text.trim())
+        .slice(0, AGENT_LIMITS.scopeNotes)
+        .map(({ id, text, author }) => ({ id, text, author }));
     }
     const userMessage: ChatMessage = { id: newId(), role: 'user', text: content, at: now() };
     const history = [...messagesOf(e.id), userMessage];
@@ -700,7 +710,6 @@ app.post(
           q.run('INSERT INTO suggestions (id, board_id, user_id, text, prompt, used, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)', idea.id, e.board_id, e.user_id, idea.text, content, idea.createdAt);
           q.run('INSERT INTO message_ideas (message_id, suggestion_id, conflicts_with, conflict_line) VALUES (?, ?, ?, ?)', reply.id, idea.id, idea.conflictsWith ?? null, idea.conflictLine ?? null);
         }
-        rememberFocusedNotes(e.id, focusedNotes);
         db.exec('COMMIT');
       } catch (err) {
         db.exec('ROLLBACK');
@@ -724,7 +733,7 @@ app.post(
           schema, ctx,
           () => {
             const current = contextFor(e.board_id);
-            return { intro: '', suggestions: mock.suggestions(current ?? { title: snapshot.boardTitle, problem: snapshot.problem, notes: [], sections: [], chips: [] }, content).suggestions };
+            return { intro: '', suggestions: mock.suggestions({ title: snapshot.boardTitle, problem: snapshot.problem, sections: current?.sections ?? [], chips: snapshot.chips, notes: cardsForTurn(snapshot) }, content).suggestions };
           },
         );
         const id = newId();
@@ -832,8 +841,8 @@ app.post(
     if (reportsDrafting.has(e.id) || conversationsReplying.has(e.id)) return res.status(409).json({ error: 'The Agent is already working in this conversation.' });
     reportsDrafting.add(e.id);
     try {
-      const snapshot = JSON.parse(e.snapshot_json) as Snapshot;
-      const selectedNotes = reportNotes(snapshot);
+      const snapshot = snapshotOf(e);
+      const selectedNotes = cardsInSession(snapshot);
       const messages = messagesOf(e.id);
       const userTurns = messages.filter((m) => m.role === 'user').length;
       let body: ReportBody = emptyReport();
@@ -918,8 +927,9 @@ app.post(
     q.run("UPDATE reports SET status = 'approved', approved_at = ? WHERE id = ?", t, r.id);
     q.run("UPDATE explorations SET status = 'closed' WHERE id = ?", r.exploration_id);
     const ex = q.get<ExRow>('SELECT * FROM explorations WHERE id = ?', r.exploration_id)!;
-    const snapshot = JSON.parse(ex.snapshot_json) as Snapshot;
-    const selected = r.selected_notes_json ? JSON.parse(r.selected_notes_json) as SnapshotNote[] : reportNotes(snapshot);
+    const snapshot = snapshotOf(ex);
+    refreshReservations(ex.board_id);
+    const selected = r.selected_notes_json ? JSON.parse(r.selected_notes_json) as SnapshotNote[] : cardsInSession(snapshot);
     res.json({
       reportId: r.id,
       status: 'approved',
@@ -942,19 +952,8 @@ app.post(
   h((req, res) => {
     const e = ownEx(req);
     if (!e) return notFound(res);
-    const noteIds = reservedIds(JSON.parse(e.snapshot_json) as Snapshot);
-    const doc = boardDoc(e.board_id);
-    if (doc) {
-      doc.transact(() => {
-        for (const id of noteIds) {
-          const note = doc.getMap<Y.Map<unknown>>('notes').get(id);
-          if (note?.get('reservedBy') !== e.user_id) continue;
-          for (const key of ['reservedBy', 'reservedByName', 'reservedByColor']) note.set(key, null);
-        }
-        if (noteIds.length) q.run('UPDATE boards SET yjs_state = ? WHERE id = ?', Y.encodeStateAsUpdate(doc), e.board_id);
-      });
-    }
     q.run("UPDATE explorations SET status = 'discarded' WHERE id = ?", e.id);
+    refreshReservations(e.board_id);
     res.json({ ok: true });
   }),
 );
@@ -966,7 +965,8 @@ app.post(
     const e = ownEx(req);
     if (!e || e.status === 'discarded') return notFound(res);
     q.run("UPDATE explorations SET status = 'closed' WHERE id = ?", e.id);
-    res.json({ ok: true, noteIds: reservedIds(JSON.parse(e.snapshot_json) as Snapshot) });
+    refreshReservations(e.board_id);
+    res.json({ ok: true, noteIds: reservedIds(snapshotOf(e)) });
   }),
 );
 
