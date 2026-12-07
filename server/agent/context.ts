@@ -26,6 +26,7 @@ export interface CtxSection {
   ref: string;
   id: string;
   title: string;
+  selected?: boolean;
   /** Ids of every note in it (whole board, not just the scope). */
   memberIds: string[];
 }
@@ -72,9 +73,10 @@ export function buildAgentContext(doc: Y.Doc, opts: { userId: string; instructio
   // Scope: the selection (plus notes in selected sections), else every note. Capped at 120:
   // selected first, then their sections, then the newest.
   const pickedSections = new Set(opts.selectedSectionIds ?? []);
+  const hasSelection = sections.some((s) => pickedSections.has(s.id));
   const selectedIds = new Set(opts.selectedNoteIds);
   const selected = withText.filter((n) => selectedIds.has(n.id) || pickedSections.has(secByNote.get(n.id) ?? ''));
-  let scope = selected.length ? selected : withText;
+  let scope = selected.length || hasSelection ? selected : withText;
   const capped = scope.length > AGENT_LIMITS.scopeNotes;
   if (capped) scope = [...scope].sort((a, c) => c.createdAt - a.createdAt).slice(0, AGENT_LIMITS.scopeNotes);
 
@@ -109,10 +111,16 @@ export function buildAgentContext(doc: Y.Doc, opts: { userId: string; instructio
     problem: b.problem,
     notes,
     allNotes: withText.map((n) => ({ id: n.id, text: n.text, sectionId: secByNote.get(n.id) ?? null })),
-    sections: sections.map((s) => ({ ref: sectionRefs.get(s.id)!, id: s.id, title: s.title, memberIds: withText.filter((n) => secByNote.get(n.id) === s.id).map((n) => n.id) })),
+    sections: sections.map((s) => ({
+      ref: sectionRefs.get(s.id)!,
+      id: s.id,
+      title: s.title,
+      selected: pickedSections.has(s.id),
+      memberIds: withText.filter((n) => secByNote.get(n.id) === s.id).map((n) => n.id),
+    })),
     decisions: decisions.map((d, i) => ({ ref: `D${i + 1}`, id: d.id, text: d.text, reasons: d.reasons, scope: d.scope, sectionId: d.sectionId, lockedAt: d.lockedAt })),
     chips: b.chips.filter((c) => c.status === 'ready').map((c) => ({ title: c.title, summary: c.summary })),
-    selected: selected.length > 0,
+    selected: selected.length > 0 || hasSelection,
     total: withText.length,
     capped,
   };

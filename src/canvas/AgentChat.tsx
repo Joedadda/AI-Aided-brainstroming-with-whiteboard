@@ -3,10 +3,12 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AGENT_LIMITS } from '../../shared/agent-schema.ts';
 import { replyBlocks, type ReplyLine } from '../../shared/reply-blocks.ts';
+import { isBuildBoardAsk } from '../../shared/chat-intent.ts';
 import type { ChatMessage, Exploration, Suggestion, WebSource } from '../../shared/types.ts';
 import { setCanvasDraft, startRun, useAgent, type AgentRun } from '../lib/agent.ts';
 import { isBoardInstruction, isIdeasAsk, isReportAsk, placeChatIdea, sendConversationTurn, useConversation } from '../lib/conversation.ts';
 import { saveCanvasAgentMessages } from '../lib/private-canvas.ts';
+import { openBoardDraft } from '../lib/meeting.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { ScrollArea } from '../ui/ScrollArea.tsx';
@@ -177,13 +179,14 @@ export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = fals
 }
 
 export function AgentChat({
-  boardId, ex, setEx, resolve, scopeNoteIds, header, intro, footer, run, runReply, busy, loading, compact, onPlace, focusTick, onRequestReport,
+  boardId, ex, setEx, resolve, scopeNoteIds, scopeSectionIds, header, intro, footer, run, runReply, busy, loading, compact, onPlace, focusTick, onRequestReport,
 }: {
   boardId: string;
   ex: Exploration | null;
   setEx: UpdateConversation;
   resolve?: (noteIds: string[]) => Promise<Exploration>;
   scopeNoteIds?: string[];
+  scopeSectionIds?: string[];
   intro?: ReactNode;
   header?: ReactNode;
   footer?: ReactNode;
@@ -237,13 +240,12 @@ export function AgentChat({
   const restoredFor = useRef<string | null>(null);
   useLayoutEffect(() => {
     const el = viewport.current;
-    if (!el || !ex || !ex.messages.length || restoredFor.current === ex.id) return;
+    if (!el || !ex || restoredFor.current === ex.id) return;
     restoredFor.current = ex.id;
     const top = chatScroll.get(ex.id);
-    if (top === undefined) return;
-    stickToBottom.current = false;
+    stickToBottom.current = top === undefined;
     alignedReply.current = (logRef.current?.lastElementChild as HTMLElement | null)?.dataset.agentReply ?? '';
-    el.scrollTop = top;
+    el.scrollTop = top ?? el.scrollHeight;
   }, [ex]);
   const scopeShown = useMemo(() => {
     const shown = new Set<string>();
@@ -290,7 +292,13 @@ export function AgentChat({
   const submit = async (value = draft, handedOffNoteIds?: string[]) => {
     const text = value.trim();
     if (!text || disabled) return;
+    if (ex?.kind !== 'decide' && isBuildBoardAsk(text)) {
+      if (!handedOffNoteIds) setDraft('');
+      openBoardDraft(boardId);
+      return;
+    }
     const selectedNoteIds = handedOffNoteIds ?? scopeNoteIds;
+    const selectedSectionIds = !handedOffNoteIds && scopeSectionIds?.length ? scopeSectionIds : undefined;
     if (onRequestReport && isReportAsk(text)) {
       if (!ex?.draft && (!messages.some((m) => m.role === 'user') || !messages.some((m) => m.role === 'assistant'))) {
         setLocalError('Chat with the Agent first, then ask it to draft a report.');
@@ -316,13 +324,14 @@ export function AgentChat({
     setLocalError('');
     if (!handedOffNoteIds && value === draft) setDraft('');
     stickToBottom.current = true;
-    if (plan) {
+    const runPlan = async (current?: Exploration) => {
       setPlanning(true);
       try {
-        const current = await target();
+        current ??= await target();
         await startRun(boardId, text, {
           explorationId: current.id,
           scopeNoteIds: selectedNoteIds ?? current.snapshot.reservedNoteIds ?? current.snapshot.notes.map((n) => n.id),
+          scopeSectionIds: selectedSectionIds,
         });
       } catch (err) {
         setDraft(text);
@@ -330,8 +339,16 @@ export function AgentChat({
       } finally {
         setPlanning(false);
       }
+    };
+    if (plan) {
+      await runPlan();
     } else {
-      await sendConversationTurn(boardId, ex, target, text, { ideas, noteIds: selectedNoteIds });
+      let resolved: Exploration | undefined;
+      const routed = await sendConversationTurn(boardId, ex, async () => (resolved = await target()), text, {
+        ideas, noteIds: selectedNoteIds, sectionIds: selectedSectionIds,
+      });
+      // The server read it as a board change ("No, that's fine. Can you add it as notes?"): plan it instead.
+      if (routed === 'board' && text.length <= AGENT_LIMITS.instruction) await runPlan(ex ?? resolved);
     }
     input.current?.focus({ preventScroll: true });
   };
@@ -420,6 +437,7 @@ export function AgentChat({
               id={fieldId}
               ref={input}
               value={draft}
+              readOnly={loading}
               rows={2}
               maxLength={4000}
               placeholder={clarified ? 'Answer the Agent’s question' : 'Message the Agent'}
@@ -438,7 +456,7 @@ export function AgentChat({
             {hinting && <TypingHint phrases={talked ? AFTER_TALK : SUGGESTIONS} onPhrase={onPhrase} />}
             <div className="absolute end-1.5 bottom-1.5 flex items-center gap-1">
               <Tooltip label="Send (Enter)">
-                <button type="submit" aria-label="Send" disabled={!draft.trim() || disabled} className="pressable flex size-8 items-center justify-center rounded-[8px] bg-action text-white disabled:bg-surface-2 disabled:text-ink-3">
+                <button type="submit" aria-label="Send" disabled={!draft.trim() || disabled} className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:bg-surface-2 disabled:text-ink-3">
                   <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden size={16} strokeWidth={2} />
                 </button>
               </Tooltip>

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { clickExposedBoard } from './board-helpers.ts';
 
 async function openCase(page: Page) {
   await page.goto('/');
@@ -36,12 +37,68 @@ for (const request of [
   });
 }
 
+// 7 Dec: "No this seems fine. Can you add it to the board as notes?" went to plain chat because the
+// request was not the first sentence, and the reply said it could not add notes.
+test('a board request after an opening sentence still becomes a plan', async ({ page }) => {
+  await openCase(page);
+  await openAgent(page);
+  await send(page, 'No, this seems fine. Can you add a note: Offer a free trial for a month');
+  await expect(page.getByRole('heading', { name: 'Change the board?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Apply plan' }).click();
+  await expect(page.getByText('Offer a free trial for a month', { exact: true }).first()).toBeVisible();
+});
+
+// When the text check misses a board request, the server's turn check hands it back and the chat
+// sends the same words to the planner. Nothing is saved as a chat reply.
+test('a board request the server spots is planned, not answered', async ({ page }) => {
+  await openCase(page);
+  await openAgent(page);
+  await page.route(/\/api\/explorations\/[^/]+\/messages$/, (route) =>
+    route.fulfill({ status: 200, contentType: 'text/event-stream', body: 'event: done\ndata: {"handoff":"board"}\n\n' }));
+  const planned = page.waitForRequest((request) => request.method() === 'POST' && /\/api\/boards\/[^/]+\/agent/.test(request.url()));
+  await send(page, 'That list works for me, so add: Offer a free trial for a month');
+  await planned;
+  await expect(page.getByRole('heading', { name: 'Change the board?' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message the Agent' })).toHaveValue('');
+  await page.getByRole('button', { name: 'Apply plan' }).click();
+  await expect(page.getByText('Offer a free trial for a month', { exact: true }).first()).toBeVisible();
+});
+
 test('a plain question stays a chat reply and offers no plan', async ({ page }) => {
   await openCase(page);
   await openAgent(page);
   await send(page, 'What are the strongest objections?');
   await expect(page.getByRole('log').getByText(/The strongest objections:/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Apply plan' })).toHaveCount(0);
+});
+
+test('selecting a section updates the Agent and scopes the next question', async ({ page }) => {
+  await openCase(page);
+  await openAgent(page);
+  await page.getByRole('button', { name: 'Fit to content' }).click();
+  const section = page.locator('.react-flow__node-section[data-id="s-frame"]');
+  await section.locator('.section-handle svg').first().click();
+  await expect(section).toHaveClass(/\bselected\b/);
+  await expect(page.getByText('Working on: 1 selected section', { exact: true })).toBeInViewport();
+
+  const sent = page.waitForRequest((request) =>
+    request.method() === 'POST' && /\/api\/explorations\/[^/]+\/messages$/.test(request.url()));
+  await send(page, 'What are the strongest objections?');
+  expect((await sent).postDataJSON()).toMatchObject({ sectionIds: ['s-frame'] });
+  const log = page.getByRole('log');
+  await expect(log.getByText(/Using 1 selected section \(“Frame: three options”\) and 3 selected cards/)).toBeVisible();
+  await expect(log.getByText(/The strongest objections:/)).toBeVisible();
+  await expect(log.getByText(/Cut onboarding from six steps to three/)).toBeVisible();
+
+  const empty = page.locator('.react-flow__node-section[data-id="s-restate"]');
+  await empty.locator('.section-handle svg').first().click();
+  await expect(empty).toHaveClass(/\bselected\b/);
+  await send(page, 'What is missing here?');
+  await expect(log.getByText(/Using 1 selected section \(“Restate the problem in your own words”\)\./)).toBeVisible();
+  await expect(page.getByText('Working on: 1 selected section', { exact: true })).toBeInViewport();
+
+  await clickExposedBoard(page, 8, 8);
+  await expect(page.getByText('Working on: the whole board')).toBeInViewport();
 });
 
 test('the full chat proposes a change inline and Discard leaves the board as it was', async ({ page }, testInfo) => {

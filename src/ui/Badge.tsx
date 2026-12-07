@@ -5,7 +5,7 @@ type Tone = 'neutral' | 'ai' | 'draft' | 'approved' | 'locked';
 
 const tones: Record<Tone, string> = {
   neutral: 'bg-surface-2 text-ink-2',
-  ai: 'bg-ai-bg text-ai',
+  ai: 'bg-surface-2 text-ai',
   draft: 'bg-surface-2 text-ink-2',
   approved: 'bg-approved-bg text-approved',
   locked: 'bg-surface-2 text-ink',

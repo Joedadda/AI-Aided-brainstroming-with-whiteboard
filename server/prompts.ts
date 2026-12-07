@@ -156,6 +156,7 @@ export function dropSearchDenials(text: string) {
 /** Private canvas context: the snapshot taken when the notes were taken. */
 export function snapshotBlock(s: Snapshot) {
   const explicit = new Set(s.focusedNotes?.map((n) => n.id) ?? s.reservedNoteIds ?? []);
+  const sections = s.focusedSectionTitles?.map((title) => `<section>${esc(title)}</section>`).join('\n');
   const notes = cardsForTurn(s).map((n, i) => `<note n="${i + 1}" author="${esc(n.author)}" selected="${explicit.has(n.id)}">${esc(n.text)}</note>`).join('\n');
   const shared = s.chips.filter((c) => !c.private);
   const mine = s.chips.filter((c) => c.private);
@@ -172,7 +173,7 @@ export function snapshotBlock(s: Snapshot) {
     .join('\n');
   return `<context>
 Problem the team framed: ${esc(s.problem) || '(none)'}
-${s.reports?.length ? `Selected approved reports:\n${s.reports.map((r) => `<report>${esc(JSON.stringify(r.body))}</report>`).join('\n')}\n` : ''}Board notes (notes explicitly taken into this conversation are marked selected):
+${sections ? `Focus on these selected sections and the notes marked selected below:\n${sections}\n` : ''}${s.reports?.length ? `Selected approved reports:\n${s.reports.map((r) => `<report>${esc(JSON.stringify(r.body))}</report>`).join('\n')}\n` : ''}Board notes (notes in focus are marked selected):
 ${notes || '(none)'}
 Context the team added to the board:
 ${chips || '(none)'}${s.pendingChips?.length ? `\nStill being read, so not available yet: ${s.pendingChips.join(', ')}. If the person asks about it, say it was added and is still being read.` : ''}
@@ -184,9 +185,6 @@ ${own || '(none)'}
 export const prompts = {
   title: (b: BoardContext) =>
     `${RULES}\n\nTask: return a title of at most 8 words that names the topic of this board. No quotes. No trailing punctuation. Respond as JSON: {"title": string}.\n\n${boardBlock(b)}`,
-
-  largeIdea: (note: string, b: BoardContext) =>
-    `${RULES}\n\nTask: decide whether the note below names a theme with distinct parts that deserve separate child notes, so it would work better as a section. Return "large", one short "reason", and a "sectionTitle" of at most 5 words. Default to false when unsure. Respond as JSON: {"large": boolean, "reason": string, "sectionTitle": string}.\n\n${boardBlock(b)}\n\n<note>${esc(note)}</note>`,
 
   linkSummary: (title: string, page: string) =>
     `${RULES}\n\nTask: a teammate added this web page as context for the board. Write a plain title (at most 10 words) and a 1 to 2 sentence summary of what the page says that matters for a product team. The title names the page, never a finding or a conclusion. Respond as JSON: {"title": string, "summary": string}.\n\n<page title="${esc(title)}">\n${esc(page)}\n</page>`,
@@ -269,7 +267,7 @@ ${others.map((n) => `<note>${esc(n.text)}</note>`).join('\n') || '(none)'}
   // Locked decisions PRD 7.5: decisions come after the snapshot, so a change to them leaves the
   // cached prefix intact. They are read from the shared board at call time, not from the snapshot.
   canvasChat: (s: Snapshot, decisions?: DecisionCtx[], web?: WebTurn, scope?: string) =>
-    `${RULES}\n\nYou are a thinking partner in a private canvas. ${s.reports?.length ? 'Use the selected approved reports to compare options, evidence, and open questions. Help the person think through a decision. Weigh both sides evenly: for each option, say what speaks for it as well as what speaks against it, and say which evidence is stronger. Do not default to objections. Raise a risk only next to the case for the same option, unless the person asks for objections.' : 'Use the board context below and focus on the selected notes when there are any.'} Offer several genuinely different directions when asked, and the strongest objections when asked. Be direct about weak points. ${CHAT_SHAPE} You are also a capable general assistant: answer any question the person asks, on or off the board, using general knowledge when it helps (say it is general knowledge).\n\n${snapshotBlock(s)}${withDecisions(decisions)}${webBlock(web)}${scopeNote(scope)}`,
+    `${RULES}\n\nYou are a thinking partner in a private canvas. ${s.reports?.length ? 'Use the selected approved reports to compare options, evidence, and open questions. Help the person think through a decision. Weigh both sides evenly: for each option, say what speaks for it as well as what speaks against it, and say which evidence is stronger. Do not default to objections. Raise a risk only next to the case for the same option, unless the person asks for objections.' : 'Use the board context below and focus on the selected notes when there are any.'} Offer several genuinely different directions when asked, and the strongest objections when asked. Be direct about weak points. ${CHAT_SHAPE} You are also a capable general assistant: answer any question the person asks, on or off the board, using general knowledge when it helps (say it is general knowledge). You can change the board through a proposal the person approves: when they ask to add, move, group or rename notes or sections, the app shows a "Change the board?" card and they press Apply plan. Never say you cannot add notes or change the board, and never tell them to copy and paste your reply onto it. If such a request reaches you here, say you will propose it and ask them to send it as a direct request, for example "Add these as notes".\n\n${snapshotBlock(s)}${withDecisions(decisions)}${webBlock(web)}${scopeNote(scope)}`,
 
   // Web search step (6 Dec). Only the queries it writes leave the server, so it must not copy board text.
   webQueries: (history: { role: string; text: string }[], last: string) =>
@@ -277,7 +275,8 @@ ${others.map((n) => `<note>${esc(n.text)}</note>`).join('\n') || '(none)'}
 Search when the message needs facts from outside the board that may be current, specific or checkable: what competitors or other products do, market sizes, prices, statistics, research, news, laws, how a named tool or technique works, examples from real companies, or when the person asks to search, look up, check online or find sources.
 Do not search for opinions, objections, reasoning about the board's own notes, rewording, planning or general thinking help.
 If you search, write one or two short queries (at most 8 words each) a person would type into a search engine. Use only words from the person's latest message and the topic they are discussing. Never copy notes, names of teammates, meeting text or anything private.
-Respond as JSON: {"search": boolean, "queries": [string]}. Use an empty list when search is false.
+Also decide "board": true when the latest message asks for a change on the whiteboard itself: add, place, put, move, group, sort, rename, lock or delete notes or sections, including requests that point at an earlier reply, such as "add it to the board as notes" or "put these up as stickies". A question about the board, or a request for ideas, a summary, a rewrite in the chat or advice, is not a board change. When board is true, search is false.
+Respond as JSON: {"board": boolean, "search": boolean, "queries": [string]}. Use an empty list when search is false.
 
 Earlier messages (for the topic only):
 ${history.slice(-4).map((m) => `${m.role}: ${esc(m.text).slice(0, 300)}`).join('\n') || '(none)'}

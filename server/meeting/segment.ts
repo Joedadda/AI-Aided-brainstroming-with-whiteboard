@@ -4,6 +4,7 @@
 export interface Segment {
   id: string;
   speaker?: string;
+  sourceTitle?: string;
   text: string;
 }
 

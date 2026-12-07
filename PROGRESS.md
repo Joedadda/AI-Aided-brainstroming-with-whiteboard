@@ -2,7 +2,213 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated Mon 7 Dec 2026 (70/20/10 colour rule decided and written into DESIGN.md, no code change; previous work: selected cards strip AI summary).
+Last updated Mon 7 Dec 2026 (V5 and V6 showcase versions, entry below).
+
+## V5 and V6: the final V1 pair with more whiteboard, Mon 7 Dec (no app code change)
+
+- **Asked:** use the user-edited V1 pair as the base and make two more versions with more of the whiteboard look, fast. V1 itself untouched.
+- **Built** (new rows in section 140:786, which was resized for them): V5 (A4 157:891, A3 157:1050) is the V1 copy with full-sheet dots behind everything. V6 (A4 157:1309, A3 157:1468) adds dots plus a tilted yellow sticky ("the context follows the idea", Meera) by the pills with Dev and Asha cursors on the A3, and an Asha cursor at the boxed "context" and a sky sticky ("shared, private, shared again", Dev) bottom-left on the A4.
+- **Checked:** screenshots after one round of overlap fixes (a second lilac note on the V6 A3 was removed because it hit the headline).
+
+
+## Orbit logo added to the V1 showcase sheets, Mon 7 Dec (no app code change)
+
+- **Decided (user):** V1 is the chosen showcase pair. The user edited its content by hand; nothing else on it was to change.
+- **Done:** copied the logo (folded yellow note, "Orbit", hand-drawn ring; nodes 84:3012, 84:3013, 84:3015, 84:3014 in the "Logo" section on the AI aided brainstorming page) into a frame "Orbit logo" at 88 px: A3 (140:789) at x 140, y 96 (node 155:874); A4 (140:788) at x 100, y 40 (node 155:879). To make room on the A3, "adithya chaitanya" moved right from x 140 to x 252 and centred on the logo. Nothing else moved.
+- **Checked:** screenshots of both sheets. The A3 logo sits 6 px above the headline frame and the A4 logo 40 px from the top edge, both tight.
+
+
+## Showcase sheets built in Figma: 4 variations of A3 plus A4, Mon 7 Dec (no app code change)
+
+- **Asked:** build four variations of the showcase pair (A4 1654x2339 beside A3 2339x3308) on the DDS and Misc page of Figma file Final-Sprint, in the style of the portfolio reference (node 137:2593).
+- **Built:** section "Orbit · showcase · 4 variations" (node 140:786) at x 12600 on DDS and Misc, plus a parts frame (140:799) holding the sticky note component (140:800) that every note instance uses. Inter and Geist Mono, product tokens from src/styles.css, headline "brainstorm with people and ai while the [context] moves where you do" with the boxed word, tilted thesis/product/design pills in the paper colours.
+  - V1 board and session: A3 (140:789) app window with Context sidebar and dotted board, selected notes, private session panel, 01 to 03 notes; A4 (140:788) ledger of five steps with thumbnails and shared/private tags.
+  - V2 one canvas: A3 (140:792) whole sheet dotted, journey loop from context chips to drafted board to private session to report with dashed arrows; A4 (140:791) shared lane vs private lane with zigzag step cards.
+  - V3 sticky notes: A3 (140:795) three big tilted step notes with pinned chips, chat and report on an orbit path, locked mint note; A4 (140:794) six-note grid (five steps plus the design question).
+  - V4 meeting to decision: A3 (140:798) transcript to review sheet to dotted board with session; A4 (140:797) research findings mapped to product responses (3 of 5, 5 of 5, 3 of 5, 2 of 5, 3 of 3 from project_context.md) plus the Nominal Group Technique strip and the design question.
+- **Checked:** a screenshot of every sheet after building and after each fix (overlaps, empty bands, arrow routing). Not checked: print proof at real size, and the user has not reviewed them.
+
+
+## Showcase layout plan: A3 plus A4, Mon 7 Dec (no change)
+
+- User set the format: an A3 portrait and an A4 portrait side by side at real size, mirroring the Meowfia A3 and the companies-ledger A4 in the Figma reference. Proposed in chat: A3 carries the headline and the hero (group board on the dotted canvas on the left, private session panel on the right, 01 to 03 notes under it); A4 is a ledger of how the context moves (five rows with shared or private tags) plus principles and research proof. Not built yet; user asked to hold.
+
+
+## Full showcase highlights list restated, Mon 7 Dec (no change)
+
+- User said not to start building yet and asked for everything worth highlighting again. Restated the consolidated list in chat under the chosen headline. Nothing built.
+
+
+## Showcase headline chosen, Mon 7 Dec (no change)
+
+- **Decided (user):** headline "brainstorm with people and ai while the [context] moves where you do", lowercase, one flowing line, "context" boxed with selection handles as in the Figma reference. Story behind it: context comes in (meetings, research, links), the board is drafted for you, notes go into private AI sessions with context loaded, reasons come back to the group board. Dotted canvas and at least one sticky note required. Format and build location still to confirm.
+
+
+## Headline as one flowing line, Mon 7 Dec (no change)
+
+- User wants the headline as one flowing line, no full stops splitting it. Gave 3 one-line versions in chat. Nothing built.
+
+
+## User headline draft refined, Mon 7 Dec (no change)
+
+- User wrote "brainstorm with people and ai while the context moves where you do" and asked for 3 refined versions. Gave them in chat. Nothing built.
+
+
+## Shorter versions of the "room and your own session" headline, Mon 7 Dec (no change)
+
+- User liked "a brainstorm for people and ai, where [context] moves between the room and your own session." and asked for shorter versions. Gave them in chat. Nothing built.
+
+
+## Headline story set: humans and AI, context across private and group, Mon 7 Dec (no change)
+
+- User set the story the headline must carry: brainstorm with humans and AI, and the context travels across private sessions and group brainstorms. Gave headline options in chat, boxed word in brackets. Nothing built.
+
+
+## Headline direction: context travels with the idea, Mon 7 Dec (no change)
+
+- User set the headline direction: a brainstorming tool where the context travels with the idea. Gave options along that line in chat, boxed word in brackets. Nothing built.
+
+
+## More showcase headline options, Mon 7 Dec (no change)
+
+- User asked for more headline options, each with the words "brainstorm" and "context", boxed word marked in brackets again. Gave eight in chat. Nothing built.
+
+
+## Showcase headlines reworked from the HMW, Mon 7 Dec (no change)
+
+- User rejected the earlier headline options: the headline must come from the design question "How might we help teams carry shared context into and out of AI-aided exploration, so they can build on ideas collectively?" Gave new options in chat built on shared context going into AI exploration and coming back for the team. Nothing built.
+
+
+## Bracket notation in headline options explained, Mon 7 Dec (no change)
+
+- User asked why headline options had words in brackets. Answered: the bracketed word is the one that would sit in the selection box with corner handles, as "meowfia" does in the Figma reference. Not part of the copy.
+
+
+## Showcase story revised: context in and no blank board, Mon 7 Dec (no app code change)
+
+- **User correction:** the showcase story must also sell bringing context onto the board (meetings, transcripts, links, text, PDFs, screenshots) and not starting from a blank canvas (Draft board, Build Board, review sheet, Add to board). Revised the write-up in chat into a three-part story: context in, think privately, reasons out. Nothing built.
+
+
+## Showcase highlights write-up, Mon 7 Dec (no app code change)
+
+- **Asked:** before building a showcase graphic, list what the product can highlight. User decisions: the name is Orbit for now; the four earlier showcase graphics in R3/Claude outputs do not matter; keep the dotted whiteboard look and at least one sticky note; style reference is the "Claude refernce from my portfolio" section in Figma Final-Sprint (node 137:2593: Meowfia A3 chat-led one-pager, companies ledger, website).
+- **Done:** looked at the Figma reference (lowercase voice, huge headline with one word in a selection box with handles, tilted product/design/code pills, monospace meta and footnotes, one hero mock told as a story, 01 to 03 numbered notes, a dry self-aware caption). Wrote the ranked highlights in chat. Nothing built, no files changed apart from this log.
+
+
+## Design read-through for an upcoming design task, Mon 7 Dec (no app code change)
+
+- **Asked:** read PROGRESS.md and understand the project and its design in depth, ahead of a design-heavy task (not yet given).
+- **Read:** CLAUDE.md, R3/AGENTS.md, DESIGN.md, project_context.md, PRD - Current Prototype.md, the recent half of this log (26 Nov to today) plus "Where things stand", "Architecture", "File map" and "Differences from the PRD", the top of docs/design-review-steve-jobs.md, the token block and card, rail, press and key rules in src/styles.css, src/ui/Button.tsx. Looked at the four showcase options in R3/Claude outputs and the meeting board, meeting sheet and context attachment screenshots in docs/screenshots.
+- **Not read:** the 25 Nov turn log and meeting addendum in full, Build_PRD-1.md, the Adithya added docs PRDs. No code, tests or browser run. Nothing committed.
+
+
+## Queue Context attachments until Send, Mon 7 Dec
+
+- Pasting an image, dropping a file, or picking files stages up to four local attachments. The composer shows each in a compact, removable chip with a filename and a thumbnail for images. The draft stays in the composer when switching sidebar tabs.
+- Send uploads and shares queued files. If a file fails, it stays queued for retry while successful items are cleared. The existing meeting confirmation also applies to transcript files. Typed and pasted text only goes through remote classification on explicit submission. Draft board keeps its text-only path, and saved files still have their own Build Board action.
+- Verified the native picker, paste, drop, removal, Send shortcut, upload retry, and a 260 px sidebar in local Chrome with mock AI. Screenshot: `docs/screenshots/context-attachments-before-send.png`. TypeScript and 136 unit tests passed. The full browser run passed 64 of 65 checks, and the private-session note selection timeout passed on isolated retry.
+
+## Charcoal controls and canvas button fixes, Mon 7 Dec
+
+- Previewed lighter cool grey in the prototype, then restored the original charcoal Ink (`#131927`) for primary actions and selected tools at the user's request. Restored the original primary hover and pressed colours.
+- Both Explore privately entry points use the shared white tactile secondary button. The selected Hand keeps its Hugeicons outline in white so its open paths and fingers stay distinct. Updated `DESIGN.md`.
+- Checked the primary interaction states, active Hand, and both Explore privately entry points in local Chrome. TypeScript and all 136 unit tests passed. The Playwright run passed 62 of 63. The private session test timed out before it could select a note and passed by itself on retry. The screenshots are in `docs/screenshots/hand-tool-active.png` and `docs/screenshots/explore-privately-secondary.png`.
+
+## Board Indigo primary buttons, Mon 7 Dec
+
+- Chosen by the user. Primary buttons and Send use Board Indigo `#4758e0`, with `#3d4ecc` on hover and `#3341b1` on press. Selected canvas tools and their icon cutouts use charcoal Ink. Updated `DESIGN.md`.
+- TypeScript, all 136 unit tests and all 63 Playwright tests passed. Checked Home, keyboard focus, the Hand tool, Send, Apply plan, Draft board and Add to board in local Chrome with mock AI. White labels measure 5.61:1 at rest, 6.65:1 on hover and 8.29:1 on press. From the running prototype, `docs/screenshots/board-indigo-agent-proposal.png` shows Apply plan beside Discard.
+- Draft approval placed notes in Chrome with both the charcoal control and the indigo palette. Vite logged the same ResizeObserver warning after placement in both runs. The deployed app was outside this check.
+
+## Draft from the current input or one saved context card, Mon 7 Dec
+
+- **Draft board** now submits and drafts from the current Context field. It is disabled when the field is empty. Agent requests focus that field. Saved cards, including uploaded PDFs and screenshots, have **Build Board** under their source details. The meeting card uses the same placement and label for its existing build action.
+- Source selection and retry stay with the initiating action. Each research request sends one source ID. The client waits for new context to sync before requesting a draft, and the existing review, saved edits, approval and Undo still apply.
+- TypeScript, all 136 unit tests, and all nine focused browser checks passed. The full mock browser run passed 62 of 63 checks. The board-history check passed on isolated retry. Screenshots are in `backups/context-card-drafting-2026-12-07`.
+
+## Primary button colour options, Mon 7 Dec
+
+- Compared the current charcoal with board indigo `#4758e0`, muted indigo `#5b5dbb`, and soft periwinkle `#dce1ff`. Recommended the existing board indigo for primary actions. Palette choice is pending and the prototype styles are untouched.
+- The comparison is in `docs/screenshots/primary-button-colour-options.png`. Reviewed the rendered samples on white and the Agent's indigo tint. All three alternatives exceed 4.5:1 for resting labels and 3:1 for button edges on both sample surfaces. Interactive states and the live app were outside this comparison.
+
+## Build from context review fixes, Mon 7 Dec
+
+- The blank-board Draft board action and whole-board requests in the Agent use the Context draft flow. One ready source starts directly. Several sources show the picker. Drafting, Retry with the same sources, and Review draft take turns in the sidebar. Long source names truncate after the action label.
+- The Board draft sheet saves edits and inclusion choices privately on Close. A failed save keeps the sheet open with its edits. Discard removes the saved draft after the server accepts the action. Source links name their source, and shortened PDFs and links report the amount of text used. Add to board and Undo use the existing placement action.
+- TypeScript and all 136 unit tests passed. The full mock browser suite passed 60 of 62, and the two board-setup timeouts passed in isolation. On the final code, all six focused research and meeting checks passed, including interrupted generation and save, restored edits, source coverage, placement, Undo and Discard. Screenshots are in `backups/board-draft-updated-2026-12-07`. Live generation and deployment are the remaining verification scope.
+
+## Steve Jobs design review of Build from context, Mon 7 Dec
+
+- Reviewed the local desktop flow from a fresh board through the Agent, source selection, the draft sheet, approval and Undo. Verdict **NOT DONE · 3/10**. Recorded the cuts and ranked fixes in `docs/design-review-steve-jobs.md`.
+- Three headless Chrome walkthroughs with offline AI confirmed the findings. A single ready source still opens a picker, the pending build changes back to a disabled Build from context button, reopening a draft lost an edited note, a forced network failure cleared both source selections on retry, and a shortened PDF showed “106 of 106” source parts covered. Placement and Undo worked. Screenshots are in `backups/build-context-review-2026-12-07`.
+- Next review should demo the same draft entry from Agent and Context, retained edits and source selections, and an accurate coverage warning with a live long source.
+
+## Build a board from anything check, Mon 7 Dec
+
+- The local commit `d5da7ef` includes **Context → Build from context → Draft board**. It accepts up to six ready sources and opens a private editable draft. **Add to board** places the draft on the current board. A matching Agent request gives directions to the Context flow.
+- Two headless Chrome checks passed with mock AI. Pasted text produced a draft and notes appeared only after approval on the same board. A PDF and screenshot worked together. The Agent gave directions without opening a draft. A read of the Git remote confirmed its main branch was still at `b394d7c`, the preceding commit. The deployed app and live model were outside these checks.
+- If the intended entry point is the Agent, route the build request to the existing source picker and review flow. Expose that flow from Home only if creating a separate board directly from sources is required.
+
+## Switch sessions from the Agent sidebar, Mon 7 Dec
+
+- Added a chevron beside the Agent heading and session name. The menu lists the person's sessions on this board by last use and checks the current chat. Open explorations switch in the sidebar and restore their own drafts. Decision sessions open in their existing view. Closed explorations open in the read-only conversation view.
+- The menu requests closed sessions through an opt-in flag on the existing owner-only sessions endpoint. The regular list still supplies the open sessions used by the current chat and session launchers.
+- Verified the empty state, Escape focus return, mouse and keyboard switching, restored drafts, and a closed transcript in Chrome with the offline mock. The captured menu is in `test-results/agent-session-menu.png`. TypeScript and 136 unit tests passed. The full browser run passed 58 of 60 checks. The dropdown regression passed after fixing dismissal on selection, and the Shift-click test passed on an isolated rerun.
+
+## Ask the Agent about a selected section, Mon 7 Dec
+
+- Selecting a section updates the Agent sidebar immediately. The selection count stays above the conversation as it scrolls. Clearing the selection restores whole-board scope.
+- `BoardCanvas.tsx` now includes sections in the existing selection state. The Agent sends selected section IDs with each question. The messages route uses the current titles and notes inside those sections for the turn, including the title when a section is empty. Board change requests pass the same section selection to the planner.
+- Reproduced the old behavior in Chrome. Verified the new count, a reply using the selected notes, switching to an empty section, clearing the selection, and the existing note-selection flow. TypeScript and all 136 unit tests passed. The full browser run passed 56 of 59 checks. Two test trace files went missing during teardown and one test timed out looking for its second sample note. All three passed in isolated retries. Browser checks used the offline mock.
+
+## Agent refused to add notes from chat ("I cannot add notes to the board myself"), Mon 7 Dec
+
+- **Asked:** the user sent "No this seems fine. Can you add it to the board as notes?" after a 10-point checklist reply. The Agent answered "I cannot add notes to the board myself... copy the checklist and paste it in". Expected: the "Change the board?" card (PRD `Adithya added docs/PRD - Inline Board Change Confirmation.md`), Apply plan, notes on the board.
+- **Cause:** `isBoardInstruction` (`shared/chat-intent.ts`) only matched a board request at the very start of the message. "No this seems fine." came first, so the message went to plain chat, which cannot change the board, and the chat prompt led the model to refuse.
+- **Changed:**
+  - `shared/chat-intent.ts`: every sentence (split on . ! ? and new lines) is checked, not just the start.
+  - Safety net for wordings the text check misses ("so pop it up there"): the per-turn model call that already decides on web search (`webQueries`, glm5.3-flash) now also returns `board`. `server/index.ts` `webResultsFor` takes `boardCheck` (on for non-decide, non-ideas turns) and returns `{ status: 'board' }`; the messages route then sends `done` with `{ handoff: 'board' }` and saves nothing. The board check runs even when `WEB_SEARCH=off`. `src/lib/api.ts` result type, `src/lib/conversation.ts` `sendConversationTurn` returns `'board'`, `src/canvas/AgentChat.tsx` then sends the same words to the planner (`runPlan`, shared with the normal plan path).
+  - `server/prompts.ts`: `webQueries` prompt describes the board flag (including requests that point at an earlier reply); `canvasChat` now says the Agent can change the board through an approved proposal, never to say it cannot or to tell the person to copy and paste.
+  - `server/agent/prompts.ts` `AGENT_SYSTEM`: when the instruction points at an earlier reply ("add it to the board as notes"), make one new note per item from that reply, in a new section when there are 3 or more.
+  - Tests: `shared/chat-intent.test.ts` 3 new board phrasings (the user's exact message among them); `e2e/agent-chat.spec.ts` 2 new: a request after an opening sentence gives the card and Apply plan puts the note on the board; a server handoff (route stubbed) starts the planner, shows the card, applies.
+- **Checked:** `npm test` 136/136; `tsc --noEmit` clean; `e2e/agent-chat.spec.ts` 13/13 headless, one worker (one earlier run had 2 failures while another session was editing `AgentPanel.tsx`, `agent.ts` and this spec for section scope; both passed on rerun). Live (temporary script, deleted, in-memory DB, synthetic history): `webQueries` gave board true for the user's message and for "Great, that list works for me, so pop it up there", false for "What do you think of point 4?", search true for a stats request. `agentPlan` (deepseekv4.1-flash-1017) on the user's message turned the earlier 10-point reply into a "First-week onboarding review" section with 10 notes, and passed `checkPlan`.
+- **Not checked:** the user's running app by eye. The full e2e suite was not rerun. The planner input carries the last 12 messages cut to 1500 characters each, so a very long earlier reply may lose its last items.
+- **Note:** another session was changing section-scoped selection (`scopeSectionIds`) in `AgentPanel.tsx`, `src/lib/agent.ts`, `shared/agent-schema.ts` and `e2e/agent-chat.spec.ts` at the same time. Not touched by this turn.
+
+## Delete a selected sticky note, Mon 7 Dec
+
+- **Asked** to make Delete remove a selected note. Reproduced in Chrome. Clicking a note both selected it and focused its textarea, where Delete at the end of the text did nothing.
+- **Changed** `src/canvas/BoardCanvas.tsx`, `src/canvas/nodes.tsx` and `src/store.ts` to remember when the note editor opened on a selection click. Plain Delete from that initial state uses the shared board deletion action and shows Undo. Typing, selecting text, moving the caret into the text, clicking the textarea or explicitly entering edit mode gives Delete its text-editing behavior. Added a browser regression in `e2e/sticky-note.spec.ts` for click and Delete, Undo, text deletion and Delete after leaving the editor.
+- **Checked** TypeScript, all 135 unit tests and all 12 focused browser tests passed. The full browser suite passed 55 of 57 checks. The section-scoped Agent and context-name highlighting tests failed. Both retries stopped during setup with HTTP 502 while server files were being edited concurrently.
+- **Next steps** for the wider suite are to rerun the two browser checks after the server changes settle.
+
+## Large-idea check ("Turn into a section?") removed: OUT OF SCOPE, Mon 7 Dec
+
+- **Decision (user):** scrap the feature. After the fix below it did show, but Yes only drew a section around the single note and did not split its points into notes, which is not what it promised. **It is out of the scope of the prototype.** Do not rebuild it without a new spec.
+- **Removed:** `src/lib/features.ts` (`looksLarge`, `checkLargeIdea`, `acceptLargeIdea`, section 6.2 block), `src/canvas/nodes.tsx` (the check on commit and the offer bar; `commit` now only deletes an empty note), `src/store.ts` (`largeIdea` state), `src/lib/api.ts` (`largeIdea`), `server/index.ts` (`POST /api/boards/:id/ai/large-idea`), `server/prompts.ts` and `server/mock.ts` (`largeIdea`), `server/models.config.ts` (`largeIdea` task), `e2e/large-idea.spec.ts` (deleted). Comment touch-ups in `server/ai.ts` and `shared/ydoc.ts`. `Build_PRD-1.md` section 6.2 now says out of scope and why; its other large-idea mentions (API list, model table, limits, prompts, milestones) are marked historical there and were left as is. `Adithya added docs/Meeting_Session_Build_PRD_.md` item 8 (meeting notes must not trigger the prompt) is moot. Old `ai_calls` rows with task `largeIdea` stay in the database.
+- **Checked:** `tsc --noEmit` clean; `npm test` 135/135; Playwright `sticky-note`, `meeting-source`, `section-layout`, `section-title` 16/16 headless, one worker. No live references left in `src`, `server`, `shared`, `e2e` (grep).
+- **Not checked:** the full e2e suite (only the note and section specs were run). Copies under `backups/` still contain the old code, on purpose.
+- **Supersedes:** the prompt and server-rule fix in the entry below; that code is gone.
+
+## "Turn into a section?" did not show on a real board, Mon 7 Dec
+
+- **Asked:** the user wrote the sample list note ("Fixing week-one drop-off:" plus four bullet points) and no offer appeared.
+- **Found:** the client check ran and the call succeeded (`ai_calls`, board `NIM3lTeWxa3Q94`, 13:12 IST). Replaying the prompt with that board's real content through glm5.3-flash: `large: false` three times out of three. Its reasons judged the note against the board's sections (enterprise marketing), not its own structure, and the prompt said "Default to false when unsure". On an empty board the same note got `true` 3 of 3, which is why the headless test passed. A guess that a later note covered the bar was tested and ruled out.
+- **Changed:** `server/prompts.ts` `largeIdea`: judges the note on its own, says when it is true (three or more distinct items, steps, options or questions, or a theme followed by its parts) and false (one idea, even long), no "default to false"; the board block is replaced by the existing section titles only (so the suggested title does not repeat one). Live on the user's board: the list note true 2 of 3, a long one-idea note false 3 of 3, a short note false 3 of 3. `server/index.ts` large-idea route: a note with three or more list lines (-, *, bullet, 1. or 1)) always gets `large: true`; the model still writes the title; the reason falls back to "It lists several separate points that could each be their own note." New `e2e/large-idea.spec.ts` (5 tests): offer after click away and Yes makes a section; offer after Ctrl+Enter; offer stays on top of a note placed just below (guard); three short points always offer (fails without the server rule, since the offline stand-in says no); a short note offers nothing.
+- **Checked:** `tsc --noEmit` clean; `npm test` 135/135; `e2e/large-idea.spec.ts` 5/5 headless.
+- **Not checked:** the user retrying in their running app (tsx watch should have reloaded the server). The full e2e suite was not rerun for this change (server prompt and route only, plus a new spec).
+
+## 70/20/10 colour rule applied to the product, Mon 7 Dec
+
+- **Asked:** implement the rule in the product: check the screens and update what breaks it.
+- **Audit found:** filled green and blue areas outside status feedback: sidebar rail hover and open fills (blue, indigo, green tints per tab) and coloured count badges; the Agent "thinking" pill (blue fill); the board-naming sweep (blue fill); the "Change the board?" card (Agent blue tint); the large-idea "Turn into a section?" bar (blue fill); the AI highlight ring on notes (Agent blue); the unused `ai` badge tone. The pressed Hand tool drew its cut lines in accent blue on the charcoal fill (left over from when pressed tools were blue).
+- **Changed:** `src/styles.css`: rail hover and open tab use Surface 2 for every tab, count badge is Ink 2 with white text, icons keep their category colour (`--rail-tint` removed); `.agent-thinking` fill is Surface 2 (text stays Agent blue); `.ai-naming` sweep is Surface 2 to white; new rule `.card-shell[data-card-treatment='attention'][data-card-tone='info']` uses the accent (`--color-accent-soft`, `--color-primary-line`, `--color-primary-ink`), so the Agent change card is the one accent; warning, danger and success cards unchanged; pressed `.icon-cut` stroke is `--color-action`. `src/canvas/nodes.tsx`: highlight ring uses `--color-accent`; large-idea bar is white with a grey line (text and buttons stay Agent blue). `src/ui/Badge.tsx`: `ai` tone is Surface 2 with blue text. `DESIGN.md`: Colour balance section now covers the rail, status colours (outside the ratio, feedback only) and non-status attention cards; Buttons rail line reworded.
+- **Checked:** `tsc --noEmit` clean. Before and after screenshots in `backups/colour-70-20-10-2026-12-07/before` and `/after` (Context panel and rail, pressed Hand tool, Agent plan card), looked at. Full `npm run test:e2e`: 37 passed, 18 failed in the parallel run; the 18 rerun with one worker all passed (same parallel-load flakiness as earlier runs, none about colour). Temporary screenshot spec deleted.
+- **Not checked:** the thinking pill, naming sweep and large-idea bar by eye (they are short-lived; changes are token swaps). Section and Problem headings still use the dark indigo `--color-primary-ink`, which is part of the accent family and was left as is. User avatars and selection colours per person are identity colours and were not touched.
+- **Next steps:** look at the thinking pill and large-idea bar live; the parallel e2e flakiness is worth its own look.
+- **Follow-up (where would a commit go):** answered only. Commit means a local git commit on `main`; GitHub (`origin`, Joedadda/AI-Aided-brainstroming-with-whiteboard) only gets it on a push. Local `main` is already 1 commit ahead of `origin/main` (unpushed). Uncommitted now: the 5 files of this colour pass only. Nothing committed or pushed yet.
+- **Follow-up (what is "Turn into a section?"):** explained only, no change. It is the large-idea check in `src/lib/features.ts` (`checkLargeIdea`, `acceptLargeIdea`), prompt `largeIdea` in `server/prompts.ts`.
+- **Follow-up (test note):** gave the user sample note text to trigger "Turn into a section?" by hand, plus a short one-idea note that should not. Not run by me.
 
 ## 70/20/10 colour rule question, Mon 7 Dec
 

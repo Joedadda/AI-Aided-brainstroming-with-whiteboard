@@ -12,7 +12,7 @@ test('blank board adds general context and a meeting from the same field', async
   await expect(context).toBeInViewport();
   await expect(context).toContainText('Add Notes, Links, Text Files, PDFs, screenshots and Meeting Notes and Transcripts.');
   await expect(context.getByText('Meeting Notes and Transcripts', { exact: true }).locator('svg')).toHaveCount(1);
-  await context.getByRole('button', { name: 'Add context', exact: true }).click();
+  await context.getByRole('button', { name: 'Draft board', exact: true }).click();
   const box = page.getByRole('textbox', { name: 'Add context' });
   await expect(box).toBeFocused();
   await box.fill('Research shows people missed the onboarding tooltip.');
@@ -62,7 +62,7 @@ test('an owner can review extra meeting points by keyboard and the draft stays p
   await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Meeting Owner');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
-  await page.getByRole('button', { name: 'Add context', exact: true }).click();
+  await page.getByRole('button', { name: 'Draft board', exact: true }).click();
   await page.getByRole('textbox', { name: 'Add context' }).fill([
     'The onboarding team wants to know whether people see the current skip link.',
     'The existing progress counter is visible on the welcome screen only.',
@@ -186,6 +186,42 @@ test('the selection toolbar locks and unlocks the same note', async ({ page }) =
   await lock.click();
   await page.getByRole('textbox', { name: 'Why (optional)' }).press('Enter');
   await expect(unlock).toBeEnabled();
+});
+
+test('Delete removes a clicked note, and remains a text edit after typing', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Note Editor');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'More demo boards' }).click();
+  await page.getByRole('button', { name: 'Start a sample case' }).click();
+  await page.getByRole('button', { name: 'Fit to content' }).click();
+
+  const original = 'Option A. Cut onboarding from six steps to three.';
+  const note = page.locator('.react-flow__node-sticky').filter({ hasText: original });
+  await note.getByText(original, { exact: true }).click();
+  await expect(note).toHaveClass(/\bselected\b/);
+  await page.keyboard.press('Delete');
+  await expect(note).toHaveCount(0);
+
+  const toast = page.getByRole('status').filter({ hasText: 'Deleted 1 note.' });
+  await expect(toast).toBeVisible();
+  await toast.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(note).toBeVisible();
+
+  await note.getByText(original, { exact: true }).click();
+  const editor = page.getByRole('textbox', { name: 'Sticky note text' });
+  await expect(editor).toBeFocused();
+  await page.keyboard.type('!');
+  await page.keyboard.press('Delete');
+  await expect(editor).toHaveValue(`${original}!`);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Delete');
+  await expect(editor).toHaveValue(original);
+
+  await page.keyboard.press('Escape');
+  await expect(note).toBeFocused();
+  await page.keyboard.press('Delete');
+  await expect(note).toHaveCount(0);
 });
 
 test('a sticky note fits long text while editing and after reopening the board', async ({ page }) => {

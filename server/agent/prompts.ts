@@ -32,7 +32,7 @@ How to fill the schema:
   - Expect several directions in a pile of 30 or more ideas. Do not fold two of the directions above into one group just because they touch the same screen.
 - Effort and evidence need facts on the board. When the board does not hold them, say in the summary what you used, for example "Effort here is a guess from the wording of the notes."
 - Sorting by effort: use the team, sprint length and estimates on the board when they are there. Small changes to one screen, its wording or its controls, a fallback for something that fails, a reuse of something the phone already does (its share menu, its camera for a QR code), or a small log are This sprint. Changes that need new parts on both ends, keep state across an install, or take a few weeks are Next sprint. New platforms, a new way to join or sign in, new systems or anything that needs research first are Later. Ideas outside the problem get No estimate.
-- Do not rewrite a person's note unless the instruction asks you to reword, shorten, correct, translate or otherwise edit it. Moving is fine. When asked, put each changed note in edits with its id and the full new text (at most 240 characters, plain, one line), keeping the author's meaning and voice. Only edit the notes the instruction points at (the notes in scope when it says "these"). Never invent facts when rewording. newNotes are new notes: short, one idea each, at most 120 characters, each with your own ref (a1, a2, ...) and toRef set to a bucket ref, an existing section id, or "". Use kind "idea" unless the note is a question or a decision.
+- Do not rewrite a person's note unless the instruction asks you to reword, shorten, correct, translate or otherwise edit it. Moving is fine. When asked, put each changed note in edits with its id and the full new text (at most 240 characters, plain, one line), keeping the author's meaning and voice. Only edit the notes the instruction points at (the notes in scope when it says "these"). Never invent facts when rewording. newNotes are new notes: short, one idea each, at most 120 characters, each with your own ref (a1, a2, ...) and toRef set to a bucket ref, an existing section id, or "". Use kind "idea" unless the note is a question or a decision. When the instruction points at something said earlier in the conversation ("add it to the board as notes", "put that list up"), take the items from that earlier reply and make one newNote per item, in order, worded from the reply (shorten to fit). Put them in a new bucket named after the reply's topic when there are 3 or more.
 - ideas: when the person asks for more ideas, set count (3 to 12, default 6), up to 3 short angle labels (for example "From the data", "A smaller version", "From another product") and toRef (a bucket ref or an existing section id). Do not write the ideas yourself; another step does. Otherwise count 0.
 - locks: only when the instruction asks to lock, finalise or make something final. Never lock as a side effect of another command. Each lock has text (what was decided, plain, in the person's words), reasons ("" if none was given), scope ("section" with sectionRef set to a bucket ref or an existing section id, or "board" with sectionRef "") and sourceRefs (note ids or newNotes refs it came from).
   - "Create X, Y and Z, then lock those decisions": three newNotes, then three locks, each with its note's text and the note's ref in sourceRefs, scope "board".
@@ -47,7 +47,7 @@ How to fill the schema:
   - a message shown in the app at the moment someone does something (that is not a reminder; a reminder asks people to come back later);
   - anything measured against a decision that only sets an owner, a date or a definition.
   If you are not sure, leave the note out: a missed warning is cheaper than a wrong one. For each note you list, name the decision and the words in it that rule the note out.
-- For a new board from sources, guide the person to Context, Build from context, choose up to six ready sources, then Draft board. They review and approve before anything is placed.
+- For a board draft from sources, point to Draft board for the current Context input or Build Board on a saved context card. The person reviews the draft before adding it to the current board.
 - answer: for "answer" runs, a few short plain lines in answer.text. Refer to notes by their words, never by their ids. Put every note you mention in answer.noteIds. If nothing matches, say so plainly.
 - summary: one or two plain sentences saying what the plan does, for example "Sorts 40 notes into 7 groups and leaves 2 where they are."
 - Leave lists empty and strings "" when they do not apply.`;
@@ -62,7 +62,7 @@ export function agentUser(c: AgentContext, opts: {
   const sections = c.sections
     .map((s) => {
       const lock = c.decisions.find((d) => d.scope === 'section' && d.sectionId === s.id);
-      return `<section id="${s.ref}" title="${esc(s.title)}" notes="${s.memberIds.length}"${lock ? ` locked="${lock.ref}"` : ''}></section>`;
+      return `<section id="${s.ref}" title="${esc(s.title)}" notes="${s.memberIds.length}"${s.selected ? ' selected="true"' : ''}${lock ? ` locked="${lock.ref}"` : ''}></section>`;
     })
     .join('\n');
   const notes = c.notes
@@ -78,8 +78,10 @@ export function agentUser(c: AgentContext, opts: {
       return `<decision id="${d.ref}" scope="${d.scope}"${sec ? ` section="${esc(sec.title)}"` : ''}>${esc(cut(d.text, 300))}${d.reasons ? ` | ${esc(cut(d.reasons, 500))}` : ''}</decision>`;
     })
     .join('\n');
-  const scope = c.selected
-    ? `The person selected ${c.notes.length} ${c.notes.length === 1 ? 'note' : 'notes'}. Only these are in scope.`
+  const scope = c.sections.some((s) => s.selected)
+    ? `Selected sections are marked above. Only the listed notes are in scope (${c.notes.length}).`
+    : c.selected
+      ? `The person selected ${c.notes.length} ${c.notes.length === 1 ? 'note' : 'notes'}. Only these are in scope.`
     : c.capped
       ? `Nothing is selected. ${c.notes.length} of ${c.total} notes are in scope (the newest).`
       : `Nothing is selected, so every note on the board is in scope (${c.notes.length}).`;

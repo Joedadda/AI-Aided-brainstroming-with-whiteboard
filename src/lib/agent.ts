@@ -19,6 +19,7 @@ export type AgentRun = {
   instruction: string;
   prompt: string;
   scopeNoteIds: string[];
+  scopeSectionIds?: string[];
   status: 'running' | 'ready' | 'error' | 'applied';
   stage: AgentStage;
   runId?: string;
@@ -124,7 +125,7 @@ async function sse(path: string, body: unknown, on: (event: string, data: Record
 }
 
 /** Start a run, or refine the open one ("Change it"). */
-export async function startRun(boardId: string, instruction: string, opts: { refinement?: string; explorationId?: string; scopeNoteIds?: string[] } = {}) {
+export async function startRun(boardId: string, instruction: string, opts: { refinement?: string; explorationId?: string; scopeNoteIds?: string[]; scopeSectionIds?: string[] } = {}) {
   const text = instruction.trim();
   const refining = Boolean(opts.refinement);
   const cur = useAgent.getState().run;
@@ -134,6 +135,7 @@ export async function startRun(boardId: string, instruction: string, opts: { ref
   const selected = useStore.getState().selected.filter((id) => useStore.getState().cards.some((c) => c.id === id));
   const clarified = !refining && cur?.boardId === boardId && cur.explorationId === opts.explorationId ? useAgent.getState().clarified : undefined;
   const scopeNoteIds = refining && cur ? cur.scopeNoteIds : (opts.scopeNoteIds ?? selected);
+  const scopeSectionIds = refining && cur ? cur.scopeSectionIds : opts.scopeSectionIds;
   const explorationId = refining && cur ? cur.explorationId : opts.explorationId;
   useAgent.setState({
     clarified: undefined,
@@ -144,6 +146,7 @@ export async function startRun(boardId: string, instruction: string, opts: { ref
       instruction: refining && cur ? cur.instruction : text,
       prompt: opts.refinement ?? text,
       scopeNoteIds,
+      scopeSectionIds,
       status: 'running',
       stage: 'reading',
       runId: refining ? cur?.runId : undefined,
@@ -164,7 +167,7 @@ export async function startRun(boardId: string, instruction: string, opts: { ref
       {
         instruction: refining && cur ? cur.instruction : text,
         selectedNoteIds: scopeNoteIds,
-        selectedSectionIds: [],
+        selectedSectionIds: scopeSectionIds ?? [],
         sessionId: explorationId,
         ...(refining && cur?.runId ? { runId: cur.runId, refinement: opts.refinement } : {}),
         ...(clarified ? { clarified } : {}),

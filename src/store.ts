@@ -1,11 +1,11 @@
 import { create } from 'zustand';
-import type { Coverage, MeetingDraftView } from '../shared/meeting-schema.ts';
+import type { Coverage, MeetingDraftView, MeetingReview } from '../shared/meeting-schema.ts';
 import type { BoardMeta, BoardReport, Card, ContextChip, Decision, Peer, PrivateSession, Section } from '../shared/types.ts';
 
 /** A session being built from a meeting, kept by source id so it survives the panel closing. */
 export type MeetingBuild =
   | { status: 'building'; stage: 'reading' | 'drafting' | 'checking' }
-  | { status: 'ready'; draftId: string; draft: MeetingDraftView; coverage: Coverage }
+  | { status: 'ready'; draftId: string; draft: MeetingDraftView; coverage: Coverage; review?: MeetingReview }
   | { status: 'error'; error: string };
 
 export type ConnStatus = 'connecting' | 'connected' | 'reconnecting' | 'refused';
@@ -44,6 +44,8 @@ interface State {
   // ---- Local UI state ----
   selected: string[];
   editingId?: string;
+  /** A note's editor opened on selection and has yet to receive a text interaction. */
+  editingFromClick: boolean;
   /** Notes to outline while hovering a citation in an AI answer. */
   highlight: string[];
   /** Notes to select and frame when the board next renders (from a report's "Notes used"). */
@@ -55,8 +57,6 @@ interface State {
   titleToast?: string;
   /** "Locked: ..." toast after this person locks a decision. `notice` replaces the text when the lock was moved to the whole problem. */
   lockToast?: { id: string; text: string; notice?: string };
-  /** Large-idea prompts for this person's own notes (6.2). */
-  largeIdea: Record<string, { sectionTitle: string; reason: string }>;
   sessions: PrivateSession[];
   sessionScope?: string;
   /** The Problem card is on screen and readable, so the sidebar need not repeat it. */
@@ -75,6 +75,7 @@ interface State {
   placedToast?: { research?: boolean; key: number; notes: number; sections: number; decisions: number; title: string | null };
   /** Bumped after a session lands, so owner chips re-read "Session built, N notes". */
   meetingTick: number;
+  boardDraftRequested: boolean;
 
   set: (patch: Partial<State>) => void;
 }
@@ -99,13 +100,13 @@ export const initialBoardState = {
   canRedo: false,
   selected: [] as string[],
   editingId: undefined,
+  editingFromClick: false,
   highlight: [] as string[],
   reveal: undefined,
   justLanded: undefined,
   deletedLabel: undefined,
   titleToast: undefined,
   lockToast: undefined,
-  largeIdea: {},
   sessions: [] as PrivateSession[],
   problemInView: true,
   opinion: null,
@@ -116,6 +117,7 @@ export const initialBoardState = {
   meetingToast: undefined,
   placedToast: undefined,
   meetingTick: 0,
+  boardDraftRequested: false,
 };
 
 export const useStore = create<State>()((set) => ({

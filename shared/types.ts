@@ -106,6 +106,8 @@ export interface ContextChip {
   sourceName?: string;
   /** Meeting chips: the meeting text the AI read. Board context, so everyone on the board can read it. */
   fullText?: string;
+  /** Length of the extracted source before any intake limit. */
+  sourceTextLength?: number;
   /** People the text names often enough to matter (7 Dec). Missing until read; [] when none. */
   people?: import('./key-people.ts').KeyPerson[];
 }
@@ -177,6 +179,8 @@ export interface Snapshot {
   reservedNoteIds?: string[];
   /** Extra cards provided to the prompt for the current turn only. */
   focusedNotes?: SnapshotNote[];
+  /** Board sections selected for this turn only. */
+  focusedSectionTitles?: string[];
   /** Board context still being read when the turn ran (never saved). */
   pendingChips?: string[];
 }
@@ -236,7 +240,7 @@ export interface PrivateSession {
   count: number;
   reservedNoteIds?: string[];
   lastUsedAt: number;
-  status: 'open' | 'draft' | 'locked';
+  status: 'open' | 'draft' | 'locked' | 'closed';
 }
 
 export interface DraftReport {

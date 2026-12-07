@@ -458,11 +458,33 @@ export const board = {
     return id;
   },
 
-  updateChip(id: string, patch: { imageId?: string; title?: string; summary?: string; status?: 'ready' | 'error'; message?: string; sourceId?: string; sourceName?: string; fullText?: string; people?: KeyPerson[] }) {
+  updateChip(id: string, patch: { imageId?: string; title?: string; summary?: string; status?: 'ready' | 'error'; message?: string; sourceId?: string; sourceName?: string; fullText?: string; sourceTextLength?: number; people?: KeyPerson[] }) {
     doc?.transact(() => {
       const m = parts(doc!).context.get(id);
       if (m) Object.entries(patch).forEach(([k, v]) => m.set(k, v));
     });
+  },
+
+  /** Wait for the server to receive a chip before using its ID in a draft request. */
+  async waitForSync(boardId: string) {
+    const connection = provider;
+    if (!connection || currentId !== boardId) throw new Error('This board is no longer open.');
+    if (!connection.hasUnsyncedChanges) return;
+    await new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        connection.off('unsyncedChanges', check);
+        reject(new Error('The source is still syncing. Try again when the board reconnects.'));
+      }, 5000);
+      const check = () => {
+        if (connection.hasUnsyncedChanges) return;
+        window.clearTimeout(timer);
+        connection.off('unsyncedChanges', check);
+        resolve();
+      };
+      connection.on('unsyncedChanges', check);
+      check();
+    });
+    if (provider !== connection) throw new Error('This board is no longer open.');
   },
 
   removeChip(id: string) {

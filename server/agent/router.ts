@@ -30,7 +30,7 @@ type RunRow = { id: string; board_id: string; user_id: string; instruction: stri
 const Body = z.object({
   instruction: z.string().max(2000),
   selectedNoteIds: z.array(z.string()).max(400).default([]),
-  selectedSectionIds: z.array(z.string()).max(50).default([]),
+  selectedSectionIds: z.array(z.string()).max(AGENT_LIMITS.scopeSections).default([]),
   /** The saved conversation supplying history and private context. */
   sessionId: z.string().optional(),
   /** "Change it": the run to refine, and the new line. */

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { emptyReport, GeneratedReportSchema, ReportSchema, type ReportBody } from '../shared/report-schema.ts';
 import type { ChatMessage, DraftReport, Exploration, PrivateSession, Snapshot, SnapshotNote, WebSource } from '../shared/types.ts';
 import { searchAll } from './web-search.ts';
-import { ensureProblemPosition, readBoard } from '../shared/ydoc.ts';
+import { ensureProblemPosition, membersOf, readBoard } from '../shared/ydoc.ts';
 import { AiError, MOCK, checkLimit, json, stream, type Msg } from './ai.ts';
 import { boardId as newBoardId, createUser, newId, requireUser, updateUser } from './auth.ts';
 import { boardDoc, collab, COLLAB_PORT } from './collab.ts';
@@ -17,11 +17,11 @@ import { seedBlank, seedCase } from './demo-seed.ts';
 import { cardsForTurn, cardsInSession } from '../shared/session-cards.ts';
 import { refreshReservations } from './exploration-reservations.ts';
 import { scopeLine, shouldContinue, takeCards, withLiveChips } from './exploration-scope.ts';
-import { FetchError, fetchPage } from './fetch-page.ts';
+import { FetchError, fetchPage, LINK_TEXT_LIMIT } from './fetch-page.ts';
 import { meetingMock, mock } from './mock.ts';
 import { InvalidDraft, checkDraft, filterConflict, withPassages } from './meeting/draft.ts';
 import { MEETING_MAX_CHARS, MeetingInputError, segment, type Segment } from './meeting/segment.ts';
-import { MeetingDraftLoose, type MeetingDraft } from '../shared/meeting-schema.ts';
+import { MeetingDraftLoose, MeetingReviewSchema, type MeetingDraft, type ShortenedSource } from '../shared/meeting-schema.ts';
 import { KIND_CHECK_CHARS } from '../shared/context-kind.ts';
 import { rankPeople, type KeyPerson } from '../shared/key-people.ts';
 import { SESSION_NAME_MAX, cleanSessionName, fallbackSessionName, fitSessionName } from '../shared/session-name.ts';
@@ -209,19 +209,6 @@ app.post(
 );
 
 app.post(
-  '/api/boards/:id/ai/large-idea',
-  requireUser,
-  h(async (req, res) => {
-    const { text } = z.object({ noteId: z.string(), text: z.string().min(1).max(4000) }).parse(req.body);
-    const b = contextFor(String(req.params.id));
-    if (!b) return notFound(res);
-    const schema = z.object({ large: z.boolean(), reason: z.string(), sectionTitle: z.string() });
-    const { data } = await json('largeIdea', [{ role: 'user', content: prompts.largeIdea(text, b) }], schema, ctxOf(req, String(req.params.id)), () => mock.largeIdea(text));
-    res.json({ ...data, sectionTitle: data.sectionTitle.split(/\s+/).slice(0, 5).join(' ') });
-  }),
-);
-
-app.post(
   '/api/boards/:id/ai/context',
   requireUser,
   h(async (req, res) => {
@@ -292,7 +279,7 @@ async function summarise(req: Request, boardId: string, type: 'link' | 'text', v
       json('linkSummary', [{ role: 'user', content: prompts.linkSummary(page.title, page.text) }], schema, ctxOf(req, boardId), () => mock.linkSummary(page.title, page.text)),
       findPeople(req, boardId, page.text),
     ]);
-    return { status: 'ready' as const, ...data, people, fullText: page.text.slice(0, 60000) };
+    return { status: 'ready' as const, ...data, people, fullText: page.text, sourceTextLength: page.sourceTextLength };
   }
   const text = value.slice(0, 6000);
   const [{ data }, people] = await Promise.all([
@@ -444,7 +431,7 @@ const conversationsReplying = new Set<string>();
 const reportsDrafting = new Set<string>();
 /** Plain requests for a search: these always search, whatever the planner says. */
 const ASKS_FOR_SEARCH = /\b(search|look\s*(it\s*)?up|google|check online|find sources)\b/i;
-const WebPlan = z.object({ search: z.boolean().default(false), queries: z.array(z.string()).default([]) });
+const WebPlan = z.object({ board: z.boolean().default(false), search: z.boolean().default(false), queries: z.array(z.string()).default([]) });
 
 /**
   Web search for one chat turn. A small model call decides whether the message needs outside facts
@@ -458,16 +445,21 @@ async function webResultsFor(
   content: string,
   ctx: Parameters<typeof checkLimit>[0],
   send: (event: string, data: unknown) => void,
-): Promise<WebTurn> {
-  if (process.env.WEB_SEARCH === 'off') return { status: 'off' };
+  boardCheck = false,
+): Promise<WebTurn | { status: 'board' }> {
+  const searchOff = process.env.WEB_SEARCH === 'off';
+  if (searchOff && !boardCheck) return { status: 'off' };
   try {
     const { data } = await json(
       'webQueries',
       [{ role: 'user', content: prompts.webQueries(history.map((m) => ({ role: m.role, text: m.text })), content) }],
       WebPlan,
       ctx,
-      () => ({ search: ASKS_FOR_SEARCH.test(content) || /\b(online|latest|news|competitors?|market|statistics|stats|price|pricing)\b/i.test(content), queries: [content.slice(0, 80)] }),
+      () => ({ board: false, search: ASKS_FOR_SEARCH.test(content) || /\b(online|latest|news|competitors?|market|statistics|stats|price|pricing)\b/i.test(content), queries: [content.slice(0, 80)] }),
     );
+    // A board change the client's text check missed: hand it to the planner instead of replying.
+    if (boardCheck && data.board) return { status: 'board' };
+    if (searchOff) return { status: 'off' };
     let queries = data.queries.map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 2);
     // The person asked for a search in so many words: run one even if the planner said no.
     if (ASKS_FOR_SEARCH.test(content) && (!data.search || !queries.length)) {
@@ -569,9 +561,9 @@ app.get(
         COALESCE((SELECT MAX(created_at) FROM messages WHERE exploration_id = e.id), 0),
         COALESCE((SELECT MAX(MAX(created_at, COALESCE(edited_at, 0))) FROM reports WHERE exploration_id = e.id AND status = 'draft'), 0)
       ) AS activity
-      FROM explorations e WHERE board_id = ? AND user_id = ? AND (status = 'open' OR (status = 'closed' AND decision_id IS NOT NULL))
+      FROM explorations e WHERE board_id = ? AND user_id = ? AND (status = 'open' OR (status = 'closed' AND (decision_id IS NOT NULL OR ? = 1)))
       ORDER BY activity DESC, e.rowid DESC
-    `, req.params.boardId, req.user!.id);
+    `, req.params.boardId, req.user!.id, req.query.includeClosed === '1' ? 1 : 0);
     const doc = boardDoc(String(req.params.boardId));
     const sessions = rows.map((e): PrivateSession => {
       const snapshot = snapshotOf(e, doc);
@@ -586,7 +578,7 @@ app.get(
         count: e.kind === 'decide' ? reports.length : cards.length,
         reservedNoteIds: e.kind === 'explore' ? cards.map(({ id }) => id) : undefined,
         lastUsedAt: e.activity,
-        status: e.decision_id ? 'locked' : draft || e.decision_draft_json ? 'draft' : 'open',
+        status: e.decision_id ? 'locked' : e.status === 'closed' ? 'closed' : draft || e.decision_draft_json ? 'draft' : 'open',
       };
     });
     res.json({ sessions });
@@ -838,27 +830,37 @@ app.post(
     if (!e) return notFound(res);
     if (e.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
     if (conversationsReplying.has(e.id) || (e.kind === 'decide' && reportsDrafting.has(e.id))) return res.status(409).json({ error: 'The Agent is already working in this conversation.' });
-    const { content, ideas, noteIds } = z.object({
+    const { content, ideas, noteIds, sectionIds } = z.object({
       content: z.string().trim().min(1).max(4000),
       ideas: z.boolean().default(false),
       noteIds: z.array(z.string()).max(AGENT_LIMITS.scopeNotes).optional(),
+      sectionIds: z.array(z.string()).max(AGENT_LIMITS.scopeSections).optional(),
     }).parse(req.body);
     const ctx = ctxOf(req, e.board_id);
     if (ideas) checkLimit(ctx, 'suggestions', 10);
     else checkLimit(ctx);
     const doc = boardDoc(e.board_id);
     // Fix list 1.1: board context added after the session started reaches this turn.
-    const snapshot = e.kind === 'explore' && doc ? withLiveChips(snapshotOf(e, doc), readBoard(doc).chips) : snapshotOf(e, doc);
-    const wholeBoard = Boolean(noteIds && !noteIds.length && e.kind === 'explore');
-    if (noteIds && e.kind === 'explore' && doc) {
+    const board = e.kind === 'explore' && doc ? readBoard(doc) : null;
+    const saved = snapshotOf(e, doc);
+    const snapshot = board ? withLiveChips(saved, board.chips) : saved;
+    const selectedSections = board?.sections.filter((section) => sectionIds?.includes(section.id)) ?? [];
+    if (e.kind === 'explore' && sectionIds?.length && !selectedSections.length) {
+      return res.status(409).json({ error: 'The selected section is no longer on the board.' });
+    }
+    const wholeBoard = Boolean(noteIds && !noteIds.length && !selectedSections.length && e.kind === 'explore');
+    if (board && (noteIds || selectedSections.length)) {
       const ids = new Set(noteIds);
-      const wholeBoard = !ids.size;
-      snapshot.focusedNotes = readBoard(doc).notes
+      for (const section of selectedSections) {
+        for (const note of membersOf(section, board.notes)) ids.add(note.id);
+      }
+      snapshot.focusedNotes = board.notes
         .filter((n) => (wholeBoard || ids.has(n.id)) && n.text.trim())
         .slice(0, AGENT_LIMITS.scopeNotes)
         .map(({ id, text, author }) => ({ id, text, author }));
+      if (selectedSections.length) snapshot.focusedSectionTitles = selectedSections.map((section) => section.title);
     }
-    const imageIds = !ideas && e.kind === 'explore' && doc ? readBoard(doc).chips.filter(c => c.type === 'image' && c.status === 'ready' && c.imageId).sort((a,b)=>a.createdAt-b.createdAt).map(c=>c.imageId!) : [];
+    const imageIds = !ideas && board ? board.chips.filter(c => c.type === 'image' && c.status === 'ready' && c.imageId).sort((a,b)=>a.createdAt-b.createdAt).map(c=>c.imageId!) : [];
     const images = chatImages(e.board_id,imageIds);
     const scope = scopeLine(snapshot, { wholeBoard, images:{sent:images.length,total:imageIds.length} });
     const userMessage: ChatMessage = { id: newId(), role: 'user', text: content, at: now() };
@@ -883,7 +885,13 @@ app.post(
     const out = sse(res);
     conversationsReplying.add(e.id);
     try {
-      const search = await webResultsFor(history.slice(0, -1), content, ctx, out.send);
+      const planned = await webResultsFor(history.slice(0, -1), content, ctx, out.send, !ideas && e.kind !== 'decide');
+      if (planned.status === 'board') {
+        // Nothing is saved: the client sends the same words to the board planner, which shows "Change the board?".
+        out.send('done', { handoff: 'board' });
+        return;
+      }
+      const search = planned;
       const web = search.status === 'searched' ? search.results : [];
       // Model input only: earlier denials of web search are taken out, and the latest message
       // carries a one-line note about this turn's search. Nothing here is saved or shown.
@@ -1144,15 +1152,27 @@ app.post(
 // its text and passages. Building a session, the draft, and removing the meeting stay with the person who
 // added it (404 for anyone else), because a draft is private until Add to board.
 
-type SourceRow = { id: string; board_id: string; user_id: string; name: string | null; kind: 'transcript' | 'summary' | 'research'; segments_json: string; truncated: number; covered_segments: number; total_segments: number; created_at: number };
-type DraftRow = { id: string; source_id: string; user_id: string; status: string; draft_json: string; note_count: number | null; created_at: number; decided_at: number | null };
+type SourceRow = { id: string; board_id: string; user_id: string; name: string | null; kind: 'transcript' | 'summary' | 'research'; segments_json: string; truncated: number; covered_segments: number; total_segments: number; coverage_json: string | null; created_at: number };
+type DraftRow = { id: string; source_id: string; user_id: string; status: string; draft_json: string; review_json: string | null; note_count: number | null; created_at: number; decided_at: number | null };
 const ownSource = (req: Request, id = String(req.params.sourceId)) => q.get<SourceRow>('SELECT * FROM meeting_sources WHERE id = ? AND user_id = ?', id, req.user!.id);
 const boardSource = (req: Request, id = String(req.params.sourceId)) => q.get<SourceRow>('SELECT * FROM meeting_sources WHERE id = ?', id);
 /** The covered meeting text as plain lines, for the chip on the board. */
 const textOf = (segments: Segment[]) => segments.map((s) => (s.speaker ? `${s.speaker}: ${s.text}` : s.text)).join('\n');
 const ownDraft = (req: Request) => q.get<DraftRow>('SELECT * FROM meeting_drafts WHERE id = ? AND user_id = ?', req.params.draftId, req.user!.id);
-const coverageOf = (s: SourceRow) => ({ truncated: Boolean(s.truncated), covered: s.covered_segments, total: s.total_segments });
-const segmentsOf = (s: SourceRow) => JSON.parse(s.segments_json) as Segment[];
+const coverageOf = (s: SourceRow) => ({
+  truncated: Boolean(s.truncated),
+  covered: s.covered_segments,
+  total: s.total_segments,
+  shortenedSources: s.coverage_json ? JSON.parse(s.coverage_json) as ShortenedSource[] : undefined,
+});
+function segmentsOf(source: SourceRow): Segment[] {
+  const segments = JSON.parse(source.segments_json) as Segment[];
+  if (source.kind !== 'research') return segments;
+  return segments.map((passage) => {
+    const legacy = !passage.sourceTitle && /^\[([^\]]+)\] ([\s\S]*)$/.exec(passage.text);
+    return legacy ? { ...passage, sourceTitle: legacy[1], text: legacy[2] } : passage;
+  });
+}
 const meetingErr = (res: Response, status: number, code: string, error: string) => res.status(status).json({ error, code });
 
 app.post(
@@ -1219,26 +1239,36 @@ app.post('/api/boards/:id/research-source', requireUser, h(async (req, res) => {
   const sources = [...new Set(chipIds)].map(id => chips.find(c => c.id === id && c.status === 'ready'));
   if (sources.some(c => !c)) return res.status(409).json({error:'One of these sources is no longer available.'});
   const segments: Segment[] = [];
-  let truncated = false;
+  const shortenedSources: ShortenedSource[] = [];
   for (const chip of sources) {
     if (!chip) continue;
     let content = chip.fullText || (chip.type === 'text' ? chip.source : chip.summary);
+    let sourceTextLength = chip.sourceTextLength;
     if (chip.type === 'link' && !chip.fullText) {
-      try { content = (await fetchPage(chip.source)).text; }
+      try {
+        const page = await fetchPage(chip.source);
+        content = page.text;
+        sourceTextLength = page.sourceTextLength;
+      }
       catch { return res.status(422).json({error:'Could not read ' + chip.title + '. Paste its text or choose another source.'}); }
     }
     const cap = Math.floor(60000 / sources.length);
-    truncated ||= content.length > cap;
-    const chunks = content.slice(0, cap).match(/[^\n]{1,600}(?:\s|$)|[^\n]{1,600}/g) || [];
+    const excerpt = content.slice(0, cap);
+    const legacyLink = chip.type === 'link' && sourceTextLength === undefined && content.length >= LINK_TEXT_LIMIT;
+    const totalCharacters = legacyLink ? undefined : Math.max(sourceTextLength ?? 0, content.length);
+    if (legacyLink || (totalCharacters !== undefined && excerpt.length < totalCharacters)) {
+      shortenedSources.push({ title: chip.title, usedCharacters: excerpt.length, totalCharacters });
+    }
+    const chunks = excerpt.match(/[^\n]{1,600}(?:\s|$)|[^\n]{1,600}/g) || [];
     for (const chunk of chunks) {
-      if (chunk.trim()) segments.push({ id: 'S' + (segments.length + 1), text: '[' + chip.title.slice(0,100) + '] ' + chunk.trim() });
+      if (chunk.trim()) segments.push({ id: 'S' + (segments.length + 1), sourceTitle: chip.title, text: chunk.trim() });
     }
   }
   if (!segments.length) return res.status(400).json({error:'Choose a source containing readable text.'});
   const title = sources.map(c => c!.title).join(' + ').slice(0,160);
   const sourceId = newId();
-  q.run('INSERT INTO meeting_sources (id,board_id,user_id,name,kind,segments_json,truncated,covered_segments,total_segments,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
-    sourceId, boardId, req.user!.id, title, 'research', JSON.stringify(segments), Number(truncated), segments.length, segments.length, now());
+  q.run('INSERT INTO meeting_sources (id,board_id,user_id,name,kind,segments_json,truncated,covered_segments,total_segments,created_at,coverage_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    sourceId, boardId, req.user!.id, title, 'research', JSON.stringify(segments), Number(shortenedSources.length > 0), segments.length, segments.length, now(), JSON.stringify(shortenedSources));
   res.json({sourceId, title});
 }));
 
@@ -1252,6 +1282,17 @@ app.post(
   h(async (req, res) => {
     const src = ownSource(req);
     if (!src) return meetingErr(res, 404, 'not_found', 'Not found.');
+    if (src.kind === 'research') {
+      const existing = q.get<DraftRow>("SELECT * FROM meeting_drafts WHERE source_id = ? AND status = 'draft' ORDER BY created_at DESC LIMIT 1", src.id);
+      if (existing) {
+        const out = sse(res);
+        out.send('done', {
+          draftId: existing.id, draft: withPassages(JSON.parse(existing.draft_json), segmentsOf(src)),
+          coverage: coverageOf(src), review: existing.review_json ? JSON.parse(existing.review_json) : undefined,
+        });
+        return out.end();
+      }
+    }
     const key = `${req.user!.id}:${src.board_id}`;
     const ctx = ctxOf(req, src.board_id);
     if (Date.now() - (lastBuild.get(key) ?? 0) < 30_000) return meetingErr(res, 429, 'rate_limited', 'You just built a session. Wait half a minute and try again.');
@@ -1274,7 +1315,7 @@ app.post(
       let draft: MeetingDraft | null = null;
       for (let attempt = 0; attempt < 2 && !draft; attempt++) {
         out.send('stage', { stage: 'drafting' });
-        const { data } = await json('meetingSession', messages, MeetingDraftLoose, ctx, () => src.kind === 'research' ? {title:src.name || 'Research board',problem:'',sections:[{title:'Research findings',notes:segments.slice(0,30).map(s=>({text:s.text.replace(/^\[[^\]]*\] /,''),kind:'idea' as const,sourceIds:[s.id]}))}],decisions:[],nextSteps:[]} : meetingMock.session(segments, b));
+        const { data } = await json('meetingSession', messages, MeetingDraftLoose, ctx, () => src.kind === 'research' ? {title:src.name || 'Research board',problem:'',sections:[{title:'Research findings',notes:segments.slice(0,30).map(s=>({text:s.text,kind:'idea' as const,sourceIds:[s.id]}))}],decisions:[],nextSteps:[]} : meetingMock.session(segments, b));
         out.send('stage', { stage: 'checking' });
         try {
           // Locked decisions 9A: conflicts name real decisions in force; duplicates of them are dropped.
@@ -1287,7 +1328,8 @@ app.post(
         }
       }
       if (!draft) {
-        out.send('error', { code: 'invalid_draft', error: 'The AI did not return a usable draft. Try again. Your meeting text is kept.' });
+        lastBuild.delete(key);
+        out.send('error', { code: 'invalid_draft', error: src.kind === 'research' ? 'The AI did not return a usable draft. Your sources are still selected.' : 'The AI did not return a usable draft. Try again. Your meeting text is kept.' });
         return out.end();
       }
       const draftId = newId();
@@ -1298,7 +1340,8 @@ app.post(
       lastBuild.delete(key); // a failed build should not block a retry
       const status = e instanceof AiError ? e.status : 500;
       if (!(e instanceof AiError)) console.error(e);
-      out.send('error', { code: status === 429 ? 'rate_limited' : 'model_failed', error: e instanceof AiError ? `${e.message} Your meeting text is kept.` : 'The AI did not answer. Try again. Your meeting text is kept.' });
+      const recovery = src.kind === 'research' ? 'Your sources are still selected.' : 'Try again. Your meeting text is kept.';
+      out.send('error', { code: status === 429 ? 'rate_limited' : 'model_failed', error: `${e instanceof AiError ? e.message : 'The AI did not answer.'} ${recovery}` });
     }
     out.end();
   }),
@@ -1330,7 +1373,23 @@ app.get(
     const d = ownDraft(req);
     const src = d ? ownSource(req, d.source_id) : undefined;
     if (!d || !src) return meetingErr(res, 404, 'not_found', 'Not found.');
-    res.json({ draftId: d.id, sourceId: d.source_id, status: d.status, draft: withPassages(JSON.parse(d.draft_json), segmentsOf(src)), coverage: coverageOf(src) });
+    res.json({
+      draftId: d.id, sourceId: d.source_id, status: d.status, draft: withPassages(JSON.parse(d.draft_json), segmentsOf(src)),
+      coverage: coverageOf(src), review: d.review_json ? JSON.parse(d.review_json) : undefined,
+    });
+  }),
+);
+
+app.patch(
+  '/api/meeting-drafts/:draftId/review',
+  requireUser,
+  h((req, res) => {
+    const draft = ownDraft(req);
+    if (!draft) return meetingErr(res, 404, 'not_found', 'This draft could not be found.');
+    if (draft.status !== 'draft') return meetingErr(res, 409, 'closed', 'This draft is already closed.');
+    const review = MeetingReviewSchema.parse(req.body);
+    q.run('UPDATE meeting_drafts SET review_json = ? WHERE id = ?', JSON.stringify(review), draft.id);
+    res.json({ ok: true });
   }),
 );
 

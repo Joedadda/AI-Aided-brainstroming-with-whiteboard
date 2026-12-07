@@ -33,6 +33,10 @@ const BOARD = [
   'Add more ideas like these',
   'Add a new column for later',
   'Merge the two sections about onboarding',
+  // 7 Dec: the request was not the first sentence, so it went to plain chat and the reply refused.
+  'No this seems fine. Can you add it to the board as notes?',
+  'Looks good! Put these on the board.',
+  'Thanks, that works.\nAdd them as sticky notes',
 ];
 
 // Ordinary conversation: stays in the chat.
@@ -74,13 +78,13 @@ test('report asks are recognised and board asks are not mistaken for them', () =
   for (const text of ['Add a note about the report', 'Make a section called Report']) assert.equal(isReportAsk(text), false, text);
 });
 
-test('2.1: asks to build a whole board from other material get the honest reply', async () => {
+test('whole-board draft requests are distinct from ordinary board edits', async () => {
   const { isBuildBoardAsk, BUILD_BOARD_REPLY } = await import('./chat-intent.ts');
-  for (const ask of ['create a board for me', 'Can you build a board from this research paper?', 'Make me a board out of these links', 'set up the whiteboard from my context', 'Fill the board using the competitor notes']) {
+  for (const ask of ['create a board for me', 'Can you build a board from this research paper?', 'Make me a board out of these links', 'set up the whiteboard from my context', 'Fill the board using the competitor notes', 'Build the board from the meeting transcript', 'Okay. Turn these links into a board.']) {
     assert.ok(isBuildBoardAsk(ask), ask);
     assert.ok(isBoardInstruction(ask), `${ask} still goes to the agent`);
   }
-  for (const ask of ['Build the board from the meeting transcript', 'Add a note about pricing', 'What is on the board?', 'Sort these into groups']) {
+  for (const ask of ['Add a note about pricing', 'What is on the board?', 'Sort these into groups', 'Build a section on this board']) {
     assert.ok(!isBuildBoardAsk(ask), ask);
   }
   assert.doesNotMatch(BUILD_BOARD_REPLY, /\u2014/);

@@ -2,12 +2,12 @@ import { Dialog } from '@base-ui/react/dialog';
 import { Alert02Icon, ArrowRight01Icon, ScanIcon, StickyNote01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ApprovedSession, DraftDecision, MeetingDraftView, NoteKind, Passage } from '../../shared/meeting-schema.ts';
+import type { ApprovedSession, MeetingDraftView, MeetingReview, NoteKind, Passage } from '../../shared/meeting-schema.ts';
 import { meetingProblem } from '../../shared/meeting-schema.ts';
 import { LockGlyph, shorten } from '../canvas/LockPanel.tsx';
 import { KIND_COLOR } from '../../shared/session-layout.ts';
 import { groupSteps } from '../../shared/next-steps.ts';
-import { approveSession, discardDraft } from '../lib/meeting.ts';
+import { approveSession, discardDraft, saveDraftReview } from '../lib/meeting.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { AttentionCard } from '../ui/AttentionCard.tsx';
@@ -19,9 +19,8 @@ import { cx } from '../ui/cx.ts';
   same dialog, Escape closes and focus goes back. Nothing reaches the board until "Add to board".
 */
 
-type EditNote = { text: string; kind: NoteKind; sourceIds: string[]; passages: Passage[]; on: boolean; conflictsWith?: string | null };
-/** Locked decisions 9A: a decision the meeting reached. `locked` is "Start locked"; off, it lands as a decision note. */
-type EditDecision = DraftDecision & { passages: Passage[]; on: boolean; locked: boolean; lockSection: boolean };
+type EditNote = MeetingReview['sections'][number]['notes'][number] & { passages: Passage[] };
+type EditDecision = MeetingReview['decisions'][number] & { passages: Passage[] };
 type EditSection = { title: string; notes: EditNote[] };
 
 const KIND_LABEL: Record<NoteKind, string> = { idea: 'Idea', question: 'Question', decision: 'Decision' };
@@ -41,6 +40,38 @@ function stepsOf(d: MeetingDraftView): EditSection[] {
   }));
 }
 
+function withoutPassages<T extends { passages: Passage[] }>({ passages, ...item }: T) {
+  return item;
+}
+
+function reviewFor(
+  sections: EditSection[], steps: EditSection[], decisions: EditDecision[],
+  problem: string, useProblem: boolean, extraAdded: boolean,
+): MeetingReview {
+  const strip = (groups: EditSection[]) => groups.map((group) => ({ title: group.title, notes: group.notes.map(withoutPassages) }));
+  return { sections: strip(sections), steps: strip(steps), decisions: decisions.map(withoutPassages), problem, useProblem, extraAdded };
+}
+
+function initialReview(draft: MeetingDraftView, saved?: MeetingReview) {
+  if (!saved) return {
+    sections: fromDraft(draft),
+    steps: stepsOf(draft),
+    decisions: (draft.decisions ?? []).map((d) => ({ ...d, on: true, lockSection: d.sectionIndex !== null })),
+    problem: meetingProblem(draft),
+    useProblem: true,
+    extraAdded: false,
+  };
+  const notes = [...draft.sections, ...(draft.moreTopics ?? [])].flatMap((group) => group.notes);
+  const passages = new Map([...notes, ...(draft.decisions ?? []), ...(draft.nextSteps ?? [])]
+    .flatMap((item) => item.passages).map((passage) => [passage.id, passage]));
+  const attach = <T extends { sourceIds: string[] }>(item: T) => ({
+    ...item,
+    passages: item.sourceIds.flatMap((id) => passages.get(id) ?? []),
+  });
+  const groups = (items: MeetingReview['sections']) => items.map((group) => ({ ...group, notes: group.notes.map(attach) }));
+  return { ...saved, sections: groups(saved.sections), steps: groups(saved.steps), decisions: saved.decisions.map(attach) };
+}
+
 export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: number; y: number }; onPlaced: (ids: string[]) => void }) {
   const sheet = useStore((s) => s.meetingSheet);
   const build = useStore((s) => (s.meetingSheet ? s.meetingBuilds[s.meetingSheet.sourceId] : undefined));
@@ -49,6 +80,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
   const boardProblem = useStore((s) => s.problem);
   const ready = build?.status === 'ready' ? build : null;
   const open = Boolean(sheet && ready);
+  const research = Boolean(sheet?.chipId.startsWith('research:'));
 
   const [sections, setSections] = useState<EditSection[]>([]);
   const [useProblem, setUseProblem] = useState(true);
@@ -57,15 +89,21 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
   const [steps, setSteps] = useState<EditSection[]>([]);
   // Topics that did not fit the draft (design review, 5 Dec): named here, added only when asked.
   const [extraAdded, setExtraAdded] = useState(false);
+  const [pending, setPending] = useState<'save' | 'discard' | null>(null);
+  const [saveError, setSaveError] = useState('');
+  const baseline = useRef('');
   const inForce = useStore((s) => s.decisions);
   useEffect(() => {
     if (!ready) return;
-    setSections(fromDraft(ready.draft));
-    setSteps(stepsOf(ready.draft));
-    setExtraAdded(false);
-    setDecisions((ready.draft.decisions ?? []).map((d) => ({ ...d, on: true, locked: true, lockSection: d.sectionIndex !== null })));
-    setProblem(meetingProblem(ready.draft));
-    setUseProblem(true);
+    const initial = initialReview(ready.draft, ready.review);
+    setSections(initial.sections);
+    setSteps(initial.steps);
+    setExtraAdded(initial.extraAdded);
+    setDecisions(initial.decisions);
+    setProblem(initial.problem);
+    setUseProblem(initial.useProblem);
+    setSaveError('');
+    baseline.current = JSON.stringify(reviewFor(initial.sections, initial.steps, initial.decisions, initial.problem, initial.useProblem, initial.extraAdded));
   }, [ready?.draftId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tickedNotes = useMemo(() => sections.reduce((a, s) => a + s.notes.filter((n) => n.on && n.text.trim()).length, 0), [sections]);
@@ -94,8 +132,37 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
   const tickedSections = sections.filter((s) => s.notes.some((n) => n.on && n.text.trim())).length;
   const showProblem = Boolean(ready) && !boardProblem.trim();
 
-  const close = () => useStore.setState({ meetingSheet: undefined });
+  const close = async () => {
+    if (pending || !sheet || !ready) return;
+    const review = reviewFor(sections, steps, decisions, problem, useProblem, extraAdded);
+    if (JSON.stringify(review) === baseline.current) {
+      useStore.setState({ meetingSheet: undefined });
+      return;
+    }
+    setPending('save');
+    setSaveError('');
+    try {
+      await saveDraftReview(sheet.sourceId, ready.draftId, review);
+      if (useStore.getState().meetingSheet === sheet) useStore.setState({ meetingSheet: undefined });
+    } catch {
+      setSaveError('Could not save your edits. They are still here. Try closing again.');
+    } finally {
+      setPending(null);
+    }
+  };
 
+  const discard = async () => {
+    if (pending || !sheet || !ready) return;
+    setPending('discard');
+    setSaveError('');
+    try {
+      await discardDraft(sheet.sourceId, ready.draftId);
+    } catch {
+      setSaveError('Could not discard the draft. Try again.');
+    } finally {
+      setPending(null);
+    }
+  };
 
   const add = () => {
     if (!sheet || !ready || !(ticked || tickedDecisions)) return;
@@ -121,22 +188,22 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
     if (placed) onPlaced(placed.ids);
   };
 
-  const meetingTitle = chip?.title || (sheet?.chipId.startsWith('research:') ? 'selected context' : 'the meeting');
+  const title = research ? 'Board draft' : `Session from ${chip?.title || 'the meeting'}`;
 
   return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
+    <Dialog.Root open={open} onOpenChange={(next) => { if (!next) void close(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-ink/25 transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <Dialog.Popup className="sheet fixed inset-y-0 right-0 z-50 flex w-[min(760px,92vw)] flex-col border-l border-line bg-bg shadow-raised outline-none">
           <div className="flex items-center justify-between gap-4 border-b border-line px-8 py-4">
-            <Dialog.Title className="min-w-0 truncate text-[15px] font-semibold">Session from {meetingTitle}</Dialog.Title>
-            <Dialog.Close render={<Button variant="ghost" size="sm" />}>Close</Dialog.Close>
+            <Dialog.Title className="min-w-0 truncate text-[15px] font-semibold">{title}</Dialog.Title>
+            <Dialog.Close render={<Button variant="ghost" size="sm" disabled={Boolean(pending)} />}>{pending === 'save' ? 'Saving…' : 'Close'}</Dialog.Close>
           </div>
           <Dialog.Description className="sr-only">Review the notes and sections the AI drafted from your sources. Untick or edit anything, then add it to the board.</Dialog.Description>
 
           <ScrollArea className="flex-1" label="Session draft">
             {ready && (
-              <div className="mx-auto flex max-w-[680px] flex-col gap-8 px-8 py-6">
+              <div inert={Boolean(pending)} className="mx-auto flex max-w-[680px] flex-col gap-8 px-8 py-6">
                 {/* Design review, 5 Dec: one screen to decide on. Groups are folded; open one to check it.
                     Order set by the user, 6 Dec: Problem, Notes, Decisions, points that did not fit, then the AI note.
                     Warnings stay at the top so they are seen before adding. */}
@@ -147,11 +214,21 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
                         {conflicts} {conflicts === 1 ? 'note goes' : 'notes go'} against locked decisions.
                       </p>
                     )}
-                    {ready.coverage.truncated && (
+                    {ready.coverage.truncated && (research ? (
+                      ready.coverage.shortenedSources?.length ? (
+                        <ul className="flex flex-col gap-1 text-[13px] text-warning">
+                          {ready.coverage.shortenedSources.map((source, index) => (
+                            <li key={index}>{source.totalCharacters === undefined
+                              ? `Used ${source.usedCharacters.toLocaleString()} characters from the saved excerpt of “${source.title}”.`
+                              : `Used the first ${source.usedCharacters.toLocaleString()} of ${source.totalCharacters.toLocaleString()} characters from “${source.title}”.`}</li>
+                          ))}
+                        </ul>
+                      ) : <p className="text-[13px] text-warning">Only the beginning of some sources was used in this draft.</p>
+                    ) : (
                       <p className="text-[13px] text-warning">
-                        Covered the first {ready.coverage.covered} of {ready.coverage.total} parts of {sheet?.chipId.startsWith('research:') ? 'the selected sources' : 'the meeting'}.
+                        Covered the first {ready.coverage.covered} of {ready.coverage.total} parts of the meeting.
                       </p>
-                    )}
+                    ))}
                   </div>
                 )}
                 {showProblem && (
@@ -249,6 +326,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
             )}
           </ScrollArea>
 
+          {saveError && <p role="alert" className="px-8 pb-3 text-[13px] text-danger">{saveError}</p>}
           <footer className="flex items-center justify-between gap-4 border-t border-line bg-surface px-8 py-4">
             <p className="text-[13px] text-ink-2" aria-live="polite">
               {ticked || tickedDecisions
@@ -256,10 +334,10 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
                 : 'Tick at least one note to add.'}
             </p>
             <div className="flex gap-2">
-              <Button disabled={!ready} onClick={() => sheet && ready && void discardDraft(sheet.sourceId, ready.draftId)}>
-                Discard
+              <Button disabled={!ready || Boolean(pending)} onClick={() => void discard()}>
+                {pending === 'discard' ? 'Discarding…' : 'Discard'}
               </Button>
-              <Button variant="primary" disabled={!ticked && !tickedDecisions} onClick={add}>
+              <Button variant="primary" disabled={Boolean(pending) || (!ticked && !tickedDecisions)} onClick={add}>
                 Add to board
               </Button>
             </div>
@@ -286,6 +364,7 @@ function Passages({ passages }: { passages: Passage[] }) {
     <ul className="flex flex-col gap-1.5 rounded-sm border border-line bg-surface-2 px-2.5 py-2">
       {passages.map((p) => (
         <li key={p.id} className="text-[12px] leading-relaxed text-ink-2">
+          {p.sourceTitle && <span className="block font-medium text-ink">{p.sourceTitle}</span>}
           {p.speaker && <span className="font-semibold text-ink">{p.speaker}: </span>}
           {p.text}
         </li>
@@ -346,11 +425,12 @@ function EditableText({ value, onChange, label, max, className, fit, empty = 'Em
 
 function Source({ passages }: { passages: Passage[] }) {
   const [open, setOpen] = useState(false);
+  const titles = [...new Set(passages.flatMap((passage) => passage.sourceTitle ?? []))];
   return (
     <>
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex items-center gap-0.5 self-start px-1 text-[12px] text-ink-2">
         <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} strokeWidth={1.5} className={cx('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />
-        From the meeting
+        <span className="min-w-0 text-start break-words">{titles.length ? `View ${titles.join(' and ')}` : 'From the meeting'}</span>
       </button>
       {open && <Passages passages={passages} />}
     </>

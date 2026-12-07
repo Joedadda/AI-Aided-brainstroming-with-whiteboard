@@ -69,13 +69,21 @@ export type MeetingDraft = Omit<z.infer<typeof MeetingDraftSchema>, 'sections'> 
 export interface Passage {
   id: string;
   speaker?: string;
+  sourceTitle?: string;
   text: string;
+}
+
+export interface ShortenedSource {
+  title: string;
+  usedCharacters: number;
+  totalCharacters?: number;
 }
 
 export interface Coverage {
   truncated: boolean;
   covered: number;
   total: number;
+  shortenedSources?: ShortenedSource[];
 }
 
 /** A draft as the owner sees it in the review sheet: each note carries its source passages. */
@@ -87,6 +95,35 @@ export interface MeetingDraftView {
   nextSteps?: (DraftStep & { passages: Passage[] })[];
   moreTopics?: { title: string; notes: { text: string; kind: NoteKind; sourceIds: string[]; passages: Passage[] }[] }[];
 }
+
+const reviewSections = z.array(z.object({
+  title: z.string().max(40),
+  notes: z.array(z.object({
+    text: z.string().max(260),
+    kind: NoteKind,
+    sourceIds: z.array(z.string()).max(5),
+    conflictsWith: z.string().nullable().optional(),
+    on: z.boolean(),
+  })),
+})).max(200);
+
+export const MeetingReviewSchema = z.object({
+  problem: z.string().max(300),
+  useProblem: z.boolean(),
+  sections: reviewSections,
+  steps: reviewSections,
+  extraAdded: z.boolean(),
+  decisions: z.array(z.object({
+    text: z.string().max(300),
+    reasons: z.string().max(500),
+    sourceIds: z.array(z.string()).max(5),
+    sectionIndex: z.number().int().nonnegative().nullable(),
+    conflictsWith: z.string().nullable(),
+    on: z.boolean(),
+    lockSection: z.boolean(),
+  })).max(10),
+});
+export type MeetingReview = z.infer<typeof MeetingReviewSchema>;
 
 /** What the person approved in the review sheet, for placement. */
 export interface ApprovedSession {

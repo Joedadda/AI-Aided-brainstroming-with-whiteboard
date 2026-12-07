@@ -163,7 +163,7 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
     go({ name: 'board', boardId });
   };
 
-  if (ex.readOnly) return <SavedCanvas boardId={boardId} ex={ex} />;
+  if (ex.readOnly || (ex.status === 'closed' && !ex.decisionId)) return <SavedCanvas boardId={boardId} ex={ex} />;
 
   if (ex.status === 'closed') {
     return (
@@ -383,19 +383,19 @@ function SavedCanvas({ boardId, ex }: { boardId: string; ex: Exploration }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center justify-between gap-4 ps-4 pe-2">
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 items-center gap-4">
           <Tooltip label="Back to board">
             <Button variant="ghost" size="sm" className="w-8 px-0" aria-label="Back to board" onClick={() => go({ name: 'board', boardId })}>
               <HugeiconsIcon icon={ArrowLeft01Icon} aria-hidden size={18} strokeWidth={1.75} className="size-[18px] shrink-0" />
             </Button>
           </Tooltip>
-          <div className="flex items-center gap-2">
-            <span aria-hidden className="size-2.5 rounded-full" style={{ background: ex.ownerColor }} />
-            <h1 className="text-[15px] font-semibold">{ex.ownerName}'s private session</h1>
+          <div className="flex min-w-0 items-center gap-2">
+            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: ex.ownerColor }} />
+            <h1 className="truncate text-[15px] font-semibold">{ex.name || (ex.readOnly ? `${ex.ownerName}'s private session` : 'Private session')}</h1>
           </div>
         </div>
         <div className="flex items-center gap-3">
-          <p className="text-[13px] text-ink-3">Part of the finished example. Read only.</p>
+          <p className="text-[13px] text-ink-3">{ex.readOnly ? 'Part of the finished example. Read only.' : 'Closed session'}</p>
           {report && (
             <Button variant="primary" onClick={() => go({ name: 'report', boardId, reportId: report.id })}>
               Read the report

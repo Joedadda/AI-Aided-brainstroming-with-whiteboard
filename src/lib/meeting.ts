@@ -1,7 +1,10 @@
-import type { ApprovedSession } from '../../shared/meeting-schema.ts';
+import type { ApprovedSession, MeetingReview } from '../../shared/meeting-schema.ts';
 import { useStore, type MeetingBuild } from '../store.ts';
 import { api } from './api.ts';
 import { board } from './board.ts';
+import { useAgent } from './agent.ts';
+import { go, useRoute } from './router.ts';
+import { animateSidebar } from './sidebar-motion.ts';
 
 // Meeting addendum 3: building a session from a meeting chip, resuming a saved draft,
 // and landing the approved session on the board.
@@ -23,28 +26,64 @@ function announceReady(sourceId: string, chipId: string) {
   if (!(s.dockOpen && s.dock === 'context')) useStore.setState({ meetingToast: { sourceId, chipId } });
 }
 
+export function openBoardDraft(boardId: string) {
+  const show = () => {
+    if (useStore.getState().boardId !== boardId) return;
+    useStore.setState({ dock: 'context', dockOpen: true, boardDraftRequested: true });
+    useAgent.setState({ open: false });
+  };
+  if (useRoute.getState().route.name === 'board') animateSidebar(show);
+  else {
+    go({ name: 'board', boardId });
+    show();
+  }
+}
+
 export async function buildSession(sourceId: string, chipId: string) {
+  const boardId = useStore.getState().boardId;
+  const belongsHere = () => useStore.getState().boardId === boardId;
   const cur = useStore.getState().meetingBuilds[sourceId];
   if (cur?.status === 'building') return;
   setBuild(sourceId, { status: 'building', stage: 'reading' });
   try {
-    const r = await api.buildSession(sourceId, (stage) => setBuild(sourceId, { status: 'building', stage }));
-    setBuild(sourceId, { status: 'ready', draftId: r.draftId, draft: r.draft, coverage: r.coverage });
-    announceReady(sourceId, chipId);
+    const r = await api.buildSession(sourceId, (stage) => {
+      if (belongsHere()) setBuild(sourceId, { status: 'building', stage });
+    });
+    if (!belongsHere()) return;
+    const ready = { status: 'ready' as const, ...r };
+    setBuild(sourceId, ready);
+    if (!chipId.startsWith('research:')) announceReady(sourceId, chipId);
+    return ready;
   } catch (e) {
-    setBuild(sourceId, { status: 'error', error: e instanceof Error ? e.message : 'The draft could not be built. Try again.' });
+    if (!belongsHere()) return;
+    const error = { status: 'error' as const, error: e instanceof Error ? e.message : 'The draft could not be built. Try again.' };
+    setBuild(sourceId, error);
+    return error;
   }
 }
 
 /** After a reload: fetch the saved draft and open the sheet. */
 export async function resumeDraft(sourceId: string, chipId: string, draftId: string) {
+  const boardId = useStore.getState().boardId;
   try {
     const r = await api.meetingDraft(draftId);
-    setBuild(sourceId, { status: 'ready', draftId: r.draftId, draft: r.draft, coverage: r.coverage });
+    if (useStore.getState().boardId !== boardId) return;
+    if (r.status !== 'draft') throw new Error('This draft is already closed.');
+    setBuild(sourceId, { status: 'ready', draftId: r.draftId, draft: r.draft, coverage: r.coverage, review: r.review });
     useStore.setState({ meetingSheet: { sourceId, chipId } });
   } catch (e) {
-    setBuild(sourceId, { status: 'error', error: e instanceof Error ? e.message : 'The draft could not be opened.' });
+    if (useStore.getState().boardId === boardId) {
+      const error = e instanceof Error ? e.message : 'The draft could not be opened.';
+      setBuild(sourceId, { status: 'error', error });
+      return error;
+    }
   }
+}
+
+export async function saveDraftReview(sourceId: string, draftId: string, review: MeetingReview) {
+  await api.saveMeetingReview(draftId, review);
+  const current = useStore.getState().meetingBuilds[sourceId];
+  if (current?.status === 'ready' && current.draftId === draftId) setBuild(sourceId, { ...current, review });
 }
 
 export function openSheet(sourceId: string, chipId: string) {
@@ -52,9 +91,15 @@ export function openSheet(sourceId: string, chipId: string) {
 }
 
 export async function discardDraft(sourceId: string, draftId: string) {
+  const boardId = useStore.getState().boardId;
+  await api.discardMeetingDraft(draftId);
+  if (useStore.getState().boardId !== boardId) return;
   setBuild(sourceId, null);
-  useStore.setState((s) => ({ meetingSheet: undefined, meetingToast: undefined, meetingTick: s.meetingTick + 1 }));
-  await api.discardMeetingDraft(draftId).catch(() => {});
+  useStore.setState((s) => ({
+    meetingSheet: s.meetingSheet?.sourceId === sourceId ? undefined : s.meetingSheet,
+    meetingToast: s.meetingToast?.sourceId === sourceId ? undefined : s.meetingToast,
+    meetingTick: s.meetingTick + 1,
+  }));
 }
 
 /** 3.5 and 9.10: write in one transaction, then tell the server; retry that once in the background. */

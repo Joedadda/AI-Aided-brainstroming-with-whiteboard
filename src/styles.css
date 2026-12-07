@@ -153,7 +153,7 @@ body {
   Nothing that does not look like a button gets a key, including on hover (user, 7 Dec): menu and
   list rows, text links, disclosure and accordion toggles change fill or text colour only.
     key         light or bordered buttons
-    key-primary for black action buttons
+    key-primary for filled action buttons
     key-tint    on a coloured fill (note and profile colours, "From meeting")
     key-dark    on the dark toasts
     key-quiet   no fill: flat at rest, soft key on hover, sinks when pressed
@@ -197,8 +197,6 @@ body {
   box-shadow: var(--key-primary-down);
   background-color: var(--color-action-down);
 }
-/* The black button is already nearly black, so its press cue is the deeper fill above (user feedback,
-   6 Dec). It shrinks the same as every other key. */
 .key-tint:is(:active, [aria-expanded='true']):not(:disabled) { box-shadow: var(--key-tint-down); }
 .key-dark:active,
 .key-quiet.key-dark-quiet:active {
@@ -251,7 +249,7 @@ html[data-keys] .screen-enter {
   overflow: hidden;
   border-radius: 999px;
   padding: 5px 10px;
-  background-color: var(--color-ai-bg);
+  background-color: var(--color-surface-2);
   color: var(--color-ai);
   font-size: 13px;
   font-weight: 500;
@@ -431,35 +429,33 @@ html[data-keys] .screen-enter {
   background-color: var(--color-surface);
 }
 
+/* 70/20/10 (DESIGN.md, 7 Dec): the category colour stays on the icon only. Hover, the open tab and
+   the count are neutral for every tab, so the rail adds no filled green or blue. */
 .sidebar-panel-button {
   --rail-ink: var(--color-ai);
-  --rail-tint: var(--color-ai-bg);
   color: var(--rail-ink);
 }
 
 .sidebar-panel-button[data-panel-button='board'] {
   --rail-ink: var(--color-primary-ink);
-  --rail-tint: var(--color-accent-soft);
 }
 
 .sidebar-panel-button[data-panel-button='context'] {
   --rail-ink: var(--color-approved);
-  --rail-tint: var(--color-approved-bg);
 }
 
 /* Reports and decisions: neutral ink, so it reads apart from the three coloured tabs (user decision, 6 Dec). */
 .sidebar-panel-button[data-panel-button='reports'] {
   --rail-ink: var(--color-ink-2);
-  --rail-tint: var(--color-surface-2);
 }
 
 .sidebar-panel-button:hover,
 .sidebar-panel-button:is([aria-expanded='true'], [aria-current='page']) {
-  background-color: var(--rail-tint);
+  background-color: var(--color-surface-2);
 }
 
 .sidebar-panel-count {
-  background-color: var(--rail-ink);
+  background-color: var(--color-ink-2);
   color: white;
 }
 
@@ -467,6 +463,12 @@ html[data-keys] .screen-enter {
   --card-ink: var(--color-ai);
   --card-tint: var(--color-ai-bg);
   --card-tint-edge: var(--color-ai-line);
+}
+
+.card-shell[data-card-treatment='attention'][data-card-tone='info'] {
+  --card-ink: var(--color-primary-ink);
+  --card-tint: var(--color-accent-soft);
+  --card-tint-edge: var(--color-primary-line);
 }
 
 .card-shell[data-card-tone='success'] {
@@ -886,9 +888,9 @@ html[data-keys] .dock-panel-content {
 }
 
 /*
-  Active toolbar icons switch to a filled state (pressed tool, open panel).
-  icon-fill: a plain fill. icon-cut: filled, with inner lines cut out in the button's blue so
-  detail survives (finger gaps, the section tab, text lines). icon-bold: a single wire like the
+  Some toolbar icons use a filled treatment when selected.
+  icon-fill: a plain fill. icon-cut: filled, with inner lines cut out in charcoal so
+  detail survives (the section tab, text lines). icon-bold: a single wire like the
   paperclip cannot be filled, so it gets a heavier stroke instead.
 */
 :is([data-pressed], [aria-expanded='true'], [aria-current='page']) > :is(.icon-fill, .icon-cut) {
@@ -896,14 +898,14 @@ html[data-keys] .dock-panel-content {
 }
 :is([data-pressed], [aria-expanded='true']) > .icon-cut,
 :is([data-pressed], [aria-expanded='true']) > .icon-cut path {
-  stroke: var(--color-accent);
+  stroke: var(--color-ink);
 }
 :is([data-pressed], [aria-expanded='true']) > .icon-bold {
   stroke-width: 2.25;
 }
 
 /*
-  The AI is naming the board: a soft purple sweep across the title field and its "Naming this
+  The AI is naming the board: a soft grey sweep across the title field and its "Naming this
   board…" text. Background-position only on a small element, so it stays cheap. Reduced motion
   keeps the colours and drops the movement.
 */
@@ -913,7 +915,7 @@ html[data-keys] .dock-panel-content {
 }
 .ai-naming {
   min-width: 190px;
-  background: linear-gradient(100deg, var(--color-ai-bg) 25%, color-mix(in oklab, var(--color-ai-line), white 35%) 50%, var(--color-ai-bg) 75%);
+  background: linear-gradient(100deg, var(--color-surface-2) 25%, var(--color-surface) 50%, var(--color-surface-2) 75%);
   background-size: 200% 100%;
   animation: ai-sweep 1.6s linear infinite;
 }

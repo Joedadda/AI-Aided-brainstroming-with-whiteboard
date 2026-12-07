@@ -14,7 +14,6 @@ import { continueList } from '../../shared/note-list.ts';
 import { NOTE_SOURCE_LABEL, type Card, type Section } from '../../shared/types.ts';
 import { STICKY } from '../../shared/ydoc.ts';
 import { board } from '../lib/board.ts';
-import { checkLargeIdea, acceptLargeIdea } from '../lib/features.ts';
 import { useKeyPeopleForms } from '../lib/key-people.ts';
 import { openPrivateCanvas, useCanvasLaunchBusy } from '../lib/private-canvas.ts';
 import { useProfile } from '../lib/profile.ts';
@@ -46,13 +45,12 @@ const reservedLabel = (card: Card, me: string | undefined) =>
 export type StickyNodeData = { card: Card };
 export type StickyNodeType = Node<StickyNodeData, 'sticky'>;
 
-export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
+export function StickyNode({ data, id, selected }: NodeProps<StickyNodeType>) {
   const { card } = data;
   const me = useProfile((s) => s.profile?.userId);
   const editing = useStore((s) => s.editingId === id);
   const highlighted = useStore((s) => s.highlight.includes(id));
   const peers = useStore((s) => s.peers);
-  const large = useStore((s) => s.largeIdea[id]);
   // A decision in force that came from this note (user request, 25 Nov): the note shows the Locked pill.
   const lockedBy = useStore((s) => s.decisions.find((d) => d.status === 'locked' && d.sourceNoteIds.includes(id)));
   const selectedBy = peers.filter((p) => p.selection?.includes(id));
@@ -109,17 +107,16 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
   }, [editing, id]);
 
   const commit = () => {
-    useStore.setState({ editingId: undefined });
-    const t = draft.trim();
-    if (!t) {
-      board.deleteItems([id]);
-      return;
-    }
-    // Meeting notes are short on purpose (at most 200 characters): no "Turn into a section?" for them.
-    if (card.authorId === me && card.source !== 'meeting') checkLargeIdea(id, t);
+    useStore.setState({ editingId: undefined, editingFromClick: false });
+    if (!draft.trim()) board.deleteItems([id]);
   };
 
-  const ring = highlighted ? 'var(--color-ai)' : selectedBy[0]?.color;
+  const markTextEditing = () => {
+    const { editingId, editingFromClick } = useStore.getState();
+    if (editingId === id && editingFromClick) useStore.setState({ editingFromClick: false });
+  };
+
+  const ring = highlighted ? 'var(--color-accent)' : selectedBy[0]?.color;
 
   return (
     <div
@@ -127,7 +124,7 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
       className="sticky-note"
       data-color={card.color}
       style={{ width: card.w, minHeight: STICKY }}
-      onDoubleClick={() => useStore.setState({ editingId: id })}
+      onDoubleClick={() => useStore.setState({ editingId: id, editingFromClick: false })}
     >
       {selectedBy.length > 0 && !highlighted && (
         <span
@@ -162,13 +159,30 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
                 ref={ref}
                 aria-label="Sticky note text"
                 value={draft}
+                onPointerDown={markTextEditing}
+                onCompositionStart={markTextEditing}
+                onSelect={(e) => {
+                  const el = e.currentTarget;
+                  if (el.selectionStart !== el.value.length || el.selectionEnd !== el.value.length) markTextEditing();
+                }}
                 onChange={(e) => {
+                  markTextEditing();
                   setDraft(e.target.value);
                   board.setText(id, e.target.value);
                 }}
                 onBlur={commit}
                 onKeyDown={(e) => {
                   e.stopPropagation(); // keep Backspace and arrows away from the canvas
+                  // A click focuses the editor before any typing. Plain Delete can still act on that selection.
+                  const el = e.currentTarget;
+                  if (e.key === 'Delete' && selected && useStore.getState().editingFromClick &&
+                    !e.repeat && !e.nativeEvent.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey &&
+                    el.selectionStart === el.value.length && el.selectionEnd === el.value.length) {
+                    e.preventDefault();
+                    useStore.setState({ editingId: undefined, editingFromClick: false });
+                    board.deleteItems([id]);
+                    return;
+                  }
                   // Enter adds a line and carries a list on. Escape, Ctrl+Enter or a click away finishes.
                   if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
                     e.preventDefault();
@@ -178,10 +192,10 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
                     return;
                   }
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                    const el = e.currentTarget;
                     const next = continueList(el.value, el.selectionStart, el.selectionEnd);
                     if (!next) return; // plain text: the browser inserts the new line
                     e.preventDefault();
+                    markTextEditing();
                     flushSync(() => setDraft(next.value));
                     board.setText(id, next.value);
                     el.setSelectionRange(next.caret, next.caret);
@@ -211,27 +225,6 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
         {/* A locked note carries its lock in a deeper corner of its own colour (user request, 7 Dec). */}
         {lockedBy && <LockedPill d={lockedBy} corner />}
       </div>
-      {large && card.authorId === me && (
-        <div className="nodrag absolute -bottom-12 left-0 z-10 flex items-center gap-1 rounded-[11px] border border-ai-line bg-ai-bg p-1 pl-2.5 shadow-card">
-          <span className="text-[12px] font-medium whitespace-nowrap text-ai" title={large.reason}>
-            Turn into a section?
-          </span>
-          <Button size="sm" variant="ghost" className="h-7 px-2 text-ai" onClick={() => acceptLargeIdea(id)}>
-            Yes
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-ai"
-            onClick={() => {
-              const { [id]: _drop, ...rest } = useStore.getState().largeIdea;
-              useStore.setState({ largeIdea: rest });
-            }}
-          >
-            No
-          </Button>
-        </div>
-      )}
     </div>
   );
 }
@@ -341,6 +334,7 @@ function MeetingMark({ card }: { card: Card }) {
                   >
                     {(expanded ? passages : preview).map((p, i) => (
                       <li key={`${p.id}:${i}`}>
+                        {p.sourceTitle && <span className="block font-semibold text-ink">{p.sourceTitle}</span>}
                         {p.speaker && <span className="font-semibold text-ink">{p.speaker}: </span>}
                         {p.text}
                       </li>
@@ -459,7 +453,7 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
                 <LockGlyph className="size-4" />
               </LockDecision>
             )}
-            <Button variant="primary" size="sm" className="nodrag" disabled={memberIds.length === 0} aria-disabled={canvasLaunchBusy} onClick={(event) => void takeNotes(memberIds, event.currentTarget)}>
+            <Button size="sm" className="nodrag" disabled={memberIds.length === 0} aria-disabled={canvasLaunchBusy} onClick={(event) => void takeNotes(memberIds, event.currentTarget)}>
               {/* Fix list 3.2: one name for taking notes into a private session, here and on the selection bar. */}
               Explore privately
               <span className="tabular-nums opacity-80">{memberIds.length}</span>

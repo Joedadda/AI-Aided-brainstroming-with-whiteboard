@@ -184,3 +184,57 @@ Run in the browser pane at 800 by 600 on a blank board (port 5231, offline AI, `
 ## What is good, so do not cut it
 
 The plus and arrow inside the box, Ctrl+Enter, the private-address refusal with a plain message, the chip as the one place the meeting's state lives, and the sheet never opening by itself.
+
+---
+
+## Design Review of Build from context, 7 Dec 2026
+
+**NOT DONE · 3/10**
+
+**The One Thing**
+
+Turn the material I already have into a board I can review and edit before sharing it.
+
+**Keeps its promise?**
+
+Only on the direct path. I pasted research, drafted notes, approved them on the board and removed them with Undo. When I asked the Agent to build the board, it sent back directions instead of opening the flow. The larger failures happened after starting the draft. Closing it lost an edit, a failed build lost the source selection, and a shortened PDF was reported as covering 106 of 106 parts.
+
+**Steps to value**
+
+From an open blank board with one source, I counted six actions and two waits before notes appeared. Open Add context, paste, submit, wait for the source to be ready, choose Build from context, press Draft board, wait for the review to open, then press Add to board. The single-source picker already had its only item checked. With two ready sources the same path takes two extra selections.
+
+### Cut list
+
+1. Cut the picker for one ready source. The current preselection has already made the choice. Open the picker when there is a real source choice.
+2. Cut the Agent's four-step instruction paragraph and the starter hint that frames this as a meeting workflow. Give both entry points the same draft action, with the source input as the next step when the board is empty.
+3. Cut the meeting vocabulary from research review. Use “Board draft” and label each citation with its source name. The sheet currently says “Session from selected context,” and the citation under edited research says “From the meeting.”
+
+### Fix list, ranked
+
+1. **Keep the reviewer's work.** I edited a note, pressed Close, then opened Review draft. The original AI text came back. Disconnecting a two-source build left both sources on the board, but reopening the picker cleared both ticks. Save edits and inclusion choices with the draft, and retry a failed build with the same sources. Keep Discard as the explicit action for throwing a draft away.
+2. **Carry the draft action through from request to review.** The Agent replies with directions and the separate board setup card points to the sidebar. After Draft board, a paused request silently returned the UI to a disabled Build from context button, so the result looked like a reset. Put the user in the same source flow from the Agent and Context. Keep the initiating action in place as it changes to “Drafting board,” then “Review draft” or “Retry.” Keep Add to board and Undo.
+3. **Make coverage honest.** A long PDF showed “Covered the first 106 of 106 parts of the selected sources.” The server counts those parts after cutting the text it sends, so the number cannot describe coverage of the original. Tell the reviewer which source was shortened and what portion was used, before Add to board.
+
+### Back of the fence
+
+- The first-run banner still says to add a meeting to build notes, even while the starter card lists PDFs, links and screenshots.
+- The connection error says to try again while offering only Build from context. Put Retry beside the intact source selection.
+- A long draft title clipped the beginning of the “Review draft” button under the default sidebar width. Keep the action visible and truncate the source title separately.
+
+### Quick diagnostic
+
+| Check | Result |
+| --- | --- |
+| One Thing in one sentence | Pass |
+| Core value in three steps or fewer | Fail |
+| Cold reviewer | Fail. The profile was fresh and the reviewer knew the prototype. |
+| Working demo on the target device | Pass. Desktop Chrome at 1440×900 with the offline model. |
+| Something removed this cycle | Fail. The cuts are proposals. |
+| Error, empty and edge states match core quality | Fail |
+| Team would sign it | Unverified. No pass awarded. |
+
+### Next review
+
+Review the first working build that can start a one-source draft from the Agent and Context, recover a failed two-source build without reselection, and preserve a note edit after closing and reopening. Use a real long document to check source coverage with the live model.
+
+The review used three Playwright walkthroughs with synthetic research and a simulated network interruption. Evidence is in `backups/build-context-review-2026-12-07`.

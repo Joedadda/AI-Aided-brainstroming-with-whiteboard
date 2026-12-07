@@ -39,6 +39,8 @@ export function scopeLine(snapshot: Snapshot, opts: { wholeBoard?: boolean; imag
     const focused = snapshot.focusedNotes ?? [];
     const focusedIds = new Set(focused.map((n) => n.id));
     const session = cardsInSession(snapshot).filter((n) => !focusedIds.has(n.id));
+    const sections = snapshot.focusedSectionTitles ?? [];
+    if (sections.length) parts.push(`${plural(sections.length, 'selected section')} (${sections.map((title) => `“${title}”`).join(', ')})`);
     if (opts.wholeBoard) parts.push(`the whole board (${plural(focused.length, 'card')})`);
     else if (focused.length) parts.push(plural(focused.length, 'selected card'));
     if (session.length) parts.push(`${plural(session.length, 'card')} from this session`);

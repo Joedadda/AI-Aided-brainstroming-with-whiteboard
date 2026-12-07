@@ -265,7 +265,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
     (t: 'sticky' | 'section', p: { x: number; y: number }) => {
       if (t === 'sticky') {
         const id = board.addNote(p);
-        useStore.setState({ editingId: id });
+        useStore.setState({ editingId: id, editingFromClick: false });
       } else board.addSection(p);
       setTool('select');
     },
@@ -310,7 +310,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
       const card = k === 'enter' && !t.closest('button') ? t.closest<HTMLElement>('.react-flow__node-sticky, .react-flow__node-problem') : null;
       if (card?.dataset.id) {
         e.preventDefault();
-        useStore.setState({ editingId: card.dataset.id });
+        useStore.setState({ editingId: card.dataset.id, editingFromClick: false });
         return;
       }
       if (k === 'v') setTool('select');
@@ -319,7 +319,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
       else if (k === 's') setTool('sticky');
       else if (k === 'escape') {
         setTool('select');
-        useStore.setState({ editingId: undefined });
+        useStore.setState({ editingId: undefined, editingFromClick: false });
       } else if (k === 'enter' && (tool === 'sticky' || tool === 'section') && !t.closest('button')) {
         addAt(tool, viewCentre());
       }
@@ -587,7 +587,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
         onNodeDrag={onNodeDrag}
         onNodeDragStop={onNodeDragStop}
         onSelectionChange={({ nodes: sel }) => {
-          const ids = sel.filter((n) => n.type === 'sticky').map((n) => n.id);
+          const ids = sel.filter((n) => n.type === 'sticky' || n.type === 'section').map((n) => n.id);
           const cur = useStore.getState().selected;
           if (ids.length !== cur.length || ids.some((id, i) => id !== cur[i])) useStore.setState({ selected: ids });
         }}
@@ -599,7 +599,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
           const inSetupProblem = node.type === 'problem' && useStore.getState().meta.kind === 'blank'
             && (e.target as Element).closest('.problem-card');
           if (node.type === 'sticky' || (node.type === 'problem' && node.selected) || inSetupProblem) {
-            useStore.setState({ editingId: node.id });
+            useStore.setState({ editingId: node.id, editingFromClick: node.type === 'sticky' });
           }
         }}
         onPaneClick={(e) => {
@@ -667,7 +667,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
                 }}
               />
             )}
-            <Button variant="primary" size="sm" disabled={takeable.length === 0} aria-disabled={canvasLaunchBusy} onClick={(event) => void takeNotes(takeable.map((c) => c.id), event.currentTarget)}>
+            <Button size="sm" disabled={takeable.length === 0} aria-disabled={canvasLaunchBusy} onClick={(event) => void takeNotes(takeable.map((c) => c.id), event.currentTarget)}>
               Explore privately
             </Button>
           </div>

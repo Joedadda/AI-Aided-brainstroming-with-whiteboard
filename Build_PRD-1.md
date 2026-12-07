@@ -124,12 +124,9 @@ Requirements:
 - Dismiss sets `titleProposedBy` to the person and the AI does not propose again unless the person clicks "Suggest a title".
 - If a person types a title at any time, `titleSource = 'user'` and the AI stays out.
 
-### 6.2 Large-idea check and sections
+### 6.2 Large-idea check and sections (out of scope)
 
-- Cheap pre-filter on the client when a note is committed (blur or Enter): the note has 120 or more characters, or contains a list, or contains two or more question marks. Otherwise skip the call.
-- If it passes, call the large-idea endpoint. It returns `{large, reason, sectionTitle}`.
-- If `large` is true, show a small "Turn into a section?" chip on the note, visible only to its author. Accept creates a section around the note in world space with the AI-proposed title (editable inline, `titleSource = 'ai'` until edited). The section is sized to fit its notes and does not overlap other sections where space allows. Dismiss hides the chip for that note.
-- Run at most once per note edit session. Debounce 1.5 seconds.
+Removed from the prototype on 7 Dec 2026 (user decision). Accepting the offer only drew a section around the one note and did not split its parts into notes, so it was more confusing than useful. The client check, the "Turn into a section?" chip, the `large-idea` endpoint, its prompt, mock and model task are all gone. The other mentions of large-idea in this spec (API list, model table, limits, prompts, milestones) are historical. Do not rebuild it without a new spec.
 
 ## 7. Multiplayer
 
@@ -155,7 +152,7 @@ Requirements:
 - CX-3: Adding text creates a chip. The AI writes a 1 to 2 sentence summary and the original stays available in an expanded view.
 - CX-4: Each chip shows who added it, its AI-written summary labelled "AI summary", and the source beside it.
 - CX-5: Only the person who added a chip can remove it. Removed chips no longer feed the AI.
-- CX-6: Shared Context accepts PDFs and screenshots. Readable text and image descriptions feed chat. Select up to six sources under Build from context to review a board draft.
+- CX-6: Shared Context accepts PDFs and screenshots. Readable text and image descriptions feed chat. Use Draft board for the current Context input or Build Board for a saved context card, then review the draft.
 
 Safety:
 - Fetch links on the server only. Allow http and https. Block private and loopback IP ranges (SSRF). Timeout 8 seconds, size cap 1 MB, follow at most 3 redirects.

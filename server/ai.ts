@@ -254,7 +254,7 @@ const stripFences = (s: string) => s.trim().replace(/^```(?:json)?\s*/i, '').rep
 
 // ---------- Public: whole JSON answers ----------
 
-/** JSON task with fallback (title, large idea, context, suggestions, explain, report). */
+/** JSON task with fallback (title, context, suggestions, explain, report). */
 export async function json<T>(task: Task, messages: Msg[], schema: z.ZodType<T>, ctx: CallCtx, mock: () => T): Promise<{ data: T; model: string }> {
   checkLimit(ctx);
   if (!client) {

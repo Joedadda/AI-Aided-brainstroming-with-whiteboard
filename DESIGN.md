@@ -3,17 +3,20 @@
 ## Colour balance (70/20/10)
 
 - 70, background: white (`--color-surface`).
-- 20, structure: the cool greys. Surface 2 `#f3f4f6` for panels, bubbles and rail backgrounds, lines `#e5e7ea` and `#d2d5db`, Ink 2 and Ink 3 for secondary text and icons. Grey 900 charcoal is the darkest step of this ramp, so primary buttons count as strong neutral, not accent.
-- 10, accent: blue `--color-accent` `#4758e0` (named indigo in code, hue about 233, a blue, not a purple), with `--color-accent-soft` for tints. It is the one colour that means "look here": selection, focus, Problem and the active state. Do not add a second accent.
-- Green (Context) and info blue (Agent) are category colours. Keep them to icons and labels, not filled areas.
+- 20, structure: the cool greys. Surface 2 `#f3f4f6` for panels, bubbles and rail backgrounds, lines `#e5e7ea` and `#d2d5db`, Ink 2 and Ink 3 for secondary text and icons. Charcoal Ink fills primary actions and selected canvas tools.
+- 10, accent: Board Indigo `--color-accent` `#4758e0`, with `--color-accent-soft` for tints. Use it for selection outlines, focus and the Problem accent.
+- Green (Context) and info blue (Agent) are category colours. Keep them to icons and labels, not filled areas. In the sidebar rail, hover, the open tab and the count badge are neutral (Surface 2, Ink 2) for every tab.
+- Status colours (green success, amber warning, red error) sit outside the ratio and appear only as feedback: a warning card, an error, a saved state.
+- An attention card that is not a status (for example "Change the board?") uses the accent tint, not Agent blue.
 - Sticky note papers are user content and sit outside the ratio. A full board can go well past 10% colour; that is fine.
 
 ## Card surfaces
 
 - Use a white shell and a coloured icon or heading for repeated user-created cards, such as clusters and saved context.
 - Reserve the soft tinted shell and white inset panel for setup, Agent answers, approvals, and feedback that requires attention.
-- Build from context reveals a source picker and uses the existing private review sheet. The owner selects up to six ready sources before drafting.
+- Draft board uses the current Context input. Agent requests open that input. Saved context cards each have a Build Board action under their source details. Show drafting, retry and review at the action that started them. The private review sheet saves edits on Close, identifies shortened sources and places notes on approval.
 - Keep Problem and Context in one blank-board setup card. Use one Add context action for background material and meeting notes, with a hint that the same input is available in the sidebar.
+- Pasted images, dropped files and picked files stay in the Context composer as compact, removable attachment chips until Send. Draft board uses the text field. Send queued files first to build from a saved attachment.
 - New sticky notes default to Amber (yellow). White, Lilac, Sky, and Mint are optional papers. Keep saved note colour keys stable.
 - A locked note shows its lock in a triangle in the bottom-right corner, a clean, deeper shade of the note's own colour (`--color-paper-*-corner` tokens, icon in `--color-paper-*-corner-ink`). Every pair keeps the icon at 5.5:1 or better. The corner opens the decision, its reason and Unlock.
 - Key people on notes: a name the shared context (meeting notes, transcripts, pasted text, links) mentions three or more times, or that leads two or more notes ("Nameer Khan: ..."), is shown wherever it appears on a note in medium weight, in the note's ink colour (same as the byline), with a person icon before it (`.note-person`).
@@ -24,8 +27,9 @@
 
 ## Buttons
 
-- Use Grey 900 charcoal for primary actions and selected canvas tools. Keep secondary and text buttons neutral.
-- Use indigo for Problem, green for Context, info blue for Agent, and neutral ink (Ink 2 on Surface 2) for Reports and decisions in the sidebar rail.
+- Primary actions and selected canvas tools use charcoal Ink (`#131927`) with white labels or icons. Primary actions use `--color-action-hover` (`#212936`) on hover and `--color-action-down` (`#04060b`) on press.
+- Explore privately uses the white tactile secondary button in section headers and on the selection bar.
+- Sidebar rail icons: indigo for Problem, green for Context, info blue for Agent, and neutral Ink 2 for Reports and decisions. Only the icon carries the colour; fills stay neutral (see Colour balance).
 
 ## Agent chat
 

@@ -68,3 +68,73 @@ test('a link that cannot be read offers to paste the text instead', async ({ pag
   await expect(page.getByRole('alert').filter({ hasText: 'That address is private' })).toHaveCount(0);
   await expect(box).toBeFocused();
 });
+
+test('a pasted image stays local and a failed upload can be sent again without resending text', async ({ page }) => {
+  const box = await openContext(page);
+  const panel = page.locator('#board-panel');
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && /\/(images|ai\/context(?:-kind)?)$/.test(request.url())) requests.push(request.url());
+  });
+  await box.fill('Participants compared the two pricing plans before choosing. '.repeat(5).trim());
+  const clipboard = await page.evaluateHandle(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 32;
+    const png = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Could not create a test image.')));
+    });
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([png], 'Pricing screenshot.png', { type: 'image/png' }));
+    return transfer;
+  });
+  const pasteImage = () => box.evaluate((input, clipboardData) => input.dispatchEvent(new ClipboardEvent('paste', {
+    bubbles: true, cancelable: true, clipboardData,
+  })), clipboard);
+  expect(await pasteImage()).toBe(false);
+  const remove = panel.getByRole('button', { name: 'Remove Pricing screenshot.png attachment' });
+  await expect(remove).toBeVisible();
+  await page.getByRole('button', { name: 'Agent', exact: true }).click();
+  await page.getByRole('button', { name: /^Context(?:,|$)/ }).click();
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await expect(remove).toBeHidden();
+  await expect(box).toBeFocused();
+  expect(await pasteImage()).toBe(false);
+  await expect(remove).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Draft board', exact: true })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: /^Added context/ })).toHaveCount(0);
+  expect(requests).toEqual([]);
+
+  await page.route('**/api/boards/*/images', (route) => route.abort('failed'), { times: 1 });
+  await panel.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(panel.getByRole('alert')).toContainText('Pricing screenshot.png');
+  await expect(box).toHaveValue('');
+  await expect(remove).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Added context (1)' })).toBeVisible();
+  await box.press('Control+Enter');
+  await expect(panel.getByRole('button', { name: 'Added context (2)' })).toBeVisible();
+  await expect(remove).toBeHidden();
+  expect(requests.filter((url) => url.endsWith('/ai/context'))).toHaveLength(1);
+  expect(requests.filter((url) => url.endsWith('/images'))).toHaveLength(2);
+});
+
+test('a dropped transcript stays queued until Send and still asks whether it is a meeting', async ({ page }) => {
+  const box = await openContext(page);
+  const transfer = await page.evaluateHandle((text) => {
+    const data = new DataTransfer();
+    data.items.add(new File([text], 'Planning call.txt', { type: 'text/plain' }));
+    return data;
+  }, transcript);
+  await box.dispatchEvent('drop', { dataTransfer: transfer });
+  await expect(box).toHaveValue('');
+  const chip = page.getByRole('list', { name: 'Attachments to send' });
+  await expect(chip.getByText('Planning call.txt')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Added context/ })).toHaveCount(0);
+  await page.locator('#board-panel').getByRole('button', { name: 'Send', exact: true }).click();
+  const question = page.getByRole('group', { name: 'Is this file from a meeting?' });
+  await expect(question.getByText('Planning call.txt')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Added context/ })).toHaveCount(0);
+  await question.getByRole('button', { name: 'Yes, a meeting' }).click();
+  await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeVisible();
+  await expect(chip).toBeHidden();
+});

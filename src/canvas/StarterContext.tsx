@@ -2,8 +2,7 @@ import { ArrowRight01Icon, Attachment01Icon, Note01Icon } from '@hugeicons/core-
 import { HugeiconsIcon } from '@hugeicons/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { useAgent } from '../lib/agent.ts';
-import { animateSidebar } from '../lib/sidebar-motion.ts';
+import { openBoardDraft } from '../lib/meeting.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { KIND_ICON, KIND_INK } from './ContextIcon.tsx';
@@ -28,6 +27,7 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
   });
   const hasWrittenNote = useStore((s) => s.cards.some((card) => card.text.trim()));
   const hasContext = useStore((s) => s.chips.some((chip) => chip.status !== 'error'));
+  const boardId = useStore((s) => s.boardId);
   const reducedMotion = useReducedMotion();
 
   useEffect(() => {
@@ -42,14 +42,6 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
       // The prompt can still be dismissed for this visit.
     }
   }, [dismissed, storageKey]);
-
-  const open = () => {
-    animateSidebar(() => {
-      useAgent.setState({ open: false });
-      useStore.setState({ dock: 'context', dockOpen: true });
-      requestAnimationFrame(() => document.getElementById('add-context')?.focus({ preventScroll: true }));
-    });
-  };
 
   return (
     <div className="nodrag nopan">
@@ -79,17 +71,14 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
                 </span>
               </p>
               <div className="flex flex-wrap items-center gap-1 pt-1">
-                <Button size="sm" variant="primary" onClick={open}>
-                  Add context <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} />
+                <Button size="sm" variant="primary" onClick={() => boardId && openBoardDraft(boardId)}>
+                  Draft board <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} />
                 </Button>
                 <Button size="sm" variant="ghost" aria-label="Skip context" onClick={() => setDismissed(true)}>
                   Skip
                 </Button>
               </div>
             </div>
-            <p className="border-t border-[var(--card-tint-edge)]/40 bg-[color-mix(in_oklab,var(--card-tint)_55%,white)] px-5 py-3 text-[13px] text-ink-2">
-              Choose Build from context in the sidebar to draft a board from up to six sources.
-            </p>
           </motion.section>
         )}
       </AnimatePresence>

@@ -45,7 +45,6 @@ export const TASKS = {
   sessionName: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 500 },
   // Selected cards summary (7 Dec): one or two sentences on the cards a private session was given.
   cardsSummary: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 600, temperature: 0.2 },
-  largeIdea: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 600 },
   linkSummary: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 700 },
   textCondense: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 700 },
   // Is pasted text from a meeting? (6 Dec) Only asked when the rules in shared/context-kind.ts cannot tell.

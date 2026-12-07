@@ -58,6 +58,18 @@ test('the scope line counts what the prompt is given', () => {
   assert.match(scopeLine({ ...s, pendingChips: ['a link'] }), /Still being read: a link\.$/);
 });
 
+test('a selected section title reaches the prompt even when the section has no notes', () => {
+  const emptySection = {
+    ...previous,
+    focusedSectionTitles: ['Ideas <draft>'],
+    focusedNotes: [],
+  };
+  const system = prompts.canvasChat(emptySection, []);
+  assert.match(system, /<section>Ideas [^<]+draft[^<]+<\/section>/);
+  assert.match(system, /selected="false">Card a/);
+  assert.match(scopeLine(emptySection), /Using 1 selected section \(“Ideas <draft>”\) and 2 cards from this session\./);
+});
+
 test('the decision chat prompt weighs both sides instead of leaning on objections (fix list 3.5)', () => {
   const body = { title: 'Fix the invite step', summary: 'Invites fail on Android.' } as never;
   const system = prompts.canvasChat({ ...previous, reports: [{ id: 'r1', body }, { id: 'r2', body }] });

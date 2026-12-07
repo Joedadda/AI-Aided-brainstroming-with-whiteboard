@@ -51,7 +51,7 @@ export async function sendConversationTurn(
   ex: Exploration | null,
   resolve: () => Promise<Exploration>,
   text: string,
-  options: { ideas: boolean; noteIds?: string[] },
+  options: { ideas: boolean; noteIds?: string[]; sectionIds?: string[] },
 ) {
   const workspace = useAgent.getState().workspace;
   if (useConversation.getState().pending?.workspace === workspace) return;
@@ -73,6 +73,11 @@ export async function sendConversationTurn(
       if (event === 'searching') update({ searching: (payload as { queries: string[] }).queries });
       else if (event === 'sources') update({ searching: undefined, sources: (payload as { sources: WebSource[] }).sources });
     });
+    // The server saw a board change the text check missed. Nothing was saved; the caller sends it to the planner.
+    if ('handoff' in result) {
+      if (current()) useConversation.setState({ pending: null });
+      return 'board' as const;
+    }
     if (current()) useConversation.setState({ pending: null, outcome: { ...pending, status: 'sent', messages: [result.userMessage, result.reply] } });
     // Named sessions: the first reply in a session gives it a name.
     if (!target.messages.some((m) => m.role === 'assistant')) void nameAfterFirstReply(boardId, target.id);

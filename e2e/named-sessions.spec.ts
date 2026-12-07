@@ -166,3 +166,57 @@ test('New session starts an empty context window and keeps the old one', async (
   await page.getByText('About What are the').click();
   await expect(composer(page)).toHaveValue('Half a thought');
 });
+
+test('the Agent heading switches between current and previous sessions', async ({ page }, testInfo) => {
+  const { boardId, boardUrl, headers } = await sample(page);
+  await openAgent(page);
+  const switcher = page.getByRole('button', { name: 'Switch session' });
+  const menu = page.getByRole('menu', { name: 'Your sessions' });
+  await switcher.click();
+  await expect(menu.getByText('No sessions yet.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(switcher).toBeFocused();
+
+  const first = 'What are the strongest objections to the invite step?';
+  const second = 'What objections should we test in onboarding?';
+  await send(page, first);
+  await expect(heading(page)).toHaveText('About What are the');
+  const saved = await page.request.get(`/api/boards/${boardId}/sessions`, { headers });
+  const firstId = (await saved.json()).sessions[0].id;
+  await composer(page).fill('A draft about invites');
+  await newSession(page).click();
+  await expect(heading(page)).toHaveText('Agent');
+  await send(page, second);
+  await expect(heading(page)).toHaveText('About What objections should');
+
+  await switcher.click();
+  const current = menu.getByRole('menuitemradio', { name: /About What objections should/ });
+  const previous = menu.getByRole('menuitemradio', { name: /About What are the/ });
+  await expect(current).toBeChecked();
+  await expect(previous).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('agent-session-menu.png'), animations: 'disabled' });
+  await previous.click();
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(boardUrl);
+  await expect(heading(page)).toHaveText('About What are the');
+  await expect(composer(page)).toHaveValue('A draft about invites');
+  await expect(page.getByRole('log').getByText(first, { exact: true })).toBeVisible();
+  await expect(page.getByRole('log').getByText(second, { exact: true })).toHaveCount(0);
+
+  await switcher.focus();
+  await page.keyboard.press('Enter');
+  await expect(menu.getByRole('menuitemradio').first()).toBeChecked();
+  await page.keyboard.press('End');
+  await expect(current).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('log').getByText(second, { exact: true })).toBeVisible();
+
+  // History also lists closed sessions, which open in the read-only conversation view.
+  expect((await page.request.post(`/api/explorations/${firstId}/close`, { headers })).ok()).toBeTruthy();
+  await switcher.click();
+  await menu.getByRole('menuitem', { name: /About What are the.*Closed/ }).click();
+  await expect(page).toHaveURL(`${boardUrl}/canvas/${firstId}`);
+  await expect(page.getByRole('heading', { name: 'About What are the' })).toBeVisible();
+  await expect(page.getByText(first, { exact: true })).toBeVisible();
+  await expect(composer(page)).toHaveCount(0);
+});

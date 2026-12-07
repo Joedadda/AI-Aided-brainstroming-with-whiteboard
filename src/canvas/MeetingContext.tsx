@@ -75,8 +75,8 @@ export function MeetingChipOwner({ chip }: { chip: ContextChip }) {
       ) : (
         <>
           <span className="text-[12px] text-ink-2">{built > 0 ? `Session built, ${built} ${built === 1 ? 'note' : 'notes'}` : 'Turn it into notes and sections'}</span>
-          <Button size="sm" variant="primary" className="h-7" onClick={() => void buildSession(sourceId, chip.id)}>
-            {built > 0 ? 'Build again' : 'Build a session'}
+          <Button size="sm" className="h-7" onClick={() => void buildSession(sourceId, chip.id)}>
+            Build Board
           </Button>
         </>
       )}

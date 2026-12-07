@@ -1,6 +1,6 @@
 import type { KeyPerson } from '../../shared/key-people.ts';
 import type { BoardKind, DraftReport, Exploration, OpinionAsk, ReportBody, Snapshot, SnapshotChip, Suggestion } from '../../shared/types.ts';
-import type { Coverage, MeetingDraftView, Passage } from '../../shared/meeting-schema.ts';
+import type { Coverage, MeetingDraftView, MeetingReview, Passage } from '../../shared/meeting-schema.ts';
 import { getProfile } from './profile.ts';
 
 // Every request carries the profile token (Build PRD 12). A hung request must end in an
@@ -119,8 +119,8 @@ async function readStream<D>(res: Response, onDelta: (t: string) => void, onEven
 }
 
 export const api = {
-  sessions: (boardId: string) =>
-    call<{ sessions: import('../../shared/types.ts').PrivateSession[] }>('GET', `/api/boards/${boardId}/sessions`),
+  sessions: (boardId: string, includeClosed = false) =>
+    call<{ sessions: import('../../shared/types.ts').PrivateSession[] }>('GET', `/api/boards/${boardId}/sessions${includeClosed ? '?includeClosed=1' : ''}`),
   startDecision: (boardId: string, reportIds: string[]) =>
     call<{ explorationId: string }>('POST', '/api/explorations', { boardId, reportIds, kind: 'decide' }),
   draftDecision: (id: string) =>
@@ -136,10 +136,8 @@ export const api = {
   deleteBoard: (id: string) => call<{ ok: true }>('DELETE', `/api/boards/${id}`),
 
   title: (boardId: string) => call<{ title: string }>('POST', `/api/boards/${boardId}/ai/title`, {}, TIMEOUT.ai),
-  largeIdea: (boardId: string, noteId: string, text: string) =>
-    call<{ large: boolean; reason: string; sectionTitle: string }>('POST', `/api/boards/${boardId}/ai/large-idea`, { noteId, text }, TIMEOUT.ai),
   context: (boardId: string, type: 'link' | 'text', value: string) =>
-    call<{ title: string; summary: string; fullText?: string; status: 'ready' | 'error'; message?: string; people?: KeyPerson[] }>('POST', `/api/boards/${boardId}/ai/context`, { type, value }, TIMEOUT.ai),
+    call<{ title: string; summary: string; fullText?: string; sourceTextLength?: number; status: 'ready' | 'error'; message?: string; people?: KeyPerson[] }>('POST', `/api/boards/${boardId}/ai/context`, { type, value }, TIMEOUT.ai),
   people: (boardId: string, text: string) => call<{ people: KeyPerson[] }>('POST', `/api/boards/${boardId}/ai/people`, { text }, TIMEOUT.ai),
   contextKind: (boardId: string, value: string) =>
     call<{ kind: 'meeting' | 'text' }>('POST', `/api/boards/${boardId}/ai/context-kind`, { value }, TIMEOUT.short),
@@ -164,8 +162,8 @@ export const api = {
     call<{ messages: Exploration['messages'] }>('POST', `/api/explorations/${id}/agent-messages`, messages),
   addPrivateContext: (id: string, type: 'link' | 'text', value: string) =>
     call<{ chip: SnapshotChip; snapshot: Snapshot }>('POST', `/api/explorations/${id}/context`, { type, value }, TIMEOUT.ai),
-  sendMessage: (id: string, content: string, onDelta: (t: string) => void, options?: { ideas?: boolean; noteIds?: string[] }, onEvent?: (event: string, payload: unknown) => void) =>
-    stream<{ userMessage: Exploration['messages'][number]; reply: Exploration['messages'][number] }>(`/api/explorations/${id}/messages`, { content, ...options }, onDelta, onEvent),
+  sendMessage: (id: string, content: string, onDelta: (t: string) => void, options?: { ideas?: boolean; noteIds?: string[]; sectionIds?: string[] }, onEvent?: (event: string, payload: unknown) => void) =>
+    stream<{ userMessage: Exploration['messages'][number]; reply: Exploration['messages'][number] } | { handoff: 'board' }>(`/api/explorations/${id}/messages`, { content, ...options }, onDelta, onEvent),
   makeReport: (id: string) => call<{ reportId: string; status: 'draft'; body: ReportBody; selectedNotes: Snapshot['notes']; createdAt: number }>('POST', `/api/explorations/${id}/report`, {}, TIMEOUT.report),
   approve: (reportId: string) =>
     call<{
@@ -195,7 +193,7 @@ export const api = {
   researchDrafts: (id:string) => call<{sourceId:string;draftId:string;title:string}[]>('GET', `/api/boards/${id}/research-drafts`),
   researchSource: (id: string, chipIds: string[]) => call<{sourceId:string; title:string} >('POST', `/api/boards/${id}/research-source`, {chipIds}, TIMEOUT.ai),
   buildSession: (sourceId: string, onStage: (stage: MeetingStage) => void) =>
-    stream<{ draftId: string; draft: MeetingDraftView; coverage: Coverage }>(
+    stream<{ draftId: string; draft: MeetingDraftView; coverage: Coverage; review?: MeetingReview }>(
       `/api/meetings/${sourceId}/session`,
       {},
       () => {},
@@ -206,7 +204,9 @@ export const api = {
     ),
   meeting: (sourceId: string) =>
     call<{ status: 'ready'; kind: string; name: string | null; coverage: Coverage; builtNotes: number; latestDraft: { id: string; status: 'draft' | 'approved' | 'discarded'; noteCount: number } | null }>('GET', `/api/meetings/${sourceId}`),
-  meetingDraft: (draftId: string) => call<{ draftId: string; sourceId: string; status: string; draft: MeetingDraftView; coverage: Coverage }>('GET', `/api/meeting-drafts/${draftId}`),
+  meetingDraft: (draftId: string) => call<{ draftId: string; sourceId: string; status: string; draft: MeetingDraftView; coverage: Coverage; review?: MeetingReview }>('GET', `/api/meeting-drafts/${draftId}`),
+  saveMeetingReview: (draftId: string, review: MeetingReview) =>
+    call<{ ok: true }>('PATCH', `/api/meeting-drafts/${draftId}/review`, review),
   approveMeetingDraft: (draftId: string, body: { noteCount: number; sectionCount: number; titleUsed: boolean; problemUsed: boolean }) =>
     call<{ ok: true }>('POST', `/api/meeting-drafts/${draftId}/approve`, body),
   discardMeetingDraft: (draftId: string) => call<{ ok: true }>('POST', `/api/meeting-drafts/${draftId}/discard`, {}),

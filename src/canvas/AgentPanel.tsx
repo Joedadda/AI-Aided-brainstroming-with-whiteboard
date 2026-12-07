@@ -46,6 +46,7 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
   const replying = useConversation((s) => s.pending?.workspace === workspace);
   const selected = useStore((s) => s.selected);
   const cards = useStore((s) => s.cards);
+  const sections = useStore((s) => s.sections);
   const synced = useStore((s) => s.synced);
   const [ex, setEx] = useState<Exploration | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -54,6 +55,12 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
   const currentRun = run?.boardId === boardId && run.explorationId === current?.id ? run : null;
   const selectedNotes = useMemo(() => cards.filter((c) => selected.includes(c.id) && c.text.trim()).slice(0, AGENT_LIMITS.scopeNotes), [cards, selected]);
   const selectedIds = useMemo(() => selectedNotes.map((note) => note.id), [selectedNotes]);
+  const selectedSectionIds = useMemo(() => sections.filter((section) => selected.includes(section.id))
+    .slice(0, AGENT_LIMITS.scopeSections).map((section) => section.id), [sections, selected]);
+  const scope = [
+    selectedSectionIds.length && `${selectedSectionIds.length} selected ${selectedSectionIds.length === 1 ? 'section' : 'sections'}`,
+    selectedIds.length && `${selectedIds.length} selected ${selectedIds.length === 1 ? 'note' : 'notes'}`,
+  ].filter(Boolean).join(' and ') || 'the whole board';
   const transcript = useAgentTranscript(current, setEx, replying);
 
   useEffect(() => {
@@ -109,6 +116,7 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
         setEx={setEx}
         resolve={resolve}
         scopeNoteIds={selectedIds}
+        scopeSectionIds={selectedSectionIds}
         onPlace={onPlace}
         onRequestReport={() => {
           if (current) go({ name: 'canvas', boardId, explorationId: current.id, reviewReport: true });
@@ -118,14 +126,14 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
         busy={openingCanvas || transcript.busy || currentRun?.status === 'running'}
         run={currentRun}
         runReply={currentRun && <RunArea boardId={boardId} run={currentRun} />}
-        header={current?.kind === 'explore' && <SelectedCardsBar explorationId={current.id} cards={current.snapshot.reservedNoteIds ? sessionCards : null} />}
-        intro={(
-          <div>
-            {selectedNotes.length > 0 && <SelectedNotePreview notes={selectedNotes} />}
-            <p className="text-[12px] text-ink-3">
-              Working on: {selectedIds.length ? `${selectedIds.length} selected ${selectedIds.length === 1 ? 'note' : 'notes'}` : 'the whole board'}
-            </p>
-          </div>
+        header={(
+          <>
+            {current?.kind === 'explore' && <SelectedCardsBar explorationId={current.id} cards={current.snapshot.reservedNoteIds ? sessionCards : null} />}
+            <div className="shrink-0 px-4 pt-4">
+              {selectedNotes.length > 0 && <SelectedNotePreview notes={selectedNotes} />}
+              <p role="status" className="text-[12px] text-ink-3">Working on: {scope}</p>
+            </div>
+          </>
         )}
         footer={(
           <>
@@ -160,7 +168,7 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
         <p className="text-[13px] leading-relaxed text-danger">{run.error?.text ?? 'The agent could not make a plan. Nothing changed.'}</p>
         <div className="flex gap-2">
           {run.error?.code !== 'vague' && run.error?.code !== 'too_large' && (
-            <Button size="sm" onClick={() => void startRun(boardId, run.instruction, { explorationId: run.explorationId, scopeNoteIds: run.scopeNoteIds })}>
+            <Button size="sm" onClick={() => void startRun(boardId, run.instruction, { explorationId: run.explorationId, scopeNoteIds: run.scopeNoteIds, scopeSectionIds: run.scopeSectionIds })}>
               Try again
             </Button>
           )}

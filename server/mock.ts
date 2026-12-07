@@ -73,17 +73,6 @@ export const mock = {
     return { title: top ? `Ideas about ${top}` : 'Early ideas' };
   },
 
-  largeIdea(text: string) {
-    const lines = text.split(/\n|;|•|- /).filter((l) => l.trim().length > 8);
-    const large = lines.length >= 3 || (text.match(/\?/g)?.length ?? 0) >= 2;
-    const first = bare(text.split(/[.:\n]/)[0] ?? text).split(' ').slice(0, 4).join(' ');
-    return {
-      large,
-      reason: large ? 'It lists several separate parts that could each be their own note.' : 'It reads as one idea.',
-      sectionTitle: first || 'New section',
-    };
-  },
-
   linkSummary(title: string, text: string) {
     const first = text.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
     return { title: (title || 'Web page').slice(0, 80), summary: first.slice(0, 280) || 'The page had little readable text.' };

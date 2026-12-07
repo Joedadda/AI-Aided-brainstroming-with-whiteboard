@@ -27,7 +27,7 @@ export function FirstUseHint() {
   return (
     <div role="note" aria-label="Getting started" data-testid="first-use-hint" className="flex max-w-[640px] items-start gap-2 rounded-[12px] border border-line bg-surface py-2 pr-1.5 pl-3.5 text-[13px] leading-snug text-ink-2 shadow-card">
       <p className="py-1">
-        Three ways in: add a meeting in Context to build notes from it, ask the Agent in the sidebar, or select notes and choose Explore privately to think them through on your own.
+        Draft a board from sources in Context, ask the Agent a question, or select notes and choose Explore privately.
       </p>
       <button
         type="button"

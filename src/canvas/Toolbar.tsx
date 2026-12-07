@@ -8,9 +8,9 @@ import { Tooltip } from '../ui/Tooltip.tsx';
 
 export type Tool = 'select' | 'hand' | 'sticky' | 'section';
 
-// Hugeicons, 20 px at stroke 1.5, the same as the panel buttons. `look` is the filled state when active (styles.css).
+// Hugeicons, 20 px at stroke 1.5, the same as the panel buttons. `look` opts into an active treatment (styles.css).
 export type IconLook = 'icon-fill' | 'icon-cut' | 'icon-bold';
-const icon = (glyph: HugeiconsIconProps['icon'], look: IconLook) => <HugeiconsIcon icon={glyph} aria-hidden size={20} strokeWidth={1.5} className={look} />;
+const icon = (glyph: HugeiconsIconProps['icon'], look?: IconLook) => <HugeiconsIcon icon={glyph} aria-hidden size={20} strokeWidth={1.5} className={look} />;
 
 /** Figma's section icon: a frame with its name tab in the top-left corner. Drawn by hand on a 24 px grid at the same stroke as the Hugeicons beside it. */
 const SectionIcon = (
@@ -34,7 +34,7 @@ const stickyIcon = (color: StickyColor) => (
 
 const TOOLS: { id: Tool; label: string; key: string; icon: ReactNode }[] = [
   { id: 'select', label: 'Select', key: 'V', icon: icon(Cursor02Icon, 'icon-fill') },
-  { id: 'hand', label: 'Hand', key: 'H', icon: icon(HandGrabIcon, 'icon-cut') },
+  { id: 'hand', label: 'Hand', key: 'H', icon: icon(HandGrabIcon) },
   { id: 'sticky', label: 'Sticky note', key: 'S', icon: null },
   { id: 'section', label: 'Section', key: 'Shift S', icon: SectionIcon },
 ];
@@ -66,7 +66,7 @@ export function Toolbar({ tool, noteColor, onChange, extra }: { tool: Tool; note
             <Toggle
               value={t.id}
               aria-label={`${t.label} (${t.key})`}
-              className="pressable key-quiet flex size-10 items-center justify-center rounded-[10px] text-ink-2 hover:bg-surface-2 hover:text-ink data-[pressed]:bg-action data-[pressed]:text-white"
+              className="pressable key-quiet flex size-10 items-center justify-center rounded-[10px] text-ink-2 hover:bg-surface-2 hover:text-ink data-[pressed]:bg-ink data-[pressed]:text-white"
             >
               {t.id === 'sticky' ? stickyIcon(noteColor) : t.icon}
             </Toggle>

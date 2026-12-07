@@ -7,7 +7,7 @@ import { isIP } from 'node:net';
 const MAX_BYTES = 1_000_000;
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 8000;
-const MAX_TEXT = 6000;
+export const LINK_TEXT_LIMIT = 6000;
 
 export class FetchError extends Error {}
 
@@ -45,7 +45,7 @@ async function assertPublic(url: URL) {
 }
 
 /** Fetch a page and return its title and readable text (trimmed to about 6,000 characters). */
-export async function fetchPage(raw: string): Promise<{ title: string; text: string; url: string }> {
+export async function fetchPage(raw: string): Promise<{ title: string; text: string; url: string; sourceTextLength: number }> {
   let url: URL;
   try {
     url = new URL(raw.trim());
@@ -74,7 +74,7 @@ export async function fetchPage(raw: string): Promise<{ title: string; text: str
     const body = await readCapped(res);
     const { title, text } = type.includes('text/plain') ? { title: url.hostname, text: body } : extract(body);
     if (text.trim().length < 80) throw new FetchError('The page has too little readable text.');
-    return { title: title || url.hostname, text: text.slice(0, MAX_TEXT), url: url.toString() };
+    return { title: title || url.hostname, text: text.slice(0, LINK_TEXT_LIMIT), url: url.toString(), sourceTextLength: text.length };
   }
   throw new FetchError('The page redirected too many times.');
 }

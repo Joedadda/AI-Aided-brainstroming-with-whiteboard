@@ -25,6 +25,7 @@ export const AGENT_LIMITS = {
   locks: 5,
   ideas: 12,
   scopeNotes: 120,
+  scopeSections: 50,
   refinements: 3,
   decisionText: 300,
   decisionReasons: 500,

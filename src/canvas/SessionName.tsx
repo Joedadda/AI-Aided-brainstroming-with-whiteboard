@@ -1,11 +1,14 @@
-import { AiChat02Icon, MessageAdd01Icon } from '@hugeicons/core-free-icons';
+import { AiChat02Icon, ArrowDown01Icon, MessageAdd01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useEffect, useRef, useState } from 'react';
+import { Menu } from '@base-ui/react/menu';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { SESSION_NAME_MAX, cleanSessionName } from '../../shared/session-name.ts';
+import type { PrivateSession } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
-import { refreshSessions, setSessionName, useSessionName } from '../lib/sessions.ts';
+import { refreshSessions, setSessionName, usePrivateSessions, useSessionName } from '../lib/sessions.ts';
 import { useAgent } from '../lib/agent.ts';
 import { startNewSession, useCanvasLaunchBusy } from '../lib/private-canvas.ts';
+import { go } from '../lib/router.ts';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
 
@@ -147,5 +150,94 @@ export function NewSessionButton({ boardId, currentId, busy = false, onShown, cl
         <HugeiconsIcon icon={MessageAdd01Icon} aria-hidden size={18} strokeWidth={1.6} />
       </button>
     </Tooltip>
+  );
+}
+
+export function SessionHistoryMenu({ boardId, currentId, busy, anchor }: {
+  boardId: string;
+  currentId: string | null;
+  busy: boolean;
+  anchor: RefObject<HTMLDivElement | null>;
+}) {
+  const sessions = usePrivateSessions(boardId);
+  const [open, setOpen] = useState(false);
+  const [history, setHistory] = useState<PrivateSession[] | null>(null);
+  const [error, setError] = useState(false);
+  // Keep the existing items mounted while refreshing so keyboard focus has somewhere to land.
+  const entries = history?.length ? history : sessions;
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    void api.sessions(boardId, true).then(({ sessions }) => {
+      if (live) setHistory(sessions);
+    }).catch(() => {
+      if (live) setError(true);
+    });
+    return () => { live = false; };
+  }, [boardId, open]);
+
+  const itemClass = 'flex min-h-10 cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 py-1.5 outline-none data-[highlighted]:bg-surface-2';
+  return (
+    <Menu.Root
+      modal={false}
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setError(false);
+        setOpen(next);
+      }}
+    >
+      <Menu.Trigger
+        aria-label="Switch session"
+        title="Switch session"
+        disabled={busy}
+        className="group pressable key-quiet flex size-7 shrink-0 items-center justify-center rounded-md text-ink-3 hover:bg-surface-2 hover:text-ink data-[popup-open]:bg-surface-2 disabled:opacity-50"
+      >
+        <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden size={15} strokeWidth={1.75} className="transition-transform duration-150 group-data-[popup-open]:rotate-180 motion-reduce:transition-none" />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner anchor={anchor} align="start" sideOffset={4} className="z-50">
+          <Menu.Popup aria-label="Your sessions" aria-busy={!entries.length && !history && !error}
+            className="menu-pop max-h-[min(320px,var(--available-height))] w-[min(288px,var(--available-width))] overflow-y-auto overscroll-contain rounded-[11px] border border-line bg-surface p-1 text-[13px] shadow-raised outline-none"
+          >
+            {entries.length ? (
+              <Menu.RadioGroup value={currentId ?? ''} onValueChange={(id: string) => useAgent.setState({ activeCanvasId: id })}>
+                {entries.map((session) => {
+                  const time = new Date(session.lastUsedAt);
+                  const detail = session.status === 'closed' ? 'Closed' : session.kind === 'decide' ? 'Decision' : '';
+                  const label = (
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium" title={session.title}>{session.title}</span>
+                      <span className="text-[12px] text-ink-3">
+                        {detail && `${detail} · `}
+                        <time dateTime={time.toISOString()}>{time.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                      </span>
+                    </span>
+                  );
+                  return detail ? (
+                    <Menu.Item key={session.id} label={session.title} disabled={busy} className={itemClass}
+                      onClick={() => go({ name: 'canvas', boardId, explorationId: session.id })}
+                    >
+                      {label}
+                    </Menu.Item>
+                  ) : (
+                    <Menu.RadioItem key={session.id} value={session.id} label={session.title} disabled={busy} closeOnClick className={itemClass}>
+                      {label}
+                      <Menu.RadioItemIndicator className="shrink-0">
+                        <HugeiconsIcon icon={Tick02Icon} aria-hidden size={14} strokeWidth={2} />
+                      </Menu.RadioItemIndicator>
+                    </Menu.RadioItem>
+                  );
+                })}
+              </Menu.RadioGroup>
+            ) : (
+              <p role="status" className="px-2.5 py-2 text-ink-3">
+                {error ? 'Could not load sessions. Reopen the menu to retry.' : history ? 'No sessions yet.' : 'Loading sessions…'}
+              </p>
+            )}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }

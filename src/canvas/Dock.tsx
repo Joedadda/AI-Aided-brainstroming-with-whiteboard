@@ -1,6 +1,6 @@
 import { AiChat02Icon, ArrowRight01Icon, Attachment01Icon, BubbleChatIcon, Cancel01Icon, File02Icon, FullScreenIcon, MoreHorizontalIcon, ScanIcon, SidebarLeftIcon, Target02Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon, type HugeiconsIconProps } from '@hugeicons/react';
-import { Fragment, useEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import type { ContextChip } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -12,14 +12,15 @@ import { Badge } from '../ui/Badge.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
-import { buildSession, removeMeetingChip, resumeDraft } from '../lib/meeting.ts';
+import { removeMeetingChip } from '../lib/meeting.ts';
+import { BoardDraftFeedback, ReviewBoardDraft, useContextDrafts } from './BuildFromContext.tsx';
 import { MeetingChipOwner } from './MeetingContext.tsx';
 import { ContextComposer } from './ContextComposer.tsx';
 import { ReportsList, takeNotes } from './nodes.tsx';
 import { DecisionCard } from '../screens/DecisionCard.tsx';
 import { ProblemField } from './ProblemField.tsx';
 import { AgentPanel } from './AgentPanel.tsx';
-import { NewSessionButton, SessionHeading } from './SessionName.tsx';
+import { NewSessionButton, SessionHeading, SessionHistoryMenu } from './SessionName.tsx';
 import { openPrivateCanvas, useCanvasLaunchBusy } from '../lib/private-canvas.ts';
 import { animateSidebar } from '../lib/sidebar-motion.ts';
 import { ContextIcon, sourceLine } from './ContextIcon.tsx';
@@ -192,6 +193,7 @@ export function Sidebar({ boardId, panelRef, onPlace, onShowProblem, onShowRepor
   const canvasLaunchBusy = useCanvasLaunchBusy();
   // The sidebar chat's session: shown in the heading once it exists (before the first message it says Agent).
   const agentSessionId = useAgent((s) => s.activeCanvasId);
+  const sessionHeading = useRef<HTMLDivElement>(null);
   const body = cx('dock-panel-content nowheel min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4');
   const [panelWidth, setPanelWidthState] = useState(readPanelWidth);
   const setPanelWidth = (w: number) => {
@@ -218,7 +220,10 @@ export function Sidebar({ boardId, panelRef, onPlace, onShowProblem, onShowRepor
         <ResizeHandle width={panelWidth} onChange={setPanelWidth} />
         <header className="flex h-12 shrink-0 items-center justify-between gap-2 pr-2 pl-4">
           {tab === 'agent' ? (
-            <SessionHeading boardId={boardId} explorationId={agentSessionId} editable />
+            <div ref={sessionHeading} className="flex min-w-0 items-center gap-1">
+              <SessionHeading key={agentSessionId} boardId={boardId} explorationId={agentSessionId} editable />
+              {open && <SessionHistoryMenu boardId={boardId} currentId={agentSessionId} busy={canvasLaunchBusy} anchor={sessionHeading} />}
+            </div>
           ) : (
             // Panel titles are one step up the type scale (14 to 15px) and stay the largest text in the
             // panel; headings inside a panel are 14px or smaller (user, 7 Dec).
@@ -384,7 +389,7 @@ function BoardPanel({ boardId }: { boardId: string }) {
                 >
                   <span className="flex flex-wrap items-center gap-1.5">
                     <Badge>{c.kind === 'decide' ? 'Decide' : 'Explore'}</Badge>
-                    <span className="text-[12px] text-ink-2">{{ open: 'Open', draft: 'Draft ready', locked: 'Decision locked' }[c.status]}</span>
+                    <span className="text-[12px] text-ink-2">{{ open: 'Open', draft: 'Draft ready', locked: 'Decision locked', closed: 'Closed' }[c.status]}</span>
                   </span>
                   <span className="w-full truncate text-[13px] font-medium">{c.title}</span>
                   <span className="text-[12px] text-ink-3">
@@ -436,58 +441,22 @@ function BoardPanel({ boardId }: { boardId: string }) {
 
 // ---------- 8. Context intake ----------
 
-function BuildFromContext({ boardId, chips }: {boardId: string; chips: ContextChip[]}) {
-  const [choosing, setChoosing] = useState(false);
-  const [ids, setIds] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [drafts,setDrafts] = useState<Awaited<ReturnType<typeof api.researchDrafts>>>([]);
-  const tick = useStore(s => s.meetingTick);
-  const sheet = useStore(s => s.meetingSheet);
-  useEffect(() => {
-    let active = true;
-    api.researchDrafts(boardId).then(rows => {if(active)setDrafts(rows);}).catch(() => {});
-    return () => {active=false;};
-  },[boardId,tick,sheet,busy]);
-  const ready = chips.filter(c => c.status === 'ready' && !(c.type === 'text' && c.sourceId));
-  if (!ready.length && !drafts.length) return null;
-  const selected = ids.filter(id => ready.some(c => c.id === id));
-  const build = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      const source = await api.researchSource(boardId, selected);
-      const id = 'research:' + source.sourceId;
-      setChoosing(false);
-      await buildSession(source.sourceId, id);
-      const result = useStore.getState().meetingBuilds[source.sourceId];
-      if(result?.status === 'error') throw new Error(result.error);
-      if (result?.status === 'ready') useStore.setState({meetingSheet:{sourceId:source.sourceId,chipId:id}});
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not prepare these sources.'); }
-    finally { setBusy(false); }
-  };
-  return <div className="flex flex-col gap-2">
-    {drafts.map(d => <Button key={d.draftId} size="sm" variant="ghost" onClick={()=>void resumeDraft(d.sourceId,'research:'+d.sourceId,d.draftId)}>Review draft · {d.title}</Button>)}
-    {choosing ? <fieldset disabled={busy} className="flex flex-col gap-2">
-      <legend className="mb-2 text-[13px] font-semibold">Choose up to six sources</legend>
-      {ready.map(c => <label key={c.id} className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={selected.includes(c.id)} disabled={!selected.includes(c.id) && selected.length >= 6} onChange={e => setIds(e.target.checked ? [...selected,c.id] : selected.filter(id => id !== c.id))}/>{c.title}</label>)}
-      <div className="flex gap-2"><Button size="sm" disabled={!selected.length} onClick={() => void build()}>{busy ? 'Preparing draft…' : 'Draft board'}</Button><Button size="sm" variant="ghost" onClick={() => setChoosing(false)}>Cancel</Button></div>
-    </fieldset> : <Button size="sm" disabled={busy || !ready.length} onClick={() => {setIds(ready.length === 1 ? [ready[0].id] : []); setChoosing(true);}}>Build from context</Button>}
-    {error && <p role="alert">{error}</p>}
-  </div>;
-}
-
 function ContextPanel({ boardId }: { boardId: string }) {
   const chips = useStore((s) => s.chips);
   const me = useProfile((s) => s.profile!.userId);
+  const { build, stateFor, savedDrafts } = useContextDrafts(boardId);
+  const inputDraft = stateFor('input');
   // User, 25 Nov: the list is folded away until asked for. Adding something opens it, to show progress.
   const [listOpen, setListOpen] = useState(false);
 
   return (
     <div className="flex flex-col gap-3 pt-1">
-      <ContextComposer boardId={boardId} onAdd={() => setListOpen(true)} />
+      <ContextComposer key={boardId} boardId={boardId} onAdd={() => setListOpen(true)}
+        drafting={inputDraft?.status === 'building'} onDraft={(chipId) => void build('input', chipId)}
+      />
 
-      <BuildFromContext boardId={boardId} chips={chips} />
+      <BoardDraftFeedback state={inputDraft} />
+      {savedDrafts.map((draft) => <ReviewBoardDraft key={draft.draftId} draft={draft} />)}
       {/* Review cut, 6 Dec: no separate empty box; the line under the Context box says what adding does. */}
       {chips.length > 0 && (
         <section className="mt-3 flex flex-col border-t border-line pt-6">
@@ -499,9 +468,19 @@ function ContextPanel({ boardId }: { boardId: string }) {
             </button>
           </h3>
           <ul id="context-list" hidden={!listOpen} className="mt-2 space-y-2">
-            {[...chips].reverse().map((c) => (
-              <ChipItem key={c.id} chip={c} mine={c.addedBy === me} />
-            ))}
+            {[...chips].reverse().map((chip) => {
+              const mine = chip.addedBy === me;
+              const draft = stateFor(chip.id);
+              const action = chip.sourceId && mine ? <MeetingChipOwner chip={chip} />
+                : chip.status === 'ready' && (
+                  draft ? <BoardDraftFeedback state={draft} /> : (
+                    <div className="flex justify-end">
+                      <Button size="sm" onClick={() => void build(chip.id, chip.id)}>Build Board</Button>
+                    </div>
+                  )
+                );
+              return <ChipItem key={chip.id} chip={chip} mine={mine} buildAction={action} />;
+            })}
           </ul>
         </section>
       )}
@@ -524,7 +503,7 @@ function ImagePreview({id,title}:{id:string;title:string}) {
   return url ? <img src={url} alt={title} className="max-h-32 w-full rounded-md object-contain"/> : null;
 }
 
-function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
+function ChipItem({ chip, mine, buildAction }: { chip: ContextChip; mine: boolean; buildAction: ReactNode }) {
   const [open, setOpen] = useState(false);
   // The full text: the meeting text, or the pasted text. A link opens its page instead.
   const full = chip.type === 'meeting' ? chip.fullText : chip.type === 'text' ? chip.fullText || chip.source : undefined;
@@ -586,7 +565,6 @@ function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
           <p className="text-[12px] leading-relaxed text-ink">{chip.summary}</p>
         </div>
       )}
-      {chip.sourceId && mine && <MeetingChipOwner chip={chip} />}
       <div className="flex items-center justify-between gap-2 text-[12px] text-ink-3">
         <span>Added by {mine ? 'you' : chip.addedByName}</span>
         {/* "View more" (user request, 25 Nov): grey, with a chevron, for the full text. */}
@@ -605,6 +583,7 @@ function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
       {open && full && (
         <p className="max-h-56 overflow-y-auto rounded-sm border border-line bg-surface-2 px-2 py-1.5 text-[12px] leading-relaxed whitespace-pre-wrap text-ink-2">{full}</p>
       )}
+      {buildAction}
     </li>
   );
 }

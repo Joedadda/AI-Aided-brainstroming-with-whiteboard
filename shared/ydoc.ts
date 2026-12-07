@@ -26,7 +26,6 @@ import { decisionsMap, readDecisions } from './decision-schema.ts';
 export const STICKY = 200;
 export const PROBLEM_NODE_ID = 'board-problem';
 export const PROBLEM_CARD_WIDTH = 560;
-/** Section geometry shared by the large-idea section and meeting placement. */
 /** Space on all four sides of a section's notes, and between notes (user request, 6 Dec: uniform). */
 export const SECTION_PAD = 24;
 /** Height of the section header bar (title, lock, Take section with you). */
@@ -145,6 +144,7 @@ export function readChip(id: string, m: Y.Map<unknown>): ContextChip {
     sourceId: strOrNull(m, 'sourceId') ?? undefined,
     sourceName: strOrNull(m, 'sourceName') ?? undefined,
     fullText: strOrNull(m, 'fullText') ?? undefined,
+    sourceTextLength: num(m, 'sourceTextLength') || undefined,
     people: readPeople(m.get('people')),
   };
 }
