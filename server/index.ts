@@ -806,19 +806,74 @@ app.post(
     const e = ownEx(req);
     if (!e) return notFound(res);
     if (e.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
-    const { type, value } = z.object({ type: z.enum(['link', 'text']), value: z.string().min(1).max(20000) }).parse(req.body);
-    const r = await summarise(req, e.board_id, type, value.trim());
-    const chip: Snapshot['chips'][number] =
-      r.status === 'ready'
-        ? { id: newId(), type, title: r.title, summary: r.summary, source: type === 'text' ? value.trim().slice(0, 6000) : value.trim(), private: true }
-        : // A link that cannot be read stays as a reference label, so a dead link never blocks the person.
-          { id: newId(), type, title: value.trim(), summary: '', source: value.trim(), private: true, unread: true };
+    const body = z.union([
+      // name: the file the text came from, kept as its title (a PDF or text file picked with +).
+      z.object({ type: z.enum(['link', 'text']), value: z.string().min(1).max(20000), name: z.string().max(200).optional() }),
+      // An image already read by /api/boards/:id/images; the AI gets its description and the image.
+      z.object({ type: z.literal('image'), imageId: z.string().min(1).max(64), title: z.string().max(200), summary: z.string().max(8000) }),
+    ]).parse(req.body);
+    let chip: Snapshot['chips'][number];
+    if (body.type === 'image') {
+      chip = { id: newId(), type: 'image', imageId: body.imageId, title: body.title || 'Image', summary: body.summary, source: body.title || 'Image', private: true };
+    } else {
+      const { type, value, name } = body;
+      const r = await summarise(req, e.board_id, type, value.trim());
+      chip =
+        r.status === 'ready'
+          ? { id: newId(), type, title: name?.trim() || r.title, summary: r.summary, source: type === 'text' ? value.trim().slice(0, 20000) : value.trim(), private: true }
+          : // A link that cannot be read stays as a reference label, so a dead link never blocks the person.
+            { id: newId(), type, title: value.trim(), summary: '', source: value.trim(), private: true, unread: true };
+    }
     // Re-read inside the write so two quick adds do not overwrite each other.
     const fresh = q.get<ExRow>('SELECT * FROM explorations WHERE id = ?', e.id)!;
     const snapshot = JSON.parse(fresh.snapshot_json) as Snapshot;
     snapshot.chips.push(chip);
     q.run('UPDATE explorations SET snapshot_json = ? WHERE id = ?', JSON.stringify(snapshot), e.id);
     res.json({ chip, snapshot });
+  }),
+);
+
+/** Removes context the person added in this session. Board context cannot be removed from here. */
+app.delete(
+  '/api/explorations/:id/context/:chipId',
+  requireUser,
+  h(async (req, res) => {
+    const e = ownEx(req);
+    if (!e) return notFound(res);
+    if (e.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
+    const snapshot = JSON.parse(e.snapshot_json) as Snapshot;
+    const index = snapshot.chips.findIndex((c) => c.id === req.params.chipId && c.private);
+    if (index < 0) return notFound(res);
+    const [chip] = snapshot.chips.splice(index, 1);
+    q.run('UPDATE explorations SET snapshot_json = ? WHERE id = ?', JSON.stringify(snapshot), e.id);
+    res.json({ chip, index, snapshot });
+  }),
+);
+
+/** Undo for the removal above: puts the same item back where it was. */
+app.post(
+  '/api/explorations/:id/context/restore',
+  requireUser,
+  h(async (req, res) => {
+    const e = ownEx(req);
+    if (!e) return notFound(res);
+    if (e.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
+    const { chip, index } = z.object({
+      chip: z.object({
+        id: z.string().min(1).max(64),
+        type: z.enum(['link', 'text', 'image']),
+        imageId: z.string().max(64).optional(),
+        title: z.string().max(400),
+        summary: z.string().max(8000),
+        source: z.string().max(20000),
+        unread: z.boolean().optional(),
+      }),
+      index: z.number().int().min(0),
+    }).parse(req.body);
+    const snapshot = JSON.parse(e.snapshot_json) as Snapshot;
+    if (!snapshot.chips.some((c) => c.id === chip.id)) snapshot.chips.splice(Math.min(index, snapshot.chips.length), 0, { ...chip, private: true });
+    q.run('UPDATE explorations SET snapshot_json = ? WHERE id = ?', JSON.stringify(snapshot), e.id);
+    res.json({ snapshot });
   }),
 );
 
@@ -861,6 +916,8 @@ app.post(
       if (selectedSections.length) snapshot.focusedSectionTitles = selectedSections.map((section) => section.title);
     }
     const imageIds = !ideas && board ? board.chips.filter(c => c.type === 'image' && c.status === 'ready' && c.imageId).sort((a,b)=>a.createdAt-b.createdAt).map(c=>c.imageId!) : [];
+    // Images this person added to the session go last, so they are the first kept within the limit.
+    if (!ideas) imageIds.push(...snapshot.chips.filter((c) => c.private && c.type === 'image' && c.imageId).map((c) => c.imageId!));
     const images = chatImages(e.board_id,imageIds);
     const scope = scopeLine(snapshot, { wholeBoard, images:{sent:images.length,total:imageIds.length} });
     const userMessage: ChatMessage = { id: newId(), role: 'user', text: content, at: now() };

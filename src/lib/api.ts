@@ -160,8 +160,12 @@ export const api = {
   autoNameSession: (id: string) => call<{ name: string | null }>('POST', `/api/explorations/${id}/auto-name`, {}, TIMEOUT.ai),
   saveAgentMessages: (id: string, messages: Exploration['messages']) =>
     call<{ messages: Exploration['messages'] }>('POST', `/api/explorations/${id}/agent-messages`, messages),
-  addPrivateContext: (id: string, type: 'link' | 'text', value: string) =>
-    call<{ chip: SnapshotChip; snapshot: Snapshot }>('POST', `/api/explorations/${id}/context`, { type, value }, TIMEOUT.ai),
+  addPrivateContext: (id: string, body: { type: 'link' | 'text'; value: string; name?: string } | { type: 'image'; imageId: string; title: string; summary: string }) =>
+    call<{ chip: SnapshotChip; snapshot: Snapshot }>('POST', `/api/explorations/${id}/context`, body, TIMEOUT.ai),
+  removePrivateContext: (id: string, chipId: string) =>
+    call<{ chip: SnapshotChip; index: number; snapshot: Snapshot }>('DELETE', `/api/explorations/${id}/context/${encodeURIComponent(chipId)}`),
+  restorePrivateContext: (id: string, chip: SnapshotChip, index: number) =>
+    call<{ snapshot: Snapshot }>('POST', `/api/explorations/${id}/context/restore`, { chip, index }),
   sendMessage: (id: string, content: string, onDelta: (t: string) => void, options?: { ideas?: boolean; noteIds?: string[]; sectionIds?: string[] }, onEvent?: (event: string, payload: unknown) => void) =>
     stream<{ userMessage: Exploration['messages'][number]; reply: Exploration['messages'][number] } | { handoff: 'board' }>(`/api/explorations/${id}/messages`, { content, ...options }, onDelta, onEvent),
   makeReport: (id: string) => call<{ reportId: string; status: 'draft'; body: ReportBody; selectedNotes: Snapshot['notes']; createdAt: number }>('POST', `/api/explorations/${id}/report`, {}, TIMEOUT.report),

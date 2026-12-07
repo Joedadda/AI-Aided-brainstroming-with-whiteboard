@@ -17,19 +17,25 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 const TYPE_MS = 45;
 const HOLD_MS = 4000;
 
-export function TypingHint({ phrases, onPhrase }: { phrases: string[]; onPhrase: (p: string) => void }) {
+/** A suggestion Tab puts in the box, or a hint about the box itself, which Tab leaves alone. */
+export type Phrase = string | { hint: string };
+const textOf = (p: Phrase | undefined) => (typeof p === 'string' ? p : p?.hint ?? '');
+
+export function TypingHint({ phrases, onPhrase }: { phrases: Phrase[]; onPhrase: (p: string) => void }) {
   const reduce = useReducedMotion();
   const [i, setI] = useState(0);
   const [done, setDone] = useState(false);
   const count = useMotionValue(0);
   const typedOnce = useRef(false);
-  const phrase = phrases[i % Math.max(1, phrases.length)] ?? '';
+  const current = phrases[i % Math.max(1, phrases.length)];
+  const phrase = textOf(current);
+  const insertable = typeof current === 'string';
   const shown = useTransform(count, (v) => phrase.slice(0, Math.round(v)));
-  const key = phrases.join('|');
+  const key = phrases.map(textOf).join('|');
 
   // The list changed (a selection was made or cleared): start again from the first suggestion.
   useEffect(() => setI(0), [key]);
-  useEffect(() => onPhrase(phrase), [phrase, onPhrase]);
+  useEffect(() => onPhrase(insertable ? phrase : ''), [phrase, insertable, onPhrase]);
   useMotionValueEvent(count, 'change', (v) => setDone(Math.round(v) >= phrase.length));
 
   useLayoutEffect(() => {
@@ -65,7 +71,7 @@ export function TypingHint({ phrases, onPhrase }: { phrases: string[]; onPhrase:
         <motion.span>{shown}</motion.span>
         {!reduce && <span className="typing-caret ml-px inline-block h-[1.05em] w-px translate-y-[2px] bg-ink-3" />}
       </span>
-      {done && (
+      {done && insertable && (
         <kbd className="mt-px shrink-0 rounded-[4px] border border-line bg-surface-2 px-1 font-sans text-[10px] leading-4 text-ink-3">Tab</kbd>
       )}
     </span>

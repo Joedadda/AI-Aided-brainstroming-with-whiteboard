@@ -25,12 +25,12 @@ import { KIND_ICON, KIND_INK } from './ContextIcon.tsx';
 
 const MEETING_MAX = 200_000;
 const TEXT_MAX = 20_000;
-const MAX_ATTACHMENTS = 4;
+export const MAX_ATTACHMENTS = 4;
 const KINDS: ContextKind[] = ['text', 'link', 'meeting'];
 const isLink = (v: string) => /^https?:\/\/\S+$/i.test(v.trim());
 
 type ContextAction = 'add' | 'draft';
-type AttachmentKind = 'image' | 'pdf' | 'text';
+export type AttachmentKind = 'image' | 'pdf' | 'text';
 type Attachment = { id: number; file: File; kind: AttachmentKind };
 type TextSource = {
   kind: ContextKind;
@@ -43,14 +43,14 @@ type TextSource = {
 type Source = TextSource | { kind: 'image' | 'pdf'; attachment: Attachment };
 type Submission = { action: ContextAction; sources: Source[] };
 
-function attachmentKind(file: File): AttachmentKind {
+export function attachmentKind(file: File): AttachmentKind {
   if (/\.pdf$/i.test(file.name)) return 'pdf';
   if (/\.(txt|md|vtt|srt)$/i.test(file.name)) return 'text';
   if (['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return 'image';
   throw new Error('Choose PDF, TXT, MD, VTT, SRT, PNG, JPEG or WebP.');
 }
 
-function attachmentError(kind: AttachmentKind, file: File) {
+export function attachmentError(kind: AttachmentKind, file: File) {
   if (!file.size) return 'This file is empty.';
   if (kind === 'pdf' && file.size > 10 * 1024 * 1024) return 'Choose a PDF smaller than 10 MB.';
   if (kind === 'text' && file.size > MEETING_MAX * 3) return 'That file is too large. Paste a shorter part of it.';

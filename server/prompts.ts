@@ -168,6 +168,8 @@ export function snapshotBlock(s: Snapshot) {
         ? `<chip type="link" source="${esc(c.source.slice(0, 200))}">A link added as a reference. Its page could not be read, so its content is unknown.</chip>`
         : c.type === 'text'
           ? `<chip type="text" title="${esc(c.title)}">${esc(c.source)}</chip>`
+          : c.type === 'image'
+          ? `<chip type="image" title="${esc(c.title)}">${esc(c.summary)}</chip>`
           : `<chip type="link" title="${esc(c.title)}" source="${esc(c.source.slice(0, 200))}">${esc(c.summary)}</chip>`,
     )
     .join('\n');

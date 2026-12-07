@@ -14,7 +14,8 @@ import { Button } from '../ui/Button.tsx';
 import { ScrollArea } from '../ui/ScrollArea.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
-import { TypingHint } from './TypingHint.tsx';
+import { TypingHint, type Phrase } from './TypingHint.tsx';
+import { AttachButton, LONG_PASTE, QueuedContextList, type ChatContextState } from './ChatContext.tsx';
 
 /** Fix list 1.2: where each conversation was scrolled, so returning to it keeps the place. This page only. */
 const chatScroll = new Map<string, number>();
@@ -24,6 +25,9 @@ type PlaceIdea = (idea: Pick<Suggestion, 'id' | 'text'>) => void;
 const SUGGESTIONS = ['Give me some ideas', 'What are the strongest objections?', 'What are we not seeing?'];
 // Once there is a conversation, the box also suggests the report (design review, 5 Dec: the way to a first report).
 const AFTER_TALK = ['Draft a report', 'What are the strongest objections?', 'What are we not seeing?'];
+// Where context can go in the box (user, 8 Dec): shown between suggestions, never put in the box.
+const CONTEXT_HINTS: Phrase[] = [{ hint: 'Paste a link or your notes for the AI to read' }, { hint: 'Use + to add a PDF, a text file or an image' }];
+const withContextHints = (list: string[]): Phrase[] => [list[0], CONTEXT_HINTS[0], list[1], CONTEXT_HINTS[1], ...list.slice(2)];
 
 export function useAgentTranscript(ex: Exploration | null, setEx: UpdateConversation, replying: boolean) {
   const log = useAgent((s) => s.log);
@@ -179,7 +183,7 @@ export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = fals
 }
 
 export function AgentChat({
-  boardId, ex, setEx, resolve, scopeNoteIds, scopeSectionIds, header, intro, footer, run, runReply, busy, loading, compact, onPlace, focusTick, onRequestReport,
+  boardId, ex, setEx, resolve, scopeNoteIds, scopeSectionIds, header, intro, footer, run, runReply, busy, loading, compact, onPlace, focusTick, onRequestReport, context,
 }: {
   boardId: string;
   ex: Exploration | null;
@@ -198,6 +202,8 @@ export function AgentChat({
   onPlace?: PlaceIdea;
   focusTick?: number;
   onRequestReport?: () => void;
+  /** Context added through the message box: files with +, long pastes and links (user, 8 Dec). */
+  context?: ChatContextState;
 }) {
   const workspace = useAgent((s) => s.workspace);
   const sidebarPrompt = useAgent((s) => s.sidebarPrompt);
@@ -226,8 +232,9 @@ export function AgentChat({
   const pending = belongs(request) ? request : null;
   const result = belongs(outcome) ? outcome : null;
   const clarified = Boolean(run?.plan?.clarify);
-  const disabled = busy || loading || planning || Boolean(pending);
-  const hinting = !draft && !clarified && !disabled;
+  const disabled = busy || loading || planning || Boolean(pending) || Boolean(context?.adding);
+  const queuedCount = context?.queued.length ?? 0;
+  const hinting = !draft && !clarified && !disabled && !(context?.queued.length);
   const place = onPlace ?? ((idea) => placeChatIdea(boardId, idea));
 
   const messages = useMemo(() => {
@@ -291,7 +298,10 @@ export function AgentChat({
 
   const submit = async (value = draft, handedOffNoteIds?: string[]) => {
     const text = value.trim();
-    if (!text || disabled) return;
+    if ((!text && !queuedCount) || disabled) return;
+    // Files, pastes and links go in first, so the AI can read them when it answers.
+    if (context && !handedOffNoteIds && !(await context.flush(text))) return;
+    if (!text) return;
     if (ex?.kind !== 'decide' && isBuildBoardAsk(text)) {
       if (!handedOffNoteIds) setDraft('');
       openBoardDraft(boardId);
@@ -431,8 +441,15 @@ export function AgentChat({
       >
         <div className="mx-auto max-w-[720px]">
           {localError && <p role="alert" className="mb-2 text-[13px] text-danger">{localError}</p>}
-          <div className="relative rounded-md border border-line-strong bg-surface keys:focus-within:outline-2 keys:focus-within:outline-offset-2 keys:focus-within:outline-accent">
+          {context?.error && <p role="alert" className="mb-2 text-[13px] text-danger">{context.error}</p>}
+          {context?.adding && <p role="status" className="mb-2 text-[13px] text-ink-3">Reading what you added…</p>}
+          <div
+            data-composer
+            onDragOver={context ? (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); } : undefined}
+            onDrop={context ? (e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); context.queue(Array.from(e.dataTransfer.files)); } : undefined}
+            className="relative rounded-md border border-line-strong bg-surface keys:focus-within:outline-2 keys:focus-within:outline-offset-2 keys:focus-within:outline-accent">
             <label htmlFor={fieldId} className="sr-only">Message the Agent</label>
+            {context && <QueuedContextList items={context.queued} onRemove={context.unqueue} disabled={disabled} />}
             <textarea
               id={fieldId}
               ref={input}
@@ -442,6 +459,18 @@ export function AgentChat({
               maxLength={4000}
               placeholder={clarified ? 'Answer the Agent’s question' : 'Message the Agent'}
               onChange={(e) => setDraft(e.target.value)}
+              onPaste={(e) => {
+                if (!context) return;
+                const files = Array.from(e.clipboardData.files);
+                const text = e.clipboardData.getData('text/plain');
+                if (files.length) {
+                  e.preventDefault();
+                  context.queue(files);
+                } else if (text.trim().length >= LONG_PASTE) {
+                  e.preventDefault();
+                  context.queuePaste(text);
+                }
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Tab' && !e.shiftKey && hinting && shownPhrase.current) {
                   e.preventDefault();
@@ -453,10 +482,11 @@ export function AgentChat({
               }}
               className={cx('block w-full resize-none bg-transparent px-2.5 pt-2 pb-9 text-[13px] leading-snug outline-none focus-visible:outline-none', hinting ? 'placeholder:text-transparent' : 'placeholder:text-ink-3')}
             />
-            {hinting && <TypingHint phrases={talked ? AFTER_TALK : SUGGESTIONS} onPhrase={onPhrase} />}
+            {hinting && <TypingHint phrases={context ? withContextHints(talked ? AFTER_TALK : SUGGESTIONS) : talked ? AFTER_TALK : SUGGESTIONS} onPhrase={onPhrase} />}
+            {context && <div className="absolute start-1.5 bottom-1.5 flex items-center gap-1"><AttachButton onFiles={context.queue} disabled={disabled} /></div>}
             <div className="absolute end-1.5 bottom-1.5 flex items-center gap-1">
               <Tooltip label="Send (Enter)">
-                <button type="submit" aria-label="Send" disabled={!draft.trim() || disabled} className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:bg-surface-2 disabled:text-ink-3">
+                <button type="submit" aria-label="Send" disabled={(!draft.trim() && !queuedCount) || disabled} className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:bg-surface-2 disabled:text-ink-3">
                   <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden size={16} strokeWidth={2} />
                 </button>
               </Tooltip>

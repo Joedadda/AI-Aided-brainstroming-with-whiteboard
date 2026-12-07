@@ -1,10 +1,10 @@
-import { ArrowLeft01Icon, ArrowUp02Icon, Cancel01Icon, MinimizeScreenIcon } from '@hugeicons/core-free-icons';
+import { ArrowLeft01Icon, Cancel01Icon, MinimizeScreenIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import type { Exploration, SnapshotChip } from '../../shared/types.ts';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Exploration } from '../../shared/types.ts';
 import { AgentChat, ChatTurn, useAgentTranscript } from '../canvas/AgentChat.tsx';
 import { RunArea } from '../canvas/AgentPanel.tsx';
-import { ContextIcon, sourceLine } from '../canvas/ContextIcon.tsx';
+import { ChatContextList, useChatContext } from '../canvas/ChatContext.tsx';
 import { SidebarRail } from '../canvas/Dock.tsx';
 import { closeAgent, discardRun, openAgent, setCanvasDraft, useAgent } from '../lib/agent.ts';
 import { ApiError, api } from '../lib/api.ts';
@@ -19,7 +19,6 @@ import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
 import { isEmptyReport } from '../../shared/report-schema.ts';
 import { DraftSheet } from './DraftSheet.tsx';
-import { LockedBlock } from './LockedBlock.tsx';
 import { SelectedCardsBar } from '../canvas/SelectedCardsBar.tsx';
 import { NewSessionButton, SessionHeading } from '../canvas/SessionName.tsx';
 
@@ -99,19 +98,12 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
   const run = currentRun?.explorationId === ex.id ? currentRun : null;
   const transcript = useAgentTranscript(ex, setEx, chatPending);
   const agentBusy = run?.status === 'running' || transcript.busy;
+  const context = useChatContext(boardId, ex, setEx);
+  const contextList = <ChatContextList ex={ex} setEx={setEx} adding={context.adding} />;
 
   useEffect(() => {
     if (!deciding && ex.status === 'open' && !ex.readOnly) useAgent.setState({ activeCanvasId: ex.id });
   }, [deciding, ex.id, ex.status, ex.readOnly]);
-
-  // Locked decisions 7.4: what the person has seen. Reset when the board first syncs and after each
-  // reply, so the New and Reopened marks clear after their next message.
-  const synced = useStore((s) => s.synced);
-  const [seen, setSeen] = useState<Map<string, string> | null>(null);
-  useEffect(() => {
-    if (!synced || chatPending) return;
-    setSeen(new Map(useStore.getState().decisions.map((d) => [d.id, d.status])));
-  }, [synced, chatPending]);
 
   const makeReport = useCallback(async () => {
     if (draftInFlight.current) return;
@@ -230,10 +222,8 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
             runReply={run && <RunArea boardId={boardId} run={run} />}
             busy={agentBusy || drafting}
             onRequestReport={deciding ? undefined : () => onMakeReport(true)}
-            intro={(
-              <>
-                <LockedBlock boardId={boardId} seen={seen} cards={deciding ? null : selectedCards} />
-                {deciding && (
+            context={context}
+            intro={deciding && (
                   <section aria-label="What the AI was given" className="flex flex-col gap-2">
                     <h2 className="text-[13px] font-semibold">What the AI was given</h2>
                     <ul className="flex flex-wrap gap-2">
@@ -242,12 +232,6 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
                       ))}
                     </ul>
                   </section>
-                )}
-                <div className="flex flex-col items-start gap-2">
-                  <PrivateContextChips chips={ex.snapshot.chips.filter((c) => c.private)} />
-                  <AddOwnContext ex={ex} setEx={setEx} />
-                </div>
-              </>
             )}
             footer={(
               <>
@@ -256,8 +240,9 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
             )}
           />
         </section>
-        {deciding ? <DecisionDraftPanel boardId={boardId} ex={ex} setEx={setEx} autoDraft={reviewReport} chatBusy={chatPending || agentBusy} /> : <aside className="w-80 shrink-0 overflow-y-auto px-5 py-4" aria-labelledby="findings-heading">
-          <div className="flex flex-col gap-3">
+        {deciding ? <DecisionDraftPanel boardId={boardId} ex={ex} setEx={setEx} autoDraft={reviewReport} chatBusy={chatPending || agentBusy} contextList={contextList} /> : <aside className="flex w-80 shrink-0 flex-col gap-6 overflow-y-auto px-5 py-4" aria-label="Context and findings">
+          {contextList}
+          <div className="flex flex-col gap-3 border-t border-line pt-5">
             <h2 id="findings-heading" className="text-[13px] font-semibold">Findings</h2>
             <Button variant="primary" className="w-full" onClick={() => onMakeReport()} disabled={drafting || chatPending || agentBusy || (!ex.draft && !hasConversation)}>
               {drafting ? 'Drafting…' : current ? 'Review draft' : 'Make report'}
@@ -292,12 +277,13 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
   );
 }
 
-function DecisionDraftPanel({ boardId, ex, setEx, autoDraft, chatBusy }: {
+function DecisionDraftPanel({ boardId, ex, setEx, autoDraft, chatBusy, contextList }: {
   boardId: string;
   ex: Exploration;
   setEx: (fn: (e: Exploration | null) => Exploration | null) => void;
   autoDraft: boolean;
   chatBusy: boolean;
+  contextList: ReactNode;
 }) {
   const [draft, setDraft] = useState(ex.decisionDraft);
   const [working, setWorking] = useState(false);
@@ -339,8 +325,9 @@ function DecisionDraftPanel({ boardId, ex, setEx, autoDraft, chatBusy }: {
   };
 
   return (
-    <aside aria-label="Decision draft" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto px-5 py-4">
-      <h2 className="text-[13px] font-semibold">Decision draft</h2>
+    <aside aria-label="Context and decision draft" className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto px-5 py-4">
+      {contextList}
+      <h2 className="mt-3 border-t border-line pt-5 text-[13px] font-semibold">Decision draft</h2>
       {!draft && <Button variant="primary" disabled={working || chatBusy} onClick={() => void generate()}>{working ? 'Drafting decision…' : 'Draft decision'}</Button>}
       {draft && (
         <>
@@ -436,115 +423,5 @@ function SavedCanvas({ boardId, ex }: { boardId: string; ex: Exploration }) {
         </aside>
       </div>
     </div>
-  );
-}
-
-function PrivateContextChips({ chips }: { chips: SnapshotChip[] }) {
-  if (!chips.length) return null;
-  return (
-    <ul aria-label="Your private context" className="flex flex-wrap gap-2">
-      {chips.map((c) => (
-        <li key={c.id} className="inline-flex h-7 max-w-[260px] items-center gap-1 rounded-sm border border-dashed border-ink/30 bg-surface pr-2 pl-0.5 text-[13px]">
-          <ContextIcon type={c.type} source={sourceLine(c.type, undefined, c.source)} />
-          <Tooltip label={c.unread ? 'The page could not be read, so the AI only knows the link.' : c.type === 'text' ? 'The AI reads this in full.' : `AI summary: ${c.summary}`}>
-            <span tabIndex={0} className="truncate text-ink">
-              <span className="font-semibold text-ink-2">{c.type === 'link' ? 'Your link' : 'Your context'} </span>
-              {c.title}
-            </span>
-          </Tooltip>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** Personal context (spec 7.3): text or a link that only this exploration sees. */
-function AddOwnContext({
-  ex,
-  setEx,
-}: {
-  ex: Exploration;
-  setEx: (fn: (e: Exploration | null) => Exploration | null) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [value, setValue] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const isLink = /^https?:\/\/\S+$/i.test(value.trim());
-
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    const v = value.trim();
-    if (!v || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const r = await api.addPrivateContext(ex.id, isLink ? 'link' : 'text', v);
-      setEx((x) => (x ? { ...x, snapshot: r.snapshot } : x));
-      setValue('');
-      setOpen(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add this. Try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)} className="text-[13px] font-medium text-ink hover:underline">
-        Add your own context
-      </button>
-    );
-  }
-  return (
-    <form onSubmit={add} className="flex w-full max-w-[680px] flex-col gap-2">
-      <label htmlFor="own-context" className="text-[13px] font-semibold">
-        Add your own context
-      </label>
-      {/* User, 25 Nov: the arrow sits in the box, as on the board's Add context. */}
-      <div className="relative">
-        <textarea
-          id="own-context"
-          autoFocus
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add(e);
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              setOpen(false);
-            }
-          }}
-          rows={value.length > 80 ? 5 : 2}
-          maxLength={20000}
-          placeholder="Paste a link, or some text such as your research notes"
-          className="block w-full resize-none rounded-md border border-line-strong bg-surface py-2 pr-11 pl-2.5 text-[13px] leading-snug placeholder:text-ink-3 focus-visible:border-ink-3"
-        />
-        <Tooltip label="Add (Ctrl+Enter)">
-          <button
-            type="submit"
-            aria-label="Add"
-            disabled={!value.trim() || busy}
-            className="pressable key-primary absolute right-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
-          >
-            <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden size={16} strokeWidth={2} />
-          </button>
-        </Tooltip>
-      </div>
-      {error && (
-        <p role="alert" className="text-[12px] text-danger">
-          {error}
-        </p>
-      )}
-      <div className="flex items-center justify-between gap-2">
-        <span role="status" className="text-[12px] text-ink-3">
-          {busy ? (isLink ? 'Reading the page…' : 'Adding…') : 'Only you and the AI in this session see it.'}
-        </span>
-        <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
-          Cancel
-        </Button>
-      </div>
-    </form>
   );
 }

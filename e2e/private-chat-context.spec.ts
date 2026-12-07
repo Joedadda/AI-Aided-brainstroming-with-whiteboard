@@ -239,41 +239,68 @@ test('turn focus and card deletion keep the saved count consistent', async ({ pa
   }
 });
 
-test('locked decisions are grouped by the selected cards and update live', async ({ page, browser }) => {
-  const { boardUrl } = await sample(page);
-  await page.getByRole('button', { name: 'Fit to content' }).click();
-  const scopes = ['Frame: three options', 'Restate the problem in your own words', 'What we know'];
-  for (const title of scopes) {
-    const lock = page.getByRole('button', { name: 'Lock a decision for ' + title, exact: true });
-    await lock.locator('..').hover();
-    await lock.click();
-    await page.getByRole('button', { name: 'Lock decision', exact: true }).click();
-  }
-  await select(page, [more[2]]);
-  await page.getByRole('button', { name: 'Lock', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Why (optional)' }).press('Enter');
+
+test('context goes in through the message box: + picks files, long pastes and links are added on Send', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1400, height: 860 });
+  const { headers } = await sample(page);
   await select(page, [first[0]]);
   await launch(page).click();
-  const relevant = page.getByRole('button', { name: 'Locked decisions that affect these cards 2' });
-  await relevant.click();
-  await expect(page.getByText(scopes[0], { exact: true })).toBeVisible();
-  await expect(page.getByText(scopes[1], { exact: true })).toBeHidden();
-  await page.getByRole('button', { name: 'Show 2 other locked decisions on this board' }).click();
-  await expect(page.getByText(scopes[1], { exact: true })).toBeVisible();
-  await expect(page.getByText(scopes[2], { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Hide 2 other locked decisions on this board' }).click();
+  const list = page.getByRole('region', { name: /Your context/ });
+  await expect(list.getByText('Paste links or notes into the message box', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Locked decisions/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add your own context' })).toHaveCount(0);
+  // The rotating hint in the empty box says where context goes; Tab does not type it in.
+  await expect(page.getByText('Paste a link or your notes for the AI to read')).toBeVisible({ timeout: 10_000 });
+  await page.getByRole('textbox', { name: 'Message the Agent' }).press('Tab');
+  await expect(page.getByRole('textbox', { name: 'Message the Agent' })).toHaveValue('');
 
-  const other = await browser.newPage();
-  try {
-    await join(other, boardUrl, 'Dev');
-    await select(other, [first[0]]);
-    await other.getByRole('button', { name: 'Lock', exact: true }).click();
-    await other.getByRole('textbox', { name: 'Why (optional)' }).press('Enter');
-    const locked = page.getByRole('listitem').filter({ has: page.getByText(first[0], { exact: true }) });
-    await expect(locked.getByText('New', { exact: true })).toBeVisible();
-    await expect(page.getByText('Changed since you started, by Dev.')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Locked decisions that affect these cards 3' })).toBeVisible();
-  } finally {
-    await other.close();
-  }
+  // + opens the file picker; files wait in the box until Send.
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add files', exact: true }).click();
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  await (await chooser).setFiles([
+    { name: 'interviews.txt', mimeType: 'text/plain', buffer: Buffer.from('Three of five flatmates gave up at the bank step.') },
+    { name: 'signup.png', mimeType: 'image/png', buffer: png },
+  ]);
+  const queued = page.getByRole('list', { name: 'Context to add when you send' });
+  await expect(queued.getByText('interviews.txt')).toBeVisible();
+  await expect(queued.getByText('signup.png')).toBeVisible();
+  const message = page.getByRole('textbox', { name: 'Message the Agent' });
+  await message.fill('What are the strongest objections? See https://example.com/research');
+  await page.screenshot({ path: testInfo.outputPath('composer-queued.png') });
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(list.getByRole('heading', { name: 'Your context (3)' })).toBeVisible({ timeout: 20_000 });
+  await expect(queued).toHaveCount(0);
+  await expect(list.getByText('interviews.txt')).toBeVisible();
+  await expect(list.getByText('signup.png')).toBeVisible();
+  await expect(page.getByRole('log').getByText(/The strongest objections:/)).toBeVisible();
+
+  // A long paste becomes an attachment instead of message text; Send with no message adds it.
+  await message.focus();
+  await page.evaluate((text) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, 'Survey line. '.repeat(150));
+  await expect(message).toHaveValue('');
+  await expect(queued.getByText('Pasted text')).toBeVisible();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(list.getByRole('heading', { name: 'Your context (4)' })).toBeVisible();
+  await list.getByRole('button', { name: 'Show more' }).first().click();
+  await page.screenshot({ path: testInfo.outputPath('context-side-list.png') });
+
+  // Remove takes it out of what the AI reads; Undo puts it back in the same place.
+  const explorationId = page.url().split('/').at(-1)!;
+  const saved = async () => {
+    const response = await page.request.get('/api/explorations/' + explorationId, { headers });
+    return ((await response.json()) as Exploration).snapshot.chips.filter((c) => c.private).map((c) => c.title);
+  };
+  const before = await saved();
+  const title = await list.getByRole('listitem').last().locator('.card-title').innerText();
+  await list.getByRole('button', { name: 'Remove ' + title }).click();
+  await expect(list.getByRole('heading', { name: 'Your context (3)' })).toBeVisible();
+  await expect.poll(saved).toEqual(before.filter((t) => t !== title));
+  await list.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(list.getByRole('heading', { name: 'Your context (4)' })).toBeVisible();
+  await expect.poll(saved).toEqual(before);
 });
