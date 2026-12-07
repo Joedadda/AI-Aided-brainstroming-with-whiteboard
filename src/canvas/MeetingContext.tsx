@@ -37,7 +37,7 @@ export function MeetingChipOwner({ chip }: { chip: ContextChip }) {
     return (
       <p role="status" className="flex items-center gap-2 text-[12px] font-medium text-ai">
         <span aria-hidden className="size-2 animate-pulse rounded-full bg-ai" />
-        {STAGE[build.stage]}
+        {chip.type !== 'meeting' && build.stage === 'reading' ? 'Reading the sources…' : STAGE[build.stage]}
       </p>
     );
   if (build?.status === 'error')

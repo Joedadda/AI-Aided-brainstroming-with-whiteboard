@@ -60,9 +60,9 @@ test('kinds map to colours; notes fill rows in reading order (6 notes sit 3 acro
   assert.equal(s.notes[3].x, s.notes[0].x);
 });
 
-test('short sections stay two notes wide', () => {
+test('short sections are three notes wide, so the header fits (user, 7 Dec)', () => {
   const r = layoutSessionDraft({ sections: [{ title: 'A', notes: notes(4) }], existing: [], viewCentre: { x: 0, y: 0 } });
-  assert.equal(new Set(r.sections[0].notes.map((n) => n.x)).size, 2);
+  assert.equal(new Set(r.sections[0].notes.map((n) => n.x)).size, 3);
 });
 
 test('a long section grows sideways as well as down', () => {
@@ -75,4 +75,28 @@ test('a long section grows sideways as well as down', () => {
   assert.equal(ys.size, 4);
   assert.ok(s.w > s.h);
   for (const n of s.notes) assert.ok(n.x >= s.x && n.y >= s.y && n.x < s.x + s.w && n.y < s.y + s.h);
+});
+
+test('sections made in one go share one width, at least three notes wide', async () => {
+  const { batchCols } = await import('./session-layout.ts');
+  const r = layoutSessionDraft({ sections: [{ title: 'A', notes: notes(2) }, { title: 'B', notes: notes(8) }, { title: 'C', notes: notes(5) }], existing: [], viewCentre: { x: 0, y: 0 } });
+  const widths = new Set(r.sections.map((s) => s.w));
+  assert.equal(widths.size, 1);
+  assert.equal(batchCols([2, 8, 5]), 4);
+  assert.equal(batchCols([1, 2]), 3);
+  assert.equal(batchCols([40]), 5);
+  for (const s of r.sections) for (const n of s.notes) assert.ok(n.x + 160 <= s.x + s.w && n.y + 160 <= s.y + s.h + 1, 'notes sit inside');
+});
+
+test('sections side by side share one height, kept as minH, and the board layout keeps it', async () => {
+  const { layoutSection } = await import('./board-layout.ts');
+  const r = layoutSessionDraft({ sections: [{ title: 'A', notes: notes(2) }, { title: 'B', notes: notes(8) }], existing: [], viewCentre: { x: 0, y: 0 } });
+  const [a, b] = r.sections;
+  assert.equal(a.h, b.h);
+  assert.equal(a.minH, a.h);
+  // Regridding the short one (as the board does after any change) keeps the shared height.
+  const members = a.notes.map((n, i) => ({ id: `a${i}`, x: n.x, y: n.y, w: STICKY, h: STICKY, sectionId: 'A' }));
+  assert.equal(layoutSection({ x: a.x, y: a.y, w: a.w, h: a.h, minH: a.minH }, members).rect.h, a.h);
+  // Without the floor it hugs its one row of notes.
+  assert.ok(layoutSection({ x: a.x, y: a.y, w: a.w, h: a.h }, members).rect.h < a.h);
 });

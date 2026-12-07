@@ -1,6 +1,6 @@
 import { AiChat02Icon, ArrowRight01Icon, Attachment01Icon, BubbleChatIcon, Cancel01Icon, File02Icon, FullScreenIcon, MoreHorizontalIcon, ScanIcon, SidebarLeftIcon, Target02Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon, type HugeiconsIconProps } from '@hugeicons/react';
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import type { ContextChip } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
@@ -12,13 +12,14 @@ import { Badge } from '../ui/Badge.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
-import { removeMeetingChip } from '../lib/meeting.ts';
+import { buildSession, removeMeetingChip, resumeDraft } from '../lib/meeting.ts';
 import { MeetingChipOwner } from './MeetingContext.tsx';
 import { ContextComposer } from './ContextComposer.tsx';
 import { ReportsList, takeNotes } from './nodes.tsx';
 import { DecisionCard } from '../screens/DecisionCard.tsx';
 import { ProblemField } from './ProblemField.tsx';
 import { AgentPanel } from './AgentPanel.tsx';
+import { NewSessionButton, SessionHeading } from './SessionName.tsx';
 import { openPrivateCanvas, useCanvasLaunchBusy } from '../lib/private-canvas.ts';
 import { animateSidebar } from '../lib/sidebar-motion.ts';
 import { ContextIcon, sourceLine } from './ContextIcon.tsx';
@@ -36,12 +37,13 @@ import { refreshSessions, usePrivateSessions } from '../lib/sessions.ts';
 
 export type DockTab = 'board' | 'context' | 'ideas' | 'answer' | 'agent' | 'reports';
 
+const FocusIcon = ScanIcon.filter(([, path]) => path.d !== 'M6 12H18');
+
 const PANELS: { id: DockTab; label: string; icon: HugeiconsIconProps['icon'] }[] = [
-  { id: 'board', label: 'Problem', icon: ScanIcon },
+  { id: 'board', label: 'Problem', icon: FocusIcon },
   { id: 'context', label: 'Context', icon: Attachment01Icon },
   // One AI tab (user request, 25 Nov): ask for ideas, or tell it what to do with the board. It is the
   // agent panel, with the private idea cards inside. Its open state lives in src/lib/agent.ts.
-  // The chat icon the Agent panel's header already uses (user request, 6 Dec).
   { id: 'agent', label: 'Agent', icon: AiChat02Icon },
   // Reports and Decisions also live on the canvas; this tab reaches them from anywhere (user request, 6 Dec).
   { id: 'reports', label: 'Reports and decisions', icon: File02Icon },
@@ -167,8 +169,9 @@ export function SidebarRail({ tab, onSelect, controls }: { tab?: DockTab; onSele
   );
 }
 
-export function Sidebar({ boardId, onPlace, onShowProblem, onShowReports }: {
+export function Sidebar({ boardId, panelRef, onPlace, onShowProblem, onShowReports }: {
   boardId: string;
+  panelRef: Ref<HTMLElement>;
   onPlace: (s: { id: string; text: string }) => void;
   onShowProblem: () => void;
   /** Frames Reports and Decisions on the canvas. Absent while they are not on it. */
@@ -187,6 +190,8 @@ export function Sidebar({ boardId, onPlace, onShowProblem, onShowReports }: {
   const tab: DockTab = agentOn || dock === 'ideas' || (dock === 'answer' && !opinion) ? 'agent' : dock;
   const title = PANELS.find((p) => p.id === tab)?.label ?? '';
   const canvasLaunchBusy = useCanvasLaunchBusy();
+  // The sidebar chat's session: shown in the heading once it exists (before the first message it says Agent).
+  const agentSessionId = useAgent((s) => s.activeCanvasId);
   const body = cx('dock-panel-content nowheel min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4');
   const [panelWidth, setPanelWidthState] = useState(readPanelWidth);
   const setPanelWidth = (w: number) => {
@@ -200,22 +205,34 @@ export function Sidebar({ boardId, onPlace, onShowProblem, onShowReports }: {
   };
 
   return (
-    <aside aria-label="Sidebar" className="relative flex shrink-0 border-r border-line bg-surface">
+    <aside aria-label="Sidebar" className="relative z-10 flex shrink-0 border-e border-line bg-surface">
       <SidebarRail tab={open ? tab : undefined} controls="board-panel" onSelect={toggle} />
       <section
+        ref={panelRef}
         id="board-panel"
         aria-label={title}
         hidden={!open}
-        className="sidebar-panel relative flex flex-col"
+        className="sidebar-panel absolute inset-y-0 start-full flex flex-col border-e border-line bg-surface"
         style={{ width: panelWidth }}
       >
         <ResizeHandle width={panelWidth} onChange={setPanelWidth} />
         <header className="flex h-12 shrink-0 items-center justify-between gap-2 pr-2 pl-4">
-          <h2 className="flex items-center gap-2 text-[14px] font-semibold">
-            {tab === 'agent' && <HugeiconsIcon icon={AiChat02Icon} aria-hidden size={16} />}
-            {title}
-          </h2>
-          <span className="flex items-center gap-1">
+          {tab === 'agent' ? (
+            <SessionHeading boardId={boardId} explorationId={agentSessionId} editable />
+          ) : (
+            // Panel titles are one step up the type scale (14 to 15px) and stay the largest text in the
+            // panel; headings inside a panel are 14px or smaller (user, 7 Dec).
+            <h2 className="flex items-center gap-2 text-[15px] font-semibold">{title}</h2>
+          )}
+          <span className="flex shrink-0 items-center gap-1">
+          {tab === 'agent' && (
+            <NewSessionButton
+              boardId={boardId}
+              currentId={agentSessionId}
+              onShown={(id) => useAgent.setState({ activeCanvasId: id })}
+              className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-3 hover:bg-surface-2 hover:text-ink"
+            />
+          )}
           {tab === 'board' && (
             <Tooltip label="Find Problem card">
               <button
@@ -276,9 +293,12 @@ export function Sidebar({ boardId, onPlace, onShowProblem, onShowReports }: {
           <ContextPanel boardId={boardId} />
         </div>
         {tab === 'reports' && (
-          <div className={cx(body, 'flex flex-col gap-6')}>
-            <ReportsList heading="h3" />
-            <DecisionCard heading="h3" />
+          // pt-4: 16px between the panel title and Decisions, as in the Agent panel (user, 7 Dec). Only this panel.
+          <div className={cx(body, 'flex flex-col gap-6 pt-4')}>
+            {/* Decisions first: what is settled matters more than what is still being weighed (review, 7 Dec). */}
+            {/* Plain rows with dividers in the sidebar, not cards (user, 7 Dec). */}
+            <DecisionCard heading="h3" plain />
+            <ReportsList heading="h3" plain />
           </div>
         )}
         <div className={cx('dock-panel-content nowheel min-h-0 flex-1 flex-col', tab === 'agent' ? 'flex' : 'hidden')}>
@@ -360,7 +380,7 @@ function BoardPanel({ boardId }: { boardId: string }) {
                 <button
                   type="button"
                   onClick={() => go({ name: 'canvas', boardId, explorationId: c.id })}
-                  className="pressable press-flat key-quiet flex min-w-0 flex-1 flex-col items-start gap-1 rounded-[8px] px-2 py-2 text-left"
+                  className="pressable press-flat flex min-w-0 flex-1 flex-col items-start gap-1 rounded-[8px] px-2 py-2 text-left"
                 >
                   <span className="flex flex-wrap items-center gap-1.5">
                     <Badge>{c.kind === 'decide' ? 'Decide' : 'Explore'}</Badge>
@@ -416,6 +436,47 @@ function BoardPanel({ boardId }: { boardId: string }) {
 
 // ---------- 8. Context intake ----------
 
+function BuildFromContext({ boardId, chips }: {boardId: string; chips: ContextChip[]}) {
+  const [choosing, setChoosing] = useState(false);
+  const [ids, setIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [drafts,setDrafts] = useState<Awaited<ReturnType<typeof api.researchDrafts>>>([]);
+  const tick = useStore(s => s.meetingTick);
+  const sheet = useStore(s => s.meetingSheet);
+  useEffect(() => {
+    let active = true;
+    api.researchDrafts(boardId).then(rows => {if(active)setDrafts(rows);}).catch(() => {});
+    return () => {active=false;};
+  },[boardId,tick,sheet,busy]);
+  const ready = chips.filter(c => c.status === 'ready' && !(c.type === 'text' && c.sourceId));
+  if (!ready.length && !drafts.length) return null;
+  const selected = ids.filter(id => ready.some(c => c.id === id));
+  const build = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const source = await api.researchSource(boardId, selected);
+      const id = 'research:' + source.sourceId;
+      setChoosing(false);
+      await buildSession(source.sourceId, id);
+      const result = useStore.getState().meetingBuilds[source.sourceId];
+      if(result?.status === 'error') throw new Error(result.error);
+      if (result?.status === 'ready') useStore.setState({meetingSheet:{sourceId:source.sourceId,chipId:id}});
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not prepare these sources.'); }
+    finally { setBusy(false); }
+  };
+  return <div className="flex flex-col gap-2">
+    {drafts.map(d => <Button key={d.draftId} size="sm" variant="ghost" onClick={()=>void resumeDraft(d.sourceId,'research:'+d.sourceId,d.draftId)}>Review draft · {d.title}</Button>)}
+    {choosing ? <fieldset disabled={busy} className="flex flex-col gap-2">
+      <legend className="mb-2 text-[13px] font-semibold">Choose up to six sources</legend>
+      {ready.map(c => <label key={c.id} className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={selected.includes(c.id)} disabled={!selected.includes(c.id) && selected.length >= 6} onChange={e => setIds(e.target.checked ? [...selected,c.id] : selected.filter(id => id !== c.id))}/>{c.title}</label>)}
+      <div className="flex gap-2"><Button size="sm" disabled={!selected.length} onClick={() => void build()}>{busy ? 'Preparing draft…' : 'Draft board'}</Button><Button size="sm" variant="ghost" onClick={() => setChoosing(false)}>Cancel</Button></div>
+    </fieldset> : <Button size="sm" disabled={busy || !ready.length} onClick={() => {setIds(ready.length === 1 ? [ready[0].id] : []); setChoosing(true);}}>Build from context</Button>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
 function ContextPanel({ boardId }: { boardId: string }) {
   const chips = useStore((s) => s.chips);
   const me = useProfile((s) => s.profile!.userId);
@@ -426,6 +487,7 @@ function ContextPanel({ boardId }: { boardId: string }) {
     <div className="flex flex-col gap-3 pt-1">
       <ContextComposer boardId={boardId} onAdd={() => setListOpen(true)} />
 
+      <BuildFromContext boardId={boardId} chips={chips} />
       {/* Review cut, 6 Dec: no separate empty box; the line under the Context box says what adding does. */}
       {chips.length > 0 && (
         <section className="mt-3 flex flex-col border-t border-line pt-6">
@@ -447,10 +509,25 @@ function ContextPanel({ boardId }: { boardId: string }) {
   );
 }
 
+function ImagePreview({id,title}:{id:string;title:string}) {
+  const [url,setUrl]=useState('');
+  useEffect(()=>{
+    const controller=new AbortController();
+    let preview='';
+    api.imagePreview(id,controller.signal).then(value=>{
+      preview=value;
+      if(controller.signal.aborted) URL.revokeObjectURL(value);
+      else setUrl(value);
+    }).catch(()=>{});
+    return ()=>{controller.abort(); if(preview) URL.revokeObjectURL(preview);};
+  },[id]);
+  return url ? <img src={url} alt={title} className="max-h-32 w-full rounded-md object-contain"/> : null;
+}
+
 function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
   const [open, setOpen] = useState(false);
   // The full text: the meeting text, or the pasted text. A link opens its page instead.
-  const full = chip.type === 'meeting' ? chip.fullText : chip.type === 'text' ? chip.source : undefined;
+  const full = chip.type === 'meeting' ? chip.fullText : chip.type === 'text' ? chip.fullText || chip.source : undefined;
   const more = 'flex items-center gap-0.5 border-b border-transparent text-[12px] font-medium text-ink-2 hover:border-ink-2 hover:text-ink focus-visible:border-ink-2';
   return (
     <li className="card-shell flex flex-col gap-1.5 p-3" data-card-tone="info">
@@ -465,7 +542,14 @@ function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
         {mine && (
           <button
             type="button"
-            onClick={() => (chip.type === 'meeting' ? removeMeetingChip(chip.id, chip.sourceId) : board.removeChip(chip.id))}
+            onClick={async () => {
+              if (chip.sourceId) return removeMeetingChip(chip.id,chip.sourceId);
+              if (chip.imageId) {
+                try {await api.deleteImage(chip.imageId);}
+                catch {board.updateChip(chip.id,{status:'error',message:'Could not remove the image. Try again.'}); return;}
+              }
+              board.removeChip(chip.id);
+            }}
             aria-label={`Remove ${chip.title}`}
             className="pressable key-quiet -mt-1 -mr-1.5 flex size-6 shrink-0 items-center justify-center rounded-[6px] text-ink-3 hover:bg-surface-2 hover:text-ink"
           >
@@ -494,6 +578,7 @@ function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
           )}
         </div>
       )}
+      {chip.type === 'image' && chip.imageId && <ImagePreview id={chip.imageId} title={chip.title} />}
       {chip.status === 'ready' && (
         // User, 25 Nov: no purple box. A plain "AI summary" label, the summary on white under it.
         <div className="flex flex-col gap-0.5">
@@ -501,7 +586,7 @@ function ChipItem({ chip, mine }: { chip: ContextChip; mine: boolean }) {
           <p className="text-[12px] leading-relaxed text-ink">{chip.summary}</p>
         </div>
       )}
-      {chip.type === 'meeting' && mine && <MeetingChipOwner chip={chip} />}
+      {chip.sourceId && mine && <MeetingChipOwner chip={chip} />}
       <div className="flex items-center justify-between gap-2 text-[12px] text-ink-3">
         <span>Added by {mine ? 'you' : chip.addedByName}</span>
         {/* "View more" (user request, 25 Nov): grey, with a chevron, for the full text. */}

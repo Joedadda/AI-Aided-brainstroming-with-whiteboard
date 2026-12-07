@@ -55,7 +55,7 @@ export function AskAI({ boardId, noteIds }: { boardId: string; noteIds: string[]
           <Popover.Popup finalFocus={() => movingFocus.current ? false : true} className="popup z-50 flex w-[300px] flex-col gap-3 rounded-[14px] border border-line bg-surface p-3 shadow-raised outline-none">
             <Popover.Title className="px-1 text-[13px] font-semibold">Ask the agent about {n}</Popover.Title>
             {tooMany ? (
-              <p className="px-1 text-[13px] leading-relaxed text-ink-2">Quick suggestions are available for up to {MAX} notes. You can type a question below.</p>
+              <p className="px-1 text-[13px] leading-relaxed text-ink-2">Quick ideas work for up to {MAX} notes. Type a question below, or choose Explore privately to work on all of them.</p>
             ) : (
               <>
                 <div className="flex flex-col gap-1">
@@ -64,7 +64,7 @@ export function AskAI({ boardId, noteIds }: { boardId: string; noteIds: string[]
                       key={a.id}
                       type="button"
                       onClick={() => ask(a.id)}
-                      className="pressable press-flat key-quiet rounded-md px-2.5 py-2 text-left text-[14px] text-ink hover:bg-surface-2"
+                      className="pressable press-flat rounded-md px-2.5 py-2 text-left text-[14px] text-ink hover:bg-surface-2"
                     >
                       {a.label}
                     </button>
@@ -93,7 +93,7 @@ export function AskAI({ boardId, noteIds }: { boardId: string; noteIds: string[]
                 setOpen(false);
                 openAgent();
               }}
-              className="pressable press-flat key-quiet flex items-center gap-2 rounded-md border-t border-line px-2.5 pt-3 pb-2 text-left text-[14px] text-ink hover:bg-surface-2"
+              className="pressable press-flat flex items-center gap-2 rounded-md border-t border-line px-2.5 pt-3 pb-2 text-left text-[14px] text-ink hover:bg-surface-2"
             >
               <HugeiconsIcon icon={SparklesIcon} aria-hidden className="size-4 shrink-0 text-ai" strokeWidth={1.75} />
               <span>

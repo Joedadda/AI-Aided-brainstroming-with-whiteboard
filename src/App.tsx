@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import orbitFold from './assets/orbit-fold.svg';
+import orbitNote from './assets/orbit-note.svg';
 import { BoardCanvas } from './canvas/BoardCanvas.tsx';
 import { setAgentWorkspace } from './lib/agent.ts';
 import { api } from './lib/api.ts';
@@ -14,7 +16,7 @@ import { ReportView } from './screens/ReportView.tsx';
 import { useStore } from './store.ts';
 import { Badge } from './ui/Badge.tsx';
 import { Button } from './ui/Button.tsx';
-import { BoardTitle, ConnectionState, People, ProfileMenu, ShareLink } from './ui/BoardHeader.tsx';
+import { BoardTitle, ConnectionState, ParticipantMenu, ShareLink } from './ui/BoardHeader.tsx';
 import { Tooltip, TooltipProvider } from './ui/Tooltip.tsx';
 
 export function App() {
@@ -61,7 +63,7 @@ export function App() {
     const view = notFound
       ? 'Board not found'
       : route.name === 'home' ? 'Start' : route.name === 'board' ? boardTitle || 'Untitled board' : route.name === 'canvas' ? 'Private session' : route.name === 'decision' ? (decisionTitle ?? 'Decision') : (reportTitle ?? 'Report');
-    document.title = `${view} · Split, Explore, Merge`;
+    document.title = `${view} · Orbit`;
     if (firstRender.current) {
       firstRender.current = false;
       return;
@@ -88,7 +90,7 @@ export function App() {
   return (
     <TooltipProvider delay={400}>
       <div className="flex h-dvh flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface pr-5 pl-3">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface ps-6 pe-5">
           <div className="flex min-w-0 items-center gap-3">
             <a
               href="/"
@@ -97,11 +99,15 @@ export function App() {
                 e.preventDefault();
                 go({ name: 'home' });
               }}
-              aria-label="Home"
-              // Placeholder mark until there is a logo (user decision, 25 Nov).
-              className="flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[20px] leading-none font-extrabold tracking-tight hover:bg-surface-2"
+              aria-label="Orbit home"
+              className="flex h-8 shrink-0 items-center gap-2 rounded-[8px] pr-2 pl-0.5 hover:bg-surface-2"
             >
-              S
+              {/* The fold is 56 px wide on the 260 px Figma note. */}
+              <span aria-hidden="true" className="relative block size-7">
+                <img src={orbitNote} alt="" className="block w-full" />
+                <img src={orbitFold} alt="" className="absolute top-0 left-0 w-[21.54%]" />
+              </span>
+              <span className="text-[22px] leading-tight font-semibold tracking-tight">Orbit</span>
             </a>
             {boardId && !notFound && (
               <>
@@ -119,9 +125,8 @@ export function App() {
                 </span>
               </Tooltip>
             )}
-            {boardId && !notFound && <People />}
             {boardId && !notFound && <ShareLink boardId={boardId} />}
-            <ProfileMenu />
+            <ParticipantMenu onBoard={Boolean(boardId && !notFound)} />
           </div>
         </header>
         {/* scroll-pt clears the report view's sticky back bar for focused elements. */}

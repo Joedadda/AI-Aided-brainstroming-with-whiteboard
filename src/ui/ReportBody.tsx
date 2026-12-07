@@ -1,6 +1,7 @@
 import { Accordion } from '@base-ui/react/accordion';
 import type { ReactNode } from 'react';
 import type { ReportBody } from '../../shared/report-schema.ts';
+import { SourceLabel } from './SourceLabel.tsx';
 
 type SectionKey = 'findings' | 'unlinked' | 'objections' | 'rejected' | 'questions';
 
@@ -35,7 +36,7 @@ export function ReportBodyView({ body: content, openAll = false }: { body: Repor
                     {evidenceFor(i + 1).map((e, j) => (
                       <li key={j} className="text-[14px] leading-relaxed text-ink-2">
                         {e.text}
-                        {e.source && <span className="text-ink-3"> · {e.source}</span>}
+                        <SourceLabel source={e.source} />
                       </li>
                     ))}
                   </ul>
@@ -49,7 +50,7 @@ export function ReportBodyView({ body: content, openAll = false }: { body: Repor
             {unlinked.map((e, i) => (
               <li key={i} className="text-[15px] leading-relaxed text-ink">
                 {e.text}
-                {e.source && <span className="text-ink-3"> · {e.source}</span>}
+                <SourceLabel source={e.source} />
               </li>
             ))}
           </Section>
@@ -101,7 +102,7 @@ function Section({
   return (
     <Accordion.Item value={value} className="border-b border-line">
       <Accordion.Header className="m-0">
-        <Accordion.Trigger className="pressable press-flat key-quiet group -mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-md px-2 py-4 text-left hover:text-ink">
+        <Accordion.Trigger className="pressable press-flat group -mx-2 flex w-[calc(100%+16px)] items-center gap-3 rounded-md px-2 py-4 text-left hover:text-ink">
           <span aria-hidden className="accordion-chevron text-[11px] text-ink-3">
             ▶
           </span>

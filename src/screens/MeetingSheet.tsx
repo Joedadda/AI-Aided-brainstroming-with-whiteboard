@@ -121,7 +121,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
     if (placed) onPlaced(placed.ids);
   };
 
-  const meetingTitle = chip?.title || 'the meeting';
+  const meetingTitle = chip?.title || (sheet?.chipId.startsWith('research:') ? 'selected context' : 'the meeting');
 
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
@@ -132,7 +132,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
             <Dialog.Title className="min-w-0 truncate text-[15px] font-semibold">Session from {meetingTitle}</Dialog.Title>
             <Dialog.Close render={<Button variant="ghost" size="sm" />}>Close</Dialog.Close>
           </div>
-          <Dialog.Description className="sr-only">Review the notes and sections the AI drafted from your meeting. Untick or edit anything, then add it to the board.</Dialog.Description>
+          <Dialog.Description className="sr-only">Review the notes and sections the AI drafted from your sources. Untick or edit anything, then add it to the board.</Dialog.Description>
 
           <ScrollArea className="flex-1" label="Session draft">
             {ready && (
@@ -149,7 +149,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
                     )}
                     {ready.coverage.truncated && (
                       <p className="text-[13px] text-warning">
-                        Covered the first {ready.coverage.covered} of {ready.coverage.total} parts of the meeting.
+                        Covered the first {ready.coverage.covered} of {ready.coverage.total} parts of {sheet?.chipId.startsWith('research:') ? 'the selected sources' : 'the meeting'}.
                       </p>
                     )}
                   </div>
@@ -242,7 +242,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
                 )}
 
                 <p className="text-[13px] leading-normal text-ink-2 text-pretty">
-                  Drafted by AI from your meeting. Only you see it until you add it.
+                  Drafted by AI from your sources. Only you see it until you add it.
                   {!boardTitle && <> The board will be called “{ready.draft.title}”.</>}
                 </p>
               </div>

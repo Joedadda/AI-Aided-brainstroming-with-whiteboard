@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CAPS, InvalidDraft, checkDraft, withPassages } from './draft.ts';
+import { CAPS, InvalidDraft, checkDraft, withPassages, NOTE_MAX, shortNote } from './draft.ts';
 
 const segs = Array.from({ length: 10 }, (_, i) => ({ id: `S${i + 1}`, speaker: i % 2 ? 'Dev' : 'Asha', text: `Segment ${i + 1} text` }));
 const note = (text: string, sourceIds = ['S1'], kind: 'idea' | 'question' | 'decision' = 'idea') => ({ text, kind, sourceIds });
@@ -196,4 +196,13 @@ test('a 35-note meeting keeps every note in its sections, and next steps are all
   assert.ok(d.moreTopics!.some((t) => t.title === 'LinkedIn'));
   assert.equal(d.nextSteps!.length, 22);
   assert.equal(d.nextSteps![1].owner, 'Disha');
+});
+
+test('meeting notes are one short line, cut at a word boundary when the model runs long', () => {
+  const long = 'Move the invite step to after the first shared expense so new users see value before they are asked to bring in flatmates';
+  const note = shortNote(long);
+  assert.ok(note.length <= NOTE_MAX);
+  assert.ok(long.startsWith(note));
+  assert.ok(long[note.length] === ' ' || long.length === note.length);
+  assert.equal(shortNote('Skip link is hard to find'), 'Skip link is hard to find');
 });

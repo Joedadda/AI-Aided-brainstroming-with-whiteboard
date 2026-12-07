@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { guessKind, KIND_CHECK_MIN, KIND_LABEL, type ContextKind } from '../../shared/context-kind.ts';
 import { api, ApiError } from '../lib/api.ts';
 import { board } from '../lib/board.ts';
+import { prepareImage } from '../lib/context-image.ts';
+import { readChipPeople } from '../lib/key-people.ts';
 import { buildSession } from '../lib/meeting.ts';
 import { Button } from '../ui/Button.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
@@ -121,6 +123,40 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
     setError('');
   };
 
+  const addFiles = async (files: File[]) => {
+    if (busy || !files.length) return;
+    setError('');
+    if (files.length > 4) return setError('Add up to four images at once.');
+    const supported = (f: File) => /\.(pdf|txt|md|vtt|srt)$/i.test(f.name) || ['image/png','image/jpeg','image/webp'].includes(f.type);
+    if (!files.every(supported)) return setError('Choose PDF, TXT, MD, VTT, SRT, PNG, JPEG or WebP.');
+    if (files.length > 1 && files.some(f => !f.type.startsWith('image/'))) return setError('Choose one document or up to four images.');
+    setBusy(true);
+    try {
+      for (const file of files) {
+        if (/\.pdf$/i.test(file.name)) {
+          if (file.size > 10*1024*1024) throw new Error('Choose a PDF smaller than 10 MB.');
+          const {text: extracted} = await api.pdfText(boardId, file.slice(0,file.size,'application/pdf'));
+          const id = board.addChip('text', extracted.slice(0,TEXT_MAX));
+          onAdd();
+          try {
+            const r = await api.context(boardId,'text',extracted.slice(0,TEXT_MAX));
+            board.updateChip(id,{title:file.name,summary:r.summary,fullText:extracted,status:r.status,people:r.people});
+          } catch (e) { board.dropChip(id); throw e; }
+        } else if (file.type.startsWith('image/')) {
+          const id = board.addChip('image',file.name);
+          onAdd();
+          try {
+            const result = await api.uploadImage(boardId,await prepareImage(file));
+            board.updateChip(id,{...result,status:'ready'});
+          } catch (e) {
+            board.updateChip(id, {status:'error', message:e instanceof Error ? e.message : 'Could not read this image. Try a smaller one.'});
+          }
+        } else await onFile(file);
+      }
+    } catch (e) {setError(e instanceof Error ? e.message : 'Could not read the file.');}
+    finally {setBusy(false);}
+  };
+
   const send = async (as: ContextKind) => {
     if (!value || busy) return;
     setError('');
@@ -132,6 +168,7 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
       try {
         const r = await api.addMeeting(boardId, value, meetingName || undefined);
         board.updateChip(chipId, { title: r.title, summary: r.summary, status: 'ready', sourceId: r.sourceId, sourceName: meetingName, fullText: r.text });
+        void readChipPeople(boardId, chipId, r.text);
         reset();
         void buildSession(r.sourceId, chipId);
       } catch (err) {
@@ -150,7 +187,7 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
     onAdd();
     try {
       const r = await api.context(boardId, type, v);
-      board.updateChip(id, r.status === 'ready' ? { title: r.title, summary: r.summary, status: 'ready' } : { status: 'error', message: r.message ?? "The page could not be read. Paste the page's text instead." });
+      board.updateChip(id, r.status === 'ready' ? { title: r.title, summary: r.summary, status: 'ready', people: r.people ?? [], ...(r.fullText ? {fullText:r.fullText} : {}) } : { status: 'error', message: r.message ?? "The page could not be read. Paste the page's text instead." });
     } catch (err) {
       board.updateChip(id, { status: 'error', message: err instanceof Error ? err.message : 'The AI could not summarise this. Try again.' });
     }
@@ -183,14 +220,14 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
             : 'The AI writes a short summary. Everyone on the board sees it.';
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2" aria-busy={busy}>
+    <form onDragOver={e => {if(e.dataTransfer.types.includes('Files')) e.preventDefault();}} onDrop={e => {if(e.dataTransfer.files.length){e.preventDefault(); void addFiles(Array.from(e.dataTransfer.files));}}} onPaste={e => {if(e.clipboardData.files.length){e.preventDefault(); void addFiles(Array.from(e.clipboardData.files));}}} onSubmit={submit} className="flex flex-col gap-2" aria-busy={busy}>
       {/* User, 6 Dec: the title is the kind. Empty box: "Add context". With text: the kind's icon, name and
           a chevron, in its colour, which opens the menu to change it. The box keeps "Add context" as its name. */}
       <div className="flex min-h-7 items-center">
         <label htmlFor="add-context" className={cx('text-[13px] font-semibold', value && 'sr-only')}>
           Add context
         </label>
-        {value && <KindLabel kind={kind} picked={Boolean(picked)} checking={checking && !picked} canLink={isLink(value)} onPick={pick} />}
+        {value && <KindLabel kind={kind} picked={Boolean(picked)} checking={checking && !picked} canLink={isLink(value)} onPick={pick} onImage={() => fileRef.current?.click()} />}
       </div>
       <div className="relative">
         <div className="rounded-md border border-line-strong bg-surface focus-within:border-ink-3 keys:focus-within:outline-2 keys:focus-within:outline-offset-2 keys:focus-within:outline-accent">
@@ -216,15 +253,15 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
             <input
               ref={fileRef}
               type="file"
-              accept=".txt,.md,.vtt,.srt,text/plain,text/markdown,text/vtt"
+              multiple accept=".pdf,.txt,.md,.vtt,.srt,image/png,image/jpeg,image/webp,text/plain,text/markdown,text/vtt"
               className="sr-only"
               tabIndex={-1}
               onChange={(e) => {
-                void onFile(e.target.files?.[0]);
+                void addFiles(Array.from(e.target.files ?? []));
                 e.target.value = '';
               }}
             />
-            <Tooltip label="Upload a text file or transcript">
+            <Tooltip label="Upload a document or image">
               <button
                 type="button"
                 aria-label="Upload a file"
@@ -289,7 +326,7 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
         </>
       )}
       <p id="context-help" role="status" className="text-[12px] leading-relaxed text-ink-3">
-        {busy ? 'Adding the meeting…' : help}
+        {busy ? 'Adding context…' : help}
       </p>
       {error && (
         <p role="alert" className="text-[12px] leading-relaxed text-danger">
@@ -301,7 +338,7 @@ export function ContextComposer({ boardId, onAdd }: { boardId: string; onAdd: ()
 }
 
 /** The kind as the box's title: icon, name and chevron in the kind's colour, and a menu to change it. */
-function KindLabel({ kind, picked, checking, canLink, onPick }: { kind: ContextKind; picked: boolean; checking: boolean; canLink: boolean; onPick: (k: ContextKind) => void }) {
+function KindLabel({ kind, picked, checking, canLink, onPick, onImage }: { onImage: () => void; kind: ContextKind; picked: boolean; checking: boolean; canLink: boolean; onPick: (k: ContextKind) => void }) {
   const said = picked ? 'You chose this kind.' : checking ? 'Checking what kind this is.' : 'The app guessed this kind. Change it if it is wrong.';
   return (
     <Menu.Root>
@@ -318,6 +355,7 @@ function KindLabel({ kind, picked, checking, canLink, onPick }: { kind: ContextK
       <Menu.Portal>
         <Menu.Positioner sideOffset={4} align="start" className="z-50">
           <Menu.Popup className="menu-pop rounded-[11px] border border-line bg-surface p-1 text-[13px] shadow-raised outline-none">
+            <Menu.Item onClick={onImage} className="flex h-8 cursor-pointer items-center gap-2 rounded-[7px] px-2 text-[13px] data-[highlighted]:bg-surface-2"><HugeiconsIcon icon={KIND_ICON.image} aria-hidden size={14}/>Image</Menu.Item>
             {KINDS.map((k) => (
               <Menu.Item
                 key={k}

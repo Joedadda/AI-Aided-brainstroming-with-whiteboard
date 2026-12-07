@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { Exploration, PrivateSession } from '../shared/types.ts';
+import { clickExposedBoard } from './board-helpers.ts';
 
 const first = [
   'Option A. Cut onboarding from six steps to three.',
@@ -96,7 +97,7 @@ test('taking cards asks before changing a session and supports both choices', as
   expect(creations).toHaveLength(1);
   await launch(page).click();
   await expect(choice(page)).toBeVisible();
-  await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
+  await clickExposedBoard(page, 8, 8);
   await expect(choice(page)).toBeHidden();
   expect(creations).toHaveLength(1);
 
@@ -113,18 +114,52 @@ test('taking cards asks before changing a session and supports both choices', as
   const closedImage = testInfo.outputPath('selected-cards-closed.png');
   const openImage = testInfo.outputPath('selected-cards-open.png');
   await page.screenshot({ path: closedImage, animations: 'disabled' });
-  const disclosure = strip(page).getByRole('button');
+  const disclosure = strip(page).getByRole('button', { name: /You've selected/ });
+  const summaries: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/cards-summary')) summaries.push(request.url());
+  });
   await disclosure.focus();
   await disclosure.press('Space');
   await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
-  for (const text of more) await expect(strip(page).getByText(text, { exact: true })).toBeVisible();
-  await expect(strip(page).getByRole('listitem')).toHaveCount(3);
+  // Open: a short AI summary instead of the card list (user request, 7 Dec). Offline it is the cards' opening words.
+  const summary = page.getByTestId('selected-cards-summary');
+  await expect(summary).toContainText('Option C. Fix the "invite your flatmates" step');
+  await expect(summary).toContainText('and 1 more.');
+  await expect(strip(page).getByRole('listitem')).toHaveCount(0);
   await expect(page).toHaveURL(newerUrl);
   await page.screenshot({ path: openImage, animations: 'disabled' });
+
+  // "View cards", a plain text button at the bottom right, opens every selected card as a card.
+  const viewCards = strip(page).getByRole('button', { name: 'View cards', exact: true });
+  // Right edge of the strip's content column (the full-width disclosure row) and below the summary.
+  const rowBox = (await disclosure.boundingBox())!;
+  const viewBox = (await viewCards.boundingBox())!;
+  expect(Math.abs(rowBox.x + rowBox.width - (viewBox.x + viewBox.width))).toBeLessThan(2);
+  expect(viewBox.y).toBeGreaterThan((await summary.boundingBox())!.y);
+  expect(await viewCards.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  await viewCards.click();
+  const overlay = page.getByRole('dialog', { name: /Selected cards/ });
+  await expect(overlay).toBeVisible();
+  await expect(overlay.locator('.sticky-note')).toHaveCount(3);
+  for (const text of more) await expect(overlay.getByText(text, { exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('selected-cards-overlay.png'), animations: 'disabled' });
+  await page.keyboard.press('Escape');
+  await expect(overlay).toBeHidden();
+  await expect(viewCards).toBeFocused();
+  await viewCards.click();
+  await overlay.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(overlay).toBeHidden();
+
   await disclosure.click();
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
   await expect(disclosure).toBeInViewport();
-  await expect(strip(page).getByRole('listitem')).toHaveCount(0);
+  await expect(viewCards).toHaveCount(0);
+  // Reopening reuses the summary already written.
+  await disclosure.click();
+  await expect(summary).toContainText('and 1 more.');
+  expect(summaries).toHaveLength(1);
+  await disclosure.click();
 
   expect((await sessions()).map(({ count }) => count).sort()).toEqual([2, 3]);
   await close(page);
@@ -167,7 +202,7 @@ test('taking cards asks before changing a session and supports both choices', as
   await conversation.hover();
   await page.mouse.wheel(0, 2400);
   await expect.poll(() => conversation.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  await expect(strip(page).getByRole('button')).toBeInViewport();
+  await expect(strip(page).getByRole('button', { name: /You've selected/ })).toBeInViewport();
   expect(errors).toEqual([]);
 });
 
@@ -216,6 +251,7 @@ test('locked decisions are grouped by the selected cards and update live', async
   }
   await select(page, [more[2]]);
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Why (optional)' }).press('Enter');
   await select(page, [first[0]]);
   await launch(page).click();
   const relevant = page.getByRole('button', { name: 'Locked decisions that affect these cards 2' });
@@ -232,6 +268,7 @@ test('locked decisions are grouped by the selected cards and update live', async
     await join(other, boardUrl, 'Dev');
     await select(other, [first[0]]);
     await other.getByRole('button', { name: 'Lock', exact: true }).click();
+    await other.getByRole('textbox', { name: 'Why (optional)' }).press('Enter');
     const locked = page.getByRole('listitem').filter({ has: page.getByText(first[0], { exact: true }) });
     await expect(locked.getByText('New', { exact: true })).toBeVisible();
     await expect(page.getByText('Changed since you started, by Dev.')).toBeVisible();

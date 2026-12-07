@@ -51,6 +51,20 @@ function warnLines(text: string, decisions: D[] | undefined) {
 }
 
 export const mock = {
+  /** Offline session name: "About" and the first three words of the first message. Deterministic for tests. */
+  sessionName(first: string) {
+    const words = first.replace(/[^\p{L}\p{N}\s'-]/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 3).join(' ');
+    return { name: words ? `About ${words}` : 'Private session' };
+  },
+
+  /** Offline cards summary: the opening words of the first two cards. Deterministic for tests. */
+  cardsSummary(cards: string[]) {
+    const lead = (t: string) => t.replace(/\s+/g, ' ').trim().split(' ').slice(0, 8).join(' ').replace(/[.,;:]+$/, '');
+    const parts = cards.slice(0, 2).map(lead).filter(Boolean);
+    const more = cards.length > 2 ? `, and ${cards.length - 2} more` : '';
+    return { summary: parts.length ? `${parts.join('; ')}${more}.` : '' };
+  },
+
   title(b: BoardContext) {
     const all = [b.problem, ...b.notes.map((n) => n.text)].join(' ');
     const top = Object.entries(
@@ -85,6 +99,13 @@ export const mock = {
   contextKind(text: string) {
     const hits = text.match(/\b(we|team|agreed|decided|discussed|will|follow[- ]up|owner|next test|review)\b/gi) ?? [];
     return { meeting: new Set(hits.map((h) => h.toLowerCase())).size >= 3 };
+  },
+
+  // Offline: capitalised one- or two-word runs that lead a line ("Nameer Khan: ...") or a speaker turn.
+  keyPeople(text: string) {
+    const names = new Set<string>();
+    for (const m of text.matchAll(/^\s*(?:[-*•]\s*)?(\p{Lu}[\p{L}'’-]+(?: \p{Lu}[\p{L}'’-]+)?)\s*:/gmu)) names.add(m[1]);
+    return { people: [...names].map((name) => ({ name, aliases: name.includes(' ') ? [name.split(' ')[0]] : [] })) };
   },
 
   suggestions(b: BoardContext, prompt: string | null) {
@@ -144,6 +165,10 @@ export const mock = {
     if (s.reports?.length) {
       const summaries = s.reports.map(({ body }) => `${body.title}: ${body.summary}`).join('\n\n');
       return `${summaries}\n\nWhich tradeoff should the decision prioritize, and what evidence would change your mind?`;
+    }
+    if (/what context|context do you have|what did you use/i.test(last)) {
+      const titles = s.chips.map((x) => x.title);
+      return [titles.length ? `I have ${titles.length} context ${titles.length === 1 ? 'item' : 'items'}: ${titles.join('; ')}.` : 'I have no context items.', ...(s.pendingChips?.length ? [`Still being read: ${s.pendingChips.join(', ')}.`] : [])].join('\n\n');
     }
     const [a, b, c] = cardsForTurn(s);
     const first = a ? q(a.text) : 'the first note';

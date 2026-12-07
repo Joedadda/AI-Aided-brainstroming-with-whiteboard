@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { MeetingDraftView } from '../shared/meeting-schema.ts';
+import { clickExposedBoard } from './board-helpers.ts';
 
 test('a meeting note opens a short source preview and dismisses without blocking the board', async ({ page }, testInfo) => {
   const evidence = 'Share the 200 and 1,500 account lists with the group.';
@@ -59,7 +60,6 @@ test('a meeting note opens a short source preview and dismisses without blocking
 
   await trigger.click();
   await expect(popup).toBeVisible();
-  const pane = page.locator('.react-flow__pane');
-  await pane.click({ position: { x: 30, y: 30 } });
+  await clickExposedBoard(page, 30, 8);
   await expect(popup).toBeHidden();
 });

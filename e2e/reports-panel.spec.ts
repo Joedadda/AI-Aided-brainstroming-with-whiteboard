@@ -60,7 +60,22 @@ test('the sidebar tab shows Reports and Decisions and finds them on the board', 
   const panel = page.getByRole('region', { name: 'Reports and decisions' });
   await expect(panel.getByRole('heading', { level: 3, name: /^Reports/ })).toBeVisible();
   await expect(panel.getByRole('heading', { level: 3, name: /^Decisions/ })).toBeVisible();
-  await expect(panel.getByRole('button', { name: /Approved report/ }).first()).toBeVisible();
+  await expect(panel.getByTestId('report-card').first()).toBeVisible();
+  // No "Approved report" banner, and Decisions come before Reports (review, 7 Dec).
+  await expect(panel.getByText('Approved report')).toHaveCount(0);
+  const headings = await panel.getByRole('heading', { level: 3 }).allTextContents();
+  expect(headings.findIndex((h) => h.startsWith('Decisions'))).toBeLessThan(headings.findIndex((h) => h.startsWith('Reports')));
+  // Sidebar rows show only the title, who made it, and (decisions) Unlock or Lock again (user, 7 Dec).
+  await expect(panel.getByRole('button', { name: 'Lock a decision', exact: true })).toHaveCount(0);
+  const decision = panel.getByRole('article').first();
+  await expect(decision.getByRole('link')).toHaveCount(1);
+  await expect(decision.getByRole('button', { name: /^(Unlock|Lock again)$/ })).toBeVisible();
+  await expect(decision.getByText(/^Locked by |^From .+ call$|notes behind it|^Section: /)).toHaveCount(0);
+  const report = panel.getByTestId('report-card').first();
+  await expect(report.getByRole('checkbox')).toHaveCount(0);
+  await expect(report.getByText(/^From |\d+ notes?$/)).toHaveCount(0);
+  await expect(panel.getByText('Tick one or more reports to start a decision.')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /^Open report / }).first()).toBeVisible();
 
   // Headings keep unique ids now that the lists render twice.
   const ids = await page.locator('[id]').evaluateAll((els) => els.map((e) => e.id));

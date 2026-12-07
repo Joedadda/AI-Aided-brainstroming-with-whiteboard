@@ -82,12 +82,16 @@ export interface Section {
   y: number;
   w: number;
   h: number;
+  /** Sections the AI makes side by side keep the tallest one's height (user, 7 Dec). Cleared by a hand resize. */
+  minH?: number;
   createdBy: string;
 }
 
 export interface ContextChip {
   id: string;
-  type: 'link' | 'text' | 'meeting';
+  type: 'link' | 'text' | 'meeting' | 'image';
+  /** Image chips (fix list 2.6): the stored file on the server. The bytes never enter the shared doc. */
+  imageId?: string;
   /** The URL for a link, the original text for pasted text. */
   source: string;
   title: string;
@@ -102,6 +106,8 @@ export interface ContextChip {
   sourceName?: string;
   /** Meeting chips: the meeting text the AI read. Board context, so everyone on the board can read it. */
   fullText?: string;
+  /** People the text names often enough to matter (7 Dec). Missing until read; [] when none. */
+  people?: import('./key-people.ts').KeyPerson[];
 }
 
 /** blank: "New whiteboard". case: "Start a fresh case". example: "See a finished example". */
@@ -150,7 +156,8 @@ export interface SnapshotNote {
 }
 export interface SnapshotChip {
   id: string;
-  type: 'link' | 'text' | 'meeting';
+  type: 'link' | 'text' | 'meeting' | 'image';
+  imageId?: string;
   title: string;
   summary: string;
   source: string;
@@ -170,6 +177,8 @@ export interface Snapshot {
   reservedNoteIds?: string[];
   /** Extra cards provided to the prompt for the current turn only. */
   focusedNotes?: SnapshotNote[];
+  /** Board context still being read when the turn ran (never saved). */
+  pendingChips?: string[];
 }
 
 /** A web result the Agent read before answering. Shown under the reply so the person can check it. */
@@ -187,10 +196,14 @@ export interface ChatMessage {
   ideas?: Suggestion[];
   /** Set when the Agent searched the web for this reply. */
   sources?: WebSource[];
+  /** What this reply was given, shown above it when it changed (fix list 2.3). */
+  scope?: string;
 }
 
 export interface Exploration {
   kind: 'explore' | 'decide';
+  /** The session's name, set by the owner or named once after the first reply. Null until then. */
+  name: string | null;
   reportIds: string[];
   decisionDraft?: DecisionDraft;
   decisionId?: string;
@@ -217,7 +230,9 @@ export interface DecisionDraft {
 export interface PrivateSession {
   id: string;
   kind: Exploration['kind'];
+  /** The name if there is one, else the fallback (draft title, first card, board title). */
   title: string;
+  name: string | null;
   count: number;
   reservedNoteIds?: string[];
   lastUsedAt: number;

@@ -1,7 +1,8 @@
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 import type { BoardReport, Peer, Section, StickyColor } from '../../shared/types.ts';
-import { coverOf, inForce, readDecisions, relockDecisionIn, reopenDecisionIn, writeDecision, type DecisionInput, type DecisionVia } from '../../shared/decision-schema.ts';
+import type { KeyPerson } from '../../shared/key-people.ts';
+import { DECISION_REASONS_MAX, coverOf, inForce, readDecisions, relockDecisionIn, reopenDecisionIn, writeDecision, type DecisionInput, type DecisionVia } from '../../shared/decision-schema.ts';
 import type { ApprovedSession } from '../../shared/meeting-schema.ts';
 import { layoutSessionDraft, type Rect } from '../../shared/session-layout.ts';
 import { settle } from '../../shared/board-layout.ts';
@@ -56,7 +57,7 @@ function settleBoard(moved: Set<string>, origin: symbol) {
   const b = readBoard(doc);
   const r = settle(
     b.notes.map((n) => ({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h, sectionId: n.sectionId })),
-    b.sections.map((s) => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h })),
+    b.sections.map((s) => ({ id: s.id, x: s.x, y: s.y, w: s.w, h: s.h, minH: s.minH })),
     moved,
     fixedRects,
   );
@@ -391,10 +392,12 @@ export const board = {
     return id;
   },
 
-  updateSection(id: string, patch: Partial<Pick<Section, 'title' | 'titleSource' | 'x' | 'y' | 'w' | 'h'>>) {
+  updateSection(id: string, patch: Partial<Pick<Section, 'title' | 'titleSource' | 'x' | 'y' | 'w' | 'h'>>, opts: { resized?: boolean } = {}) {
     tx((d) => {
       const m = parts(d).sections.get(id);
       if (!m) return;
+      // A hand resize wins over the shared AI height.
+      if (opts.resized) m.delete('minH');
       Object.entries(patch).forEach(([k, v]) => m.set(k, typeof v === 'number' ? Math.round(v) : v));
     });
   },
@@ -437,7 +440,7 @@ export const board = {
 
   // ---- context chips (CX) ----
   /** For a meeting, `source` is only the name the person gave it: the transcript never enters the shared doc. */
-  addChip(type: 'link' | 'text' | 'meeting', source: string) {
+  addChip(type: 'link' | 'text' | 'meeting' | 'image', source: string) {
     const id = uid();
     const u = me();
     tx((d) => {
@@ -455,7 +458,7 @@ export const board = {
     return id;
   },
 
-  updateChip(id: string, patch: { title?: string; summary?: string; status?: 'ready' | 'error'; message?: string; sourceId?: string; sourceName?: string; fullText?: string }) {
+  updateChip(id: string, patch: { imageId?: string; title?: string; summary?: string; status?: 'ready' | 'error'; message?: string; sourceId?: string; sourceName?: string; fullText?: string; people?: KeyPerson[] }) {
     doc?.transact(() => {
       const m = parts(doc!).context.get(id);
       if (m) Object.entries(patch).forEach(([k, v]) => m.set(k, v));
@@ -538,7 +541,7 @@ export const board = {
         const sid = uid();
         ids.push(sid);
         sids.push(sid);
-        writeSection(d, { id: sid, title: sec.title, titleSource: 'ai', x: sec.x, y: sec.y, w: sec.w, h: sec.h, createdBy: u.id });
+        writeSection(d, { id: sid, title: sec.title, titleSource: 'ai', x: sec.x, y: sec.y, w: sec.w, h: sec.h, minH: sec.minH, createdBy: u.id });
         sec.notes.forEach((n, j) => {
           const nid = uid();
           ids.push(nid);
@@ -604,10 +607,10 @@ export const board = {
 
   /**
    * One-click lock from the selection bar (user request, 25 Nov): each note becomes its own decision,
-   * worded as the note, with no reason needed. Notes already behind a decision in force are skipped.
+   * worded as the note, with an optional reason (user request, 7 Dec). Notes already behind a decision in force are skipped.
    * One undo step for the lot. Returns the new decision ids.
    */
-  lockNotes(noteIds: string[]) {
+  lockNotes(noteIds: string[], reasons = '') {
     if (!doc || !undo) return [] as string[];
     const ids: string[] = [];
     undo.stopCapturing();
@@ -618,7 +621,8 @@ export const board = {
         const text = parts(d).notes.get(id)?.get('text')?.toString().trim();
         if (!text || locked.has(id)) continue;
         const statement = text.slice(0, 300);
-        const previous = decisions.find((decision) =>
+        const why = reasons.trim().slice(0, DECISION_REASONS_MAX);
+        const previous = !why && decisions.find((decision) =>
           decision.status === 'reopened' && decision.scope === 'board' && decision.text === statement
           && decision.sourceNoteIds.length === 1 && decision.sourceNoteIds[0] === id
           && !decision.reasons && !decision.reportIds.length && decision.via === 'person',
@@ -627,7 +631,7 @@ export const board = {
           relockDecisionIn(d, previous.id, me());
           ids.push(previous.id);
         } else {
-          ids.push(writeDecision(d, { text: statement, scope: 'board', sourceNoteIds: [id] }, me()).id);
+          ids.push(writeDecision(d, { text: statement, reasons: why || undefined, scope: 'board', sourceNoteIds: [id] }, me()).id);
         }
       }
     });

@@ -1,9 +1,9 @@
-import { ArrowLeft01Icon, LockKeyholeIcon } from '@hugeicons/core-free-icons';
+import { ArrowLeft01Icon, LockKeyholeIcon, UserIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { inForce, type Decision } from '../../shared/decision-schema.ts';
 import type { BoardDecision } from '../../shared/types.ts';
-import { LockDecision, LockGlyph, MeetingLine, ReportLinkList, lockedLine, reopenedLine, scopeOf } from '../canvas/LockPanel.tsx';
+import { LockDecision, LockGlyph, UnlockGlyph, MeetingLine, ReportLinkList, lockedLine, reopenedLine, scopeOf } from '../canvas/LockPanel.tsx';
 import { board } from '../lib/board.ts';
 import { useProfile } from '../lib/profile.ts';
 import { go, pathOf } from '../lib/router.ts';
@@ -19,8 +19,11 @@ import { cx } from '../ui/cx.ts';
  * the full card (Because, Set aside, Effort, Follow-ups, Reports behind this). Old boards that
  * only have the static mock in meta.decision still show it, with its Mock tag.
  */
-/** `heading` is h2 on the canvas and h3 inside the sidebar's Reports and decisions panel. */
-export function DecisionCard({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
+/**
+ * `heading` is h2 on the canvas and h3 inside the sidebar's Reports and decisions panel.
+ * `plain`: the sidebar shows rows with dividers instead of cards (user, 7 Dec). The board keeps cards.
+ */
+export function DecisionCard({ heading: H = 'h2', plain = false }: { heading?: 'h2' | 'h3'; plain?: boolean }) {
   const headingId = useId();
   const decisions = useStore((s) => s.decisions);
   const legacy = useStore((s) => s.meta.decision);
@@ -43,11 +46,13 @@ export function DecisionCard({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
     <section aria-labelledby={headingId}>
       {/* Wraps in the narrow sidebar so Lock a decision never runs past the edge. */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <H id={headingId} className="card-title flex items-center gap-2 text-[15px] font-semibold">
+        {/* 14px: below the 15px panel title above it in the sidebar (user, 7 Dec). Same as Reports. */}
+        <H id={headingId} className="card-title flex items-center gap-2 text-[14px] font-semibold">
           <HugeiconsIcon icon={LockKeyholeIcon} aria-hidden size={16} />
           Decisions <span className="font-normal text-ink-3 tabular-nums">{count}</span>
         </H>
-        {decisions.length > 0 && <LockButton />}
+        {/* Not in the sidebar heading (user, 7 Dec). The board's Decisions block keeps it. */}
+        {decisions.length > 0 && !plain && <LockButton />}
       </div>
       {!decisions.length ? (
         <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-strong px-4 py-5 text-[13px] leading-relaxed text-ink-2">
@@ -56,10 +61,10 @@ export function DecisionCard({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
         </div>
       ) : (
         // More than 8 rows scroll inside the area, so the node does not run down the board.
-        <ul className={cx('nowheel flex flex-col gap-3', decisions.length > 8 && 'max-h-[1200px] overflow-y-auto pr-1')}>
+        <ul className={cx('nowheel flex flex-col', plain ? 'divide-y divide-line' : 'gap-3', decisions.length > 8 && 'max-h-[1200px] overflow-y-auto pr-1')}>
           {decisions.map((d) => (
             <li key={d.id}>
-              <DecisionRow d={d} boardId={boardId} />
+              {plain ? <ListDecisionRow d={d} boardId={boardId} /> : <DecisionRow d={d} boardId={boardId} />}
             </li>
           ))}
         </ul>
@@ -126,6 +131,56 @@ function DecisionTitleLink({ boardId, decisionId, children }: { boardId: string;
   );
 }
 
+/**
+ * "Who made it" in the sidebar lists: a person icon and the name, medium weight, in the person's
+ * colour (user, 7 Dec). Participant and seeded colours all reach 5.2:1 or more on white.
+ */
+export function ListByline({ name, color }: { name: string; color?: string | null }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-ink-2" style={color ? { color } : undefined}>
+      <HugeiconsIcon icon={UserIcon} aria-hidden size={14} strokeWidth={2} className="shrink-0" />
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+/**
+ * A decision in the sidebar list: the title, who locked it, and Unlock or Lock again. Nothing else
+ * (user, 7 Dec); the reason, section, source notes and dates are on the decision's page, which the
+ * title opens.
+ */
+function ListDecisionRow({ d, boardId }: { d: Decision; boardId: string }) {
+  const me = useProfile((s) => s.profile?.userId);
+  const open = d.status === 'locked';
+  const who = d.lockedBy === me ? 'You' : d.lockedByName || 'Someone';
+  return (
+    <article
+      aria-label={`${open ? 'Locked decision' : 'Reopened decision'}: ${d.text}`}
+      className="relative isolate flex flex-col gap-1.5 px-1 py-3 [&_button]:relative [&_button]:z-10"
+    >
+      <p className={cx('line-clamp-3 text-[14px] leading-snug font-semibold text-balance [overflow-wrap:anywhere]', open ? 'text-ink' : 'text-ink-3')}>
+        <DecisionTitleLink boardId={boardId} decisionId={d.id}>{d.text}</DecisionTitleLink>
+      </p>
+      <div className="flex items-center justify-between gap-2">
+        <ListByline name={who} color={d.lockedByColor} />
+        {/* Both plain (ghost) buttons. The icon shows the current state, not the action: a locked
+            decision shows a closed lock beside Unlock, a reopened one an open lock beside Lock again (user, 7 Dec). */}
+        {open ? (
+          <Button size="sm" variant="ghost" className="nodrag shrink-0" onClick={() => board.reopenDecision(d.id)}>
+            <LockGlyph className="size-4" />
+            Unlock
+          </Button>
+        ) : (
+          <Button size="sm" variant="ghost" className="nodrag shrink-0" onClick={() => board.relockDecision(d.id)}>
+            <UnlockGlyph className="size-4" />
+            Lock again
+          </Button>
+        )}
+      </div>
+    </article>
+  );
+}
+
 const clickableCard = 'relative isolate focus-within:border-accent hover:border-ink-3 [&_button]:relative [&_button]:z-10';
 
 function DecisionRow({ d, boardId, detail = false }: { d: Decision; boardId: string; detail?: boolean }) {
@@ -139,6 +194,25 @@ function DecisionRow({ d, boardId, detail = false }: { d: Decision; boardId: str
     useStore.setState({ reveal: ids });
     if (detail) go({ name: 'board', boardId });
   };
+  // Compact cards (sidebar, board) are shortened (review, 7 Dec): date without the time, no
+  // "Whole problem" chip (it is the default), and Unlock on the same row as who locked it.
+  // The decision's own page keeps the full time, the chip and the action on its own row.
+  const meta = (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3">
+      <span>{open ? lockedLine(d, me, !detail) : reopenedLine(d, me, !detail)}</span>
+      <MeetingLine d={d} />
+    </div>
+  );
+  const action = open ? (
+    <Button size="sm" variant="ghost" className="nodrag" onClick={() => board.reopenDecision(d.id)}>
+      Unlock
+    </Button>
+  ) : (
+    <Button size="sm" className="nodrag" onClick={() => board.relockDecision(d.id)}>
+      <LockGlyph className="size-4" />
+      Lock again
+    </Button>
+  );
 
   return (
     <article
@@ -164,11 +238,8 @@ function DecisionRow({ d, boardId, detail = false }: { d: Decision; boardId: str
         {!open && <Badge>Reopened</Badge>}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3">
-        <span>{open ? lockedLine(d, me) : reopenedLine(d, me)}</span>
-        <MeetingLine d={d} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+      {detail && meta}
+      {(detail || scope.sectionId || scope.note || d.sourceNoteIds.length > 0) && <div className="flex flex-wrap items-center gap-2">
         {scope.sectionId ? (
           <button
             type="button"
@@ -178,9 +249,9 @@ function DecisionRow({ d, boardId, detail = false }: { d: Decision; boardId: str
           >
             <span className="truncate">Section: {scope.label}</span>
           </button>
-        ) : (
+        ) : detail ? (
           <span className="inline-flex h-6 items-center rounded-sm border border-line px-1.5 text-[12px] text-ink-2">Whole problem</span>
-        )}
+        ) : null}
         {scope.note && <span className="text-[12px] text-ink-3">{scope.note}</span>}
         {d.sourceNoteIds.length > 0 && (
           <button
@@ -191,21 +262,17 @@ function DecisionRow({ d, boardId, detail = false }: { d: Decision; boardId: str
             {d.sourceNoteIds.length} {d.sourceNoteIds.length === 1 ? 'note' : 'notes'} behind it
           </button>
         )}
-      </div>
+      </div>}
       {detail && rich ? <RichBody d={d} /> : !rich && <ReportLinkList ids={d.reportIds} />}
 
-      <div className="flex items-center justify-end gap-2 pt-1">
-        {open ? (
-          <Button size="sm" variant="ghost" className="nodrag" onClick={() => board.reopenDecision(d.id)}>
-            Unlock
-          </Button>
-        ) : (
-          <Button size="sm" className="nodrag" onClick={() => board.relockDecision(d.id)}>
-            <LockGlyph className="size-4" />
-            Lock again
-          </Button>
-        )}
-      </div>
+      {detail ? (
+        <div className="flex items-center justify-end gap-2 pt-1">{action}</div>
+      ) : (
+        <div className="flex items-center gap-2">
+          {meta}
+          <span className="ml-auto shrink-0">{action}</span>
+        </div>
+      )}
     </article>
   );
 }

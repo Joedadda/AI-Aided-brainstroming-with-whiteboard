@@ -16,8 +16,8 @@ import { cx } from '../ui/cx.ts';
   private canvas block. A lock is a person's act: nothing here is ever called by the AI.
 */
 
-export function LockGlyph({ className = 'size-3.5' }: { className?: string }) {
-  return <HugeiconsIcon icon={LockKeyholeIcon} aria-hidden strokeWidth={1.75} className={cx('shrink-0', className)} />;
+export function LockGlyph({ className = 'size-3.5', strokeWidth = 1.75 }: { className?: string; strokeWidth?: number }) {
+  return <HugeiconsIcon icon={LockKeyholeIcon} aria-hidden strokeWidth={strokeWidth} className={cx('shrink-0', className)} />;
 }
 
 export function UnlockGlyph({ className = 'size-3.5' }: { className?: string }) {
@@ -29,22 +29,25 @@ export const shorten = (t: string, n = 60) => {
   return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s;
 };
 
-export function when(iso: string | null | undefined) {
+/** dateOnly: the short form for compact decision cards, where the minute adds nothing (review, 7 Dec). */
+export function when(iso: string | null | undefined, dateOnly = false) {
   const d = iso ? new Date(iso) : null;
   if (!d || Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return dateOnly
+    ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 /** "Locked by Asha, 25 Nov, 14:02, via the agent" */
-export function lockedLine(d: Decision, me?: string) {
+export function lockedLine(d: Decision, me?: string, dateOnly = false) {
   const who = d.lockedBy === me ? 'you' : d.lockedByName || 'someone';
-  return `Locked by ${who}, ${when(d.lockedAt)}${d.via === 'agent' ? ', via the agent' : ''}`;
+  return `Locked by ${who}, ${when(d.lockedAt, dateOnly)}${d.via === 'agent' ? ', via the agent' : ''}`;
 }
-export function reopenedLine(d: Decision, me?: string) {
+export function reopenedLine(d: Decision, me?: string, dateOnly = false) {
   const who = d.reopenedBy === me ? 'you' : d.reopenedByName || 'someone';
-  return `Reopened by ${who}, ${when(d.reopenedAt)}`;
+  return `Reopened by ${who}, ${when(d.reopenedAt, dateOnly)}`;
 }
 
 /** What a decision covers, as people read it. */
@@ -308,12 +311,84 @@ export function LockDecision({
 }
 
 /**
+ * Lock from the selection bar: each note becomes its own decision, worded as the note. A reason is
+ * optional (brought back on user request, 7 Dec). Enter locks, Shift+Enter adds a line.
+ */
+export function LockNotes({ count, onLock }: { count: number; onLock: (reasons: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [reasons, setReasons] = useState('');
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const uid = useId();
+  const lock = () => {
+    onLock(reasons.trim());
+    setOpen(false);
+  };
+  return (
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setReasons('');
+        setOpen(next);
+      }}
+    >
+      <Popover.Trigger render={<Button size="sm" disabled={count === 0} title="Lock selected notes that are still unlocked" />}>
+        <LockGlyph className="size-4" />
+        Lock
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner sideOffset={10} side="bottom" align="center" collisionPadding={12}>
+          <Popover.Popup
+            initialFocus={ref}
+            className="popup z-50 flex w-[320px] flex-col gap-3 rounded-[14px] border border-line bg-surface p-4 shadow-raised outline-none"
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <Popover.Title className="flex items-center gap-2 text-[14px] font-semibold text-ink">
+              <LockGlyph className="size-4" />
+              {count === 1 ? 'Lock this note' : `Lock ${count} notes`}
+            </Popover.Title>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`${uid}-why`} className="text-[13px] font-semibold text-ink">
+                Why <span className="font-normal text-ink-3">(optional)</span>
+              </label>
+              <textarea
+                id={`${uid}-why`}
+                ref={ref}
+                value={reasons}
+                maxLength={DECISION_REASONS_MAX}
+                rows={3}
+                onChange={(e) => setReasons(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    lock();
+                  }
+                }}
+                placeholder="For example: agreed in the review on Monday"
+                className="w-full resize-none rounded-sm border border-line-strong bg-surface px-2.5 py-2 text-[13px] leading-snug placeholder:text-ink-3 focus-visible:border-ink-3"
+              />
+            </div>
+            <div className="flex justify-end gap-2 border-t border-line pt-3">
+              <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button size="sm" variant="primary" onClick={lock}>
+                Lock
+              </Button>
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/**
  * The Locked pill on a section header (PRD 6.1), and since 25 Nov (user request) on a note that a
  * decision in force came from. It always carries the word, so it does not read as the private-canvas
  * note lock (icon only). Click or Enter opens the decision with Unlock.
  */
-/** iconOnly: on a sticky note the lock alone is enough (user request, 5 Dec); sections keep the word. */
-export function LockedPill({ d, iconOnly = false }: { d: Decision; iconOnly?: boolean }) {
+/** corner: on a sticky note the lock sits in a folded corner of the note's colour (user request, 7 Dec); sections keep the word. */
+export function LockedPill({ d, corner = false }: { d: Decision; corner?: boolean }) {
   const me = useProfile((s) => s.profile?.userId);
   return (
     <Popover.Root>
@@ -324,15 +399,18 @@ export function LockedPill({ d, iconOnly = false }: { d: Decision; iconOnly?: bo
             title={`Locked decision: ${d.text}`}
             aria-label={`Locked decision: ${d.text.trim().replace(/[.!?]+$/, '')}. Locked by ${d.lockedByName}.`}
             onDoubleClick={(e) => e.stopPropagation()}
-            className={cx('nodrag pressable key-tint inline-flex h-6 shrink-0 items-center gap-1 rounded-sm bg-ink/[0.08] text-[11px]', iconOnly ? 'w-6 justify-center' : 'px-1.5', ' font-semibold tracking-wide text-ink uppercase hover:bg-ink/[0.13]')}
+            className={
+              corner
+                ? 'lock-corner nodrag key'
+                : 'nodrag pressable key-tint inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-ink/[0.08] text-ink hover:bg-ink/[0.13]'
+            }
           />
         }
       >
-        <LockGlyph className="size-3.5" />
-        {!iconOnly && 'Locked'}
+        {corner ? <LockGlyph className="size-4" strokeWidth={2} /> : <LockGlyph className="size-3.5" />}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner sideOffset={8} side="bottom" align="start" collisionPadding={12}>
+        <Popover.Positioner sideOffset={8} side="bottom" align={corner ? 'end' : 'start'} collisionPadding={12}>
           <Popover.Popup className="popup z-50 flex w-[320px] flex-col gap-2 rounded-[14px] border border-line bg-surface p-4 shadow-raised outline-none">
             <Popover.Title className="flex items-start gap-2 text-[14px] leading-snug font-semibold text-ink">
               <LockGlyph className="mt-0.5 size-4" />

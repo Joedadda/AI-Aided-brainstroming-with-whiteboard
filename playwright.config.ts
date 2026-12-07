@@ -1,6 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = 'http://localhost:5295';
+// PW_PORT lets two sessions run the suite at once: web on PW_PORT, API and collab on the next ports up.
+const port = Number(process.env.PW_PORT ?? 5295);
+const api = Number(process.env.PW_PORT ? port + 1 : 8895);
+const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -14,9 +17,9 @@ export default defineConfig({
     command: 'npm run dev',
     url: `${baseURL}/api/health`,
     env: {
-      WEB_PORT: '5295',
-      API_PORT: '8895',
-      COLLAB_PORT: '8896',
+      WEB_PORT: String(port),
+      API_PORT: String(api),
+      COLLAB_PORT: String(api + 1),
       DATABASE_PATH: ':memory:',
       MOCK_AI: '1',
     },

@@ -1,4 +1,4 @@
-import { AiChat02Icon, ArrowLeft01Icon, ArrowUp02Icon, Cancel01Icon, MinimizeScreenIcon } from '@hugeicons/core-free-icons';
+import { ArrowLeft01Icon, ArrowUp02Icon, Cancel01Icon, MinimizeScreenIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Exploration, SnapshotChip } from '../../shared/types.ts';
@@ -21,6 +21,7 @@ import { isEmptyReport } from '../../shared/report-schema.ts';
 import { DraftSheet } from './DraftSheet.tsx';
 import { LockedBlock } from './LockedBlock.tsx';
 import { SelectedCardsBar } from '../canvas/SelectedCardsBar.tsx';
+import { NewSessionButton, SessionHeading } from '../canvas/SessionName.tsx';
 
 const HEADER_ICON_BUTTON = 'pressable key-quiet flex size-11 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50';
 
@@ -133,12 +134,16 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
 
   // An empty draft ("Nothing explored yet") is replaced as soon as there is a conversation to report on.
   const staleEmpty = Boolean(ex.draft && isEmptyReport(ex.draft.body) && ex.messages.some((m) => m.role === 'assistant'));
+  // A later conversation turn makes any previous draft stale. Regenerate only on request.
+  const lastTalk = ex.messages.reduce((t, m) => Math.max(t, m.at), 0);
+  const outdated = Boolean(ex.draft && lastTalk > ex.draft.createdAt);
+  const current = Boolean(ex.draft && !staleEmpty && !outdated);
   const hasConversation = ex.messages.some((m) => m.role === 'user') && ex.messages.some((m) => m.role === 'assistant');
   const onMakeReport = useCallback((refreshUnedited = false) => {
     setDraftError(undefined);
     setSheetOpen(true);
-    if (!ex.draft || staleEmpty || (refreshUnedited && !ex.draft.editedAt)) void makeReport();
-  }, [ex.draft, staleEmpty, makeReport]);
+    if (!ex.draft || staleEmpty || outdated || (refreshUnedited && !ex.draft.editedAt)) void makeReport();
+  }, [ex.draft, staleEmpty, outdated, makeReport]);
 
   useEffect(() => {
     if (deciding || !autoReview.current || agentBusy || chatPending || ex.readOnly || ex.status !== 'open') return;
@@ -178,12 +183,18 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
   return (
     <div className="agent-expanded-panel flex min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center justify-between gap-4 ps-4 pe-2">
-        <h1 className="flex items-center gap-2 text-[14px] font-semibold">
-          <HugeiconsIcon icon={AiChat02Icon} aria-hidden size={16} />
-          Agent
-        </h1>
-        <div className="flex items-center gap-1">
+        <SessionHeading as="h1" boardId={boardId} explorationId={ex.id} initialName={ex.name ?? null} editable />
+        <div className="flex shrink-0 items-center gap-1">
           <p className="me-2 text-[13px] text-ink-3">{deciding ? 'Your chat and draft are private. Locking shares your decision with the board.' : 'Only you see this until you apply a plan or approve a report.'}</p>
+          {!deciding && (
+            <NewSessionButton
+              boardId={boardId}
+              currentId={ex.id}
+              busy={agentBusy || drafting || chatPending}
+              onShown={(id) => { if (id !== ex.id) go({ name: 'canvas', boardId, explorationId: id }); }}
+              className={HEADER_ICON_BUTTON}
+            />
+          )}
           <Tooltip label="Minimise Agent chat">
             <button type="button" className={HEADER_ICON_BUTTON} aria-label="Minimise Agent chat" onClick={() => minimiseToSidebar(boardId)}>
               <HugeiconsIcon icon={MinimizeScreenIcon} aria-hidden size={24} strokeWidth={2} className="shrink-0" />
@@ -210,7 +221,7 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
 
       <div className="flex min-h-0 flex-1">
         <section aria-label="Chat with the AI" className="flex min-w-0 flex-1 flex-col">
-          {!deciding && <SelectedCardsBar cards={selectedCards} />}
+          {!deciding && <SelectedCardsBar explorationId={ex.id} cards={selectedCards} />}
           <AgentChat
             boardId={boardId}
             ex={ex}
@@ -249,7 +260,7 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
           <div className="flex flex-col gap-3">
             <h2 id="findings-heading" className="text-[13px] font-semibold">Findings</h2>
             <Button variant="primary" className="w-full" onClick={() => onMakeReport()} disabled={drafting || chatPending || agentBusy || (!ex.draft && !hasConversation)}>
-              {drafting ? 'Drafting…' : ex.draft && !staleEmpty ? 'Review draft' : 'Make report'}
+              {drafting ? 'Drafting…' : current ? 'Review draft' : 'Make report'}
             </Button>
             {drafting && !ex.draft ? (
               <p role="status" className="text-[13px] text-ink-2">
@@ -344,6 +355,21 @@ function DecisionDraftPanel({ boardId, ex, setEx, autoDraft, chatBusy }: {
           <Button variant="primary" disabled={working || chatBusy || !draft.text.trim()} onClick={() => void lock()}>
             {working ? 'Locking decision…' : 'Lock decision'}
           </Button>
+          {/* Fix list 3.3: the draft is written from every report in the session. Say which. */}
+          {ex.snapshot.reports?.length ? (
+            <section aria-label="Reports this draft drew from" className="flex flex-col gap-1.5 border-t border-line pt-3">
+              <h3 className="text-[12px] font-medium text-ink-3">Drawn from {ex.snapshot.reports.length} {ex.snapshot.reports.length === 1 ? 'report' : 'reports'}</h3>
+              <ul className="flex flex-col gap-1">
+                {ex.snapshot.reports.map(({ id, body }) => (
+                  <li key={id}>
+                    <button type="button" onClick={() => go({ name: 'report', boardId, reportId: id })} className="text-start text-[13px] text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink">
+                      {body.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </>
       )}
       {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}

@@ -1,6 +1,6 @@
 import { Alert02Icon, ArrowUp02Icon, SparklesIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useCallback, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AGENT_LIMITS } from '../../shared/agent-schema.ts';
 import { replyBlocks, type ReplyLine } from '../../shared/reply-blocks.ts';
 import type { ChatMessage, Exploration, Suggestion, WebSource } from '../../shared/types.ts';
@@ -13,6 +13,9 @@ import { ScrollArea } from '../ui/ScrollArea.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
 import { TypingHint } from './TypingHint.tsx';
+
+/** Fix list 1.2: where each conversation was scrolled, so returning to it keeps the place. This page only. */
+const chatScroll = new Map<string, number>();
 
 export type UpdateConversation = (fn: (e: Exploration | null) => Exploration | null) => void;
 type PlaceIdea = (idea: Pick<Suggestion, 'id' | 'text'>) => void;
@@ -135,11 +138,13 @@ export function ReplyText({ text, className }: { text: string; className?: strin
   );
 }
 
-export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = false }: {
+export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = false, showScope = false }: {
   message: ChatMessage;
   onPlace?: PlaceIdea;
   author?: string;
   canDragIdeas?: boolean;
+  /** Fix list 2.3: the line saying what this reply used. Shown on the first reply and when it changed. */
+  showScope?: boolean;
 }) {
   /*
     User, 6 Dec: chat reads like a chat. What the person typed sits in a soft bubble; the Agent's
@@ -157,6 +162,7 @@ export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = fals
   const intro = list && message.text.endsWith(list) ? message.text.slice(0, -list.length).trimEnd() : message.text;
   return (
     <article aria-label="Agent" data-agent-reply={message.id} className="min-w-0 text-ink">
+      {showScope && message.scope && <p data-testid="reply-scope" className="mb-1.5 text-[12px] leading-snug text-ink-3">{message.scope}</p>}
       <div className="[overflow-wrap:anywhere]">
         {intro && <ReplyText text={intro} />}
         {ideas?.length ? (
@@ -228,6 +234,27 @@ export function AgentChat({
     return [...saved, ...justSent, ...staged];
   }, [ex, result, log]);
   const talked = messages.some((m) => m.role === 'assistant');
+  const restoredFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const el = viewport.current;
+    if (!el || !ex || !ex.messages.length || restoredFor.current === ex.id) return;
+    restoredFor.current = ex.id;
+    const top = chatScroll.get(ex.id);
+    if (top === undefined) return;
+    stickToBottom.current = false;
+    alignedReply.current = (logRef.current?.lastElementChild as HTMLElement | null)?.dataset.agentReply ?? '';
+    el.scrollTop = top;
+  }, [ex]);
+  const scopeShown = useMemo(() => {
+    const shown = new Set<string>();
+    let last: string | undefined;
+    for (const m of messages) {
+      if (m.role !== 'assistant' || !m.scope) continue;
+      if (m.scope !== last) shown.add(m.id);
+      last = m.scope;
+    }
+    return shown;
+  }, [messages]);
 
   useEffect(() => {
     if (!ex || result?.status !== 'sent' || result.explorationId !== ex.id) return;
@@ -332,7 +359,12 @@ export function AgentChat({
         label="Conversation"
         onScroll={() => {
           const el = viewport.current;
-          if (el) stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+          if (!el) return;
+          stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+          if (ex) {
+            if (stickToBottom.current) chatScroll.delete(ex.id);
+            else chatScroll.set(ex.id, el.scrollTop);
+          }
         }}
       >
         <div className={cx('mx-auto flex max-w-[720px] flex-col gap-5 px-4 py-4', compact ? 'text-[13px] leading-relaxed' : 'text-[15px] leading-relaxed')}>
@@ -340,7 +372,7 @@ export function AgentChat({
           <div ref={logRef} role="log" aria-label="Chat messages" className="flex flex-col gap-5">
             {messages.map((m) => m === runMessage ? (
               <article key={replyId} aria-label="Agent" data-agent-reply={replyId} className="min-w-0">{runReply}</article>
-            ) : <ChatTurn key={m.id} message={m} onPlace={place} canDragIdeas={Boolean(compact)} />)}
+            ) : <ChatTurn key={m.id} message={m} onPlace={place} canDragIdeas={Boolean(compact)} showScope={scopeShown.has(m.id)} />)}
             {planPrompt && <ChatTurn message={{ id: 'plan-user', role: 'user', text: planPrompt, at: 0 }} />}
             {!runMessage && runReply}
             {pending && (

@@ -14,6 +14,7 @@ import {
   getViewportForBounds,
   useNodesInitialized,
   useReactFlow,
+  useReactFlowStoreApi,
   useViewport,
   type Node,
   type OnNodesChange,
@@ -33,7 +34,8 @@ import { Button } from '../ui/Button.tsx';
 import { cx } from '../ui/cx.ts';
 import { AskAI } from './AskAI.tsx';
 import { Sidebar } from './Dock.tsx';
-import { LockGlyph, UnlockGlyph, shorten } from './LockPanel.tsx';
+import { LockGlyph, LockNotes, UnlockGlyph, shorten } from './LockPanel.tsx';
+import { usePeopleBackfill } from '../lib/key-people.ts';
 import { NoteColorPicker } from './ColorPicker.tsx';
 import { nodeTypes, noteByline, takeNotes } from './nodes.tsx';
 import { Toolbar, type Tool } from './Toolbar.tsx';
@@ -41,12 +43,16 @@ import { MeetingSheet } from '../screens/MeetingSheet.tsx';
 import { openSheet } from '../lib/meeting.ts';
 import { PrivateSessionChoice } from './PrivateSessionChoice.tsx';
 import { useCanvasLaunchBusy } from '../lib/private-canvas.ts';
+import { readBoardView, saveBoardView } from '../lib/board-view.ts';
+import { useAgent } from '../lib/agent.ts';
+import { FirstUseHint } from './FirstUseHint.tsx';
 
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4;
 /** Keep fitted content clear of the board controls. */
-const FIT_PADDING = { top: '40px', bottom: '110px', left: '40px', right: '40px' } as const;
+const FIT_SIDE_PADDING = 40;
+const FIT_PADDING = { top: '40px', bottom: '110px', left: `${FIT_SIDE_PADDING}px`, right: `${FIT_SIDE_PADDING}px` } as const;
 
 export function BoardCanvas({ boardId }: { boardId: string }) {
   return (
@@ -57,6 +63,7 @@ export function BoardCanvas({ boardId }: { boardId: string }) {
 }
 
 function CanvasInner({ boardId }: { boardId: string }) {
+  usePeopleBackfill(boardId);
   const canvasLaunchBusy = useCanvasLaunchBusy();
   const cards = useStore((s) => s.cards);
   const sections = useStore((s) => s.sections);
@@ -75,7 +82,11 @@ function CanvasInner({ boardId }: { boardId: string }) {
   const me = useProfile((s) => s.profile!.userId);
 
   const flow = useReactFlow();
+  const flowStore = useReactFlowStoreApi();
   const [tool, setTool] = useState<Tool>('select');
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const sidebarPanelRef = useRef<HTMLElement>(null);
+  const sidebarInset = useCallback(() => sidebarPanelRef.current?.offsetWidth ?? 0, []);
 
   // Reports and Decisions first appear to the right of everything else on the board, and that spot is
   // saved: adding a note out there no longer pushes them along (user request, 6 Dec).
@@ -274,8 +285,8 @@ function CanvasInner({ boardId }: { boardId: string }) {
     const el = wrapRef.current;
     if (!el) return { x: 0, y: 0 };
     const r = el.getBoundingClientRect();
-    return flow.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-  }, [flow]);
+    return flow.screenToFlowPosition({ x: r.left + (sidebarInset() + r.width) / 2, y: r.top + r.height / 2 });
+  }, [flow, sidebarInset]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -333,18 +344,25 @@ function CanvasInner({ boardId }: { boardId: string }) {
       const h = (p.measured?.height ?? 120) * vp.zoom;
       const left = p.position.x * vp.zoom + vp.x;
       const top = p.position.y * vp.zoom + vp.y;
-      const shownW = Math.min(left + w, el.clientWidth) - Math.max(left, 0);
+      const shownW = Math.min(left + w, el.clientWidth) - Math.max(left, sidebarInset());
       const shownH = Math.min(top + h, el.clientHeight) - Math.max(top, 0);
       const inView = vp.zoom >= 0.5 && shownW >= w * 0.5 && shownH >= Math.min(h * 0.5, 80);
       if (useStore.getState().problemInView !== inView) useStore.setState({ problemInView: inView });
     },
-    [flow],
+    [flow, sidebarInset],
   );
   useEffect(() => {
     if (!synced) return;
-    const t = window.setTimeout(() => trackProblem(flow.getViewport()), 300);
-    return () => window.clearTimeout(t);
-  }, [synced, trackProblem, flow]);
+    const update = () => {
+      wrapRef.current?.style.setProperty('--board-sidebar-inset', `${sidebarInset()}px`);
+      trackProblem(flow.getViewport());
+    };
+    const observer = new ResizeObserver(update);
+    if (wrapRef.current) observer.observe(wrapRef.current);
+    if (sidebarPanelRef.current) observer.observe(sidebarPanelRef.current);
+    const t = window.setTimeout(update, 300);
+    return () => { observer.disconnect(); window.clearTimeout(t); };
+  }, [synced, trackProblem, flow, sidebarInset]);
 
   /** Frame given nodes. When the problem is the starting point, keep its text readable. */
   const frameNodes = useCallback(
@@ -354,17 +372,19 @@ function CanvasInner({ boardId }: { boardId: string }) {
       const known = ids.filter((id) => flow.getNode(id));
       if (!known.length) return;
       const bounds = flow.getNodesBounds(known);
-      const fit = getViewportForBounds(bounds, el.clientWidth, el.clientHeight, MIN_ZOOM, 1, FIT_PADDING);
+      const inset = sidebarInset();
+      const visibleWidth = el.clientWidth - inset;
+      const fit = getViewportForBounds(bounds, visibleWidth, el.clientHeight, MIN_ZOOM, 1, FIT_PADDING);
       const problem = preferProblem && fit.zoom < 0.8 ? flow.getNode(PROBLEM_NODE_ID) : undefined;
       if (!problem) {
-        void flow.setViewport(fit, { duration });
+        void flow.setViewport({ ...fit, x: fit.x + inset }, { duration });
         return;
       }
       // Anchor to the card's top edge, so a long problem can be read by panning down.
-      const zoom = Math.max(MIN_ZOOM, Math.min(1, (el.clientWidth - 80) / PROBLEM_CARD_WIDTH));
-      void flow.setViewport({ x: 40 - problem.position.x * zoom, y: 40 - problem.position.y * zoom, zoom }, { duration });
+      const zoom = Math.max(MIN_ZOOM, Math.min(1, (visibleWidth - 80) / PROBLEM_CARD_WIDTH));
+      void flow.setViewport({ x: inset + 40 - problem.position.x * zoom, y: 40 - problem.position.y * zoom, zoom }, { duration });
     },
-    [flow],
+    [flow, sidebarInset],
   );
 
   // ---- WB-9: frame the board, or start at the Problem card if the overview would make it too small. ----
@@ -375,6 +395,23 @@ function CanvasInner({ boardId }: { boardId: string }) {
     if (!synced || !nodesReady || !flow.getNode(PROBLEM_NODE_ID) || framed.current) return;
     framed.current = true;
     if (reveal?.length) return; // the reveal effect frames instead
+    // Fix list 1.2: back on a board you have seen in this tab, it opens where you left it.
+    const saved = readBoardView(boardId);
+    if (saved) {
+      void flow.setViewport({ x: saved.x, y: saved.y, zoom: saved.zoom }, { duration: 0 });
+      const live = new Set(nodesRef.current.map((n) => n.id));
+      const keep = saved.selected.filter((id) => live.has(id));
+      if (keep.length) {
+        setNodes((ns) => ns.map((n) => ({ ...n, selected: keep.includes(n.id) })));
+        useStore.setState({ selected: keep });
+      }
+      // After a reload the sidebar is back to its default, so put it back too. Within the page it never left.
+      if (!saved.fromMemory && saved.dock) {
+        useStore.setState({ dock: saved.dock, dockOpen: saved.dockOpen ?? true });
+        if (saved.agentOpen) useAgent.setState({ open: true });
+      }
+      return;
+    }
     // The finished example is about its outcome (design review, 5 Dec): open on the reports and
     // decisions, readable, top edge in view. Fit still shows the whole board.
     if (kind === 'example' && reports.length && flow.getNode('reports')) {
@@ -384,14 +421,24 @@ function CanvasInner({ boardId }: { boardId: string }) {
         if (!el || !r) return;
         const d = flow.getNode('decision');
         const end = d ? d.position.x + (d.measured?.width ?? 360) : r.position.x + (r.measured?.width ?? 360);
-        const zoom = Math.max(0.6, Math.min(1, (el.clientWidth - 80) / (end - r.position.x)));
-        void flow.setViewport({ x: 40 - r.position.x * zoom, y: 40 - r.position.y * zoom, zoom }, { duration: 0 });
+        const inset = sidebarInset();
+        const zoom = Math.max(0.6, Math.min(1, (el.clientWidth - inset - 80) / (end - r.position.x)));
+        void flow.setViewport({ x: inset + 40 - r.position.x * zoom, y: 40 - r.position.y * zoom, zoom }, { duration: 0 });
       });
       return;
     }
     // The decision card is tall; leaving it out keeps the notes readable. It sits just to the right, and Fit shows everything.
     requestAnimationFrame(() => frameNodes(nodesRef.current.filter((n) => n.id !== 'decision').map((n) => n.id), 0, true));
-  }, [synced, nodesReady, flow, reveal, frameNodes, kind, reports.length]);
+  }, [synced, nodesReady, flow, reveal, frameNodes, kind, reports.length, boardId, sidebarInset]);
+
+  // Remember the selection and the sidebar when leaving the board (fix list 1.2). The viewport is saved as it moves.
+  // Only once the board was framed: a remount before that must not store a default view.
+  useEffect(() => () => {
+    if (!framed.current) return;
+    const s = useStore.getState();
+    const vp = flow.getViewport();
+    saveBoardView(boardId, { x: vp.x, y: vp.y, zoom: vp.zoom, selected: s.selected, dock: s.dock, dockOpen: s.dockOpen, agentOpen: useAgent.getState().open });
+  }, [boardId, flow]);
 
   // ---- When a report lands, bring it into view. ----
   const landedFramed = useRef<string | undefined>(undefined);
@@ -420,7 +467,6 @@ function CanvasInner({ boardId }: { boardId: string }) {
   // ---- Pinch zoom. ----
   // Trackpad pinch arrives as a wheel event with ctrlKey. React Flow boosts it 10x on macOS
   // only, so on Windows touchpads it crawls. Handle it here, the same speed on every OS.
-  const wrapRef = useRef<HTMLDivElement>(null);
 
   // Placement preview (user request, 25 Nov): with the sticky tool on, a light copy of the note
   // follows the cursor, centred where a click would put it, at the board's zoom, in the colour
@@ -489,10 +535,17 @@ function CanvasInner({ boardId }: { boardId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1">
-    <Sidebar boardId={boardId} onPlace={(s) => placeSuggestion(s, viewCentre())} onShowProblem={() => frameNodes([PROBLEM_NODE_ID], 260, true)} onShowReports={showSide ? () => frameNodes(['reports', 'decision'], 260) : undefined} />
+    <Sidebar boardId={boardId} panelRef={sidebarPanelRef} onPlace={(s) => placeSuggestion(s, viewCentre())} onShowProblem={() => frameNodes([PROBLEM_NODE_ID], 260, true)} onShowReports={showSide ? () => frameNodes(['reports', 'decision'], 260) : undefined} />
     <div
       ref={wrapRef}
-      className="relative min-h-0 min-w-0 flex-1"
+      className="relative isolate min-h-0 min-w-0 flex-1"
+      // React Flow learns that Shift is held from key presses, and it skips them while a note's
+      // text box has focus. After a plain click opens a note for typing, Shift+click on another
+      // note then replaced the selection. Take the modifier from the click itself.
+      onPointerDownCapture={(e) => {
+        const multi = e.shiftKey;
+        if (flowStore.optionsStore.getState().multiSelectionActive !== multi) flowStore.optionsStore.setState({ multiSelectionActive: multi });
+      }}
       onPointerMove={(e) => {
         const overPanel = Boolean((e.target as Element).closest('.react-flow__panel, .react-flow__node-toolbar, .react-flow__node'));
         moveGhost(e, overPanel);
@@ -516,6 +569,9 @@ function CanvasInner({ boardId }: { boardId: string }) {
         onMove={(_, vp) => {
           wrapRef.current?.style.setProperty('--rf-zoom', String(vp.zoom));
           trackProblem(vp);
+        }}
+        onMoveEnd={(_, vp) => {
+          if (framed.current) saveBoardView(boardId, { x: vp.x, y: vp.y, zoom: vp.zoom });
         }}
         nodes={nodes}
         nodeTypes={nodeTypes}
@@ -589,24 +645,28 @@ function CanvasInner({ boardId }: { boardId: string }) {
             <span className="mx-1 h-5 w-px bg-line" aria-hidden />
             {/* One AI button (user request, 25 Nov): ask about these notes, or hand them to the agent. */}
             <AskAI boardId={boardId} noteIds={takeable.map((c) => c.id)} />
-            <Button
-              size="sm"
-              disabled={takeable.length === 0}
-              title={unlockSelection ? 'Reopen decisions linked to these notes' : 'Lock selected notes that are still unlocked'}
-              onClick={() => {
-                if (unlockSelection) {
+            {unlockSelection ? (
+              <Button
+                size="sm"
+                title="Reopen decisions linked to these notes"
+                onClick={() => {
                   board.unlockNotes(takeable.map((c) => c.id));
                   useStore.setState({ lockToast: undefined });
-                  return;
-                }
-                const ids = board.lockNotes(unlockedSelection.map((c) => c.id));
-                if (!ids.length) return;
-                useStore.setState({ lockToast: { id: ids[0], text: ids.length === 1 ? unlockedSelection[0].text : `${ids.length} notes` } });
-              }}
-            >
-              {unlockSelection ? <UnlockGlyph className="size-4" /> : <LockGlyph className="size-4" />}
-              {unlockSelection ? 'Unlock' : 'Lock'}
-            </Button>
+                }}
+              >
+                <UnlockGlyph className="size-4" />
+                Unlock
+              </Button>
+            ) : (
+              <LockNotes
+                count={unlockedSelection.length}
+                onLock={(reasons) => {
+                  const ids = board.lockNotes(unlockedSelection.map((c) => c.id), reasons);
+                  if (!ids.length) return;
+                  useStore.setState({ lockToast: { id: ids[0], text: ids.length === 1 ? unlockedSelection[0].text : `${ids.length} notes` } });
+                }}
+              />
+            )}
             <Button variant="primary" size="sm" disabled={takeable.length === 0} aria-disabled={canvasLaunchBusy} onClick={(event) => void takeNotes(takeable.map((c) => c.id), event.currentTarget)}>
               Explore privately
             </Button>
@@ -614,7 +674,7 @@ function CanvasInner({ boardId }: { boardId: string }) {
         </NodeToolbar>
 
         <PrivateSessionChoice />
-        <Panel position="bottom-center" className="!mb-5">
+        <Panel position="bottom-center" className="board-tools !mb-5">
           <Toolbar tool={tool} noteColor={nextColor} onChange={setTool} />
           <p className="sr-only" aria-live="polite">
             {tool === 'sticky'
@@ -626,7 +686,11 @@ function CanvasInner({ boardId }: { boardId: string }) {
         </Panel>
 
         <Panel position="bottom-right" className="!m-5">
-          <ZoomControls onFit={() => flow.fitView({ duration: 300, padding: FIT_PADDING, maxZoom: 1 })} />
+          <ZoomControls onFit={() => flow.fitView({ duration: 300, padding: { ...FIT_PADDING, left: `${FIT_SIDE_PADDING + sidebarInset()}px` }, maxZoom: 1 })} />
+        </Panel>
+
+        <Panel position="top-center" className="board-first-use !mt-4">
+          <FirstUseHint />
         </Panel>
 
         {!synced && (
@@ -638,11 +702,11 @@ function CanvasInner({ boardId }: { boardId: string }) {
         )}
 
         {/* Above the toolbar row (56 px bar + 20 px margin), so a wide toast never runs under it. */}
-        <Panel position="bottom-left" className="pointer-events-none !mb-[88px] !ml-5 flex flex-col items-start gap-2">
+        <Panel position="bottom-left" className="board-toasts pointer-events-none !mb-[88px] flex flex-col items-start gap-2">
           <AnimatePresence initial={false}>
             {placedToast && (
               <ToastMotion key={`placed-${placedToast.key}`}>
-                <PlacedToast notes={placedToast.notes} sections={placedToast.sections} decisions={placedToast.decisions} />
+                <PlacedToast research={placedToast.research} notes={placedToast.notes} sections={placedToast.sections} decisions={placedToast.decisions} />
               </ToastMotion>
             )}
             {titleToast && (
@@ -802,7 +866,7 @@ function TitleToast({ title }: { title: string }) {
  * cleared the title and the AI named it again). Says what was added; Undo takes all of it back in
  * one step: notes, sections, title, Problem and decisions. Same timing as the title toast.
  */
-function PlacedToast({ notes, sections, decisions }: { notes: number; sections: number; decisions: number }) {
+function PlacedToast({ notes, sections, decisions, research }: { research?: boolean; notes: number; sections: number; decisions: number }) {
   const close = () => useStore.setState({ placedToast: undefined });
   const [held, setHeld] = useState(false);
   const [stale, setStale] = useState(false);
@@ -826,7 +890,7 @@ function PlacedToast({ notes, sections, decisions }: { notes: number; sections: 
       <span className="min-w-0">
         {stale
           ? 'Other changes came after it. Use Undo in the toolbar, or Ctrl+Z, to step back.'
-          : `Added ${plural(notes, 'note')} in ${plural(sections, 'section')}${decisions ? ` and locked ${plural(decisions, 'decision')}` : ''} from the meeting.`}
+          : `Added ${plural(notes, 'note')} in ${plural(sections, 'section')}${decisions ? ` and locked ${plural(decisions, 'decision')}` : ''} from ${research ? 'selected context' : 'the meeting'}. Edit or move them, or select some and ask the Agent what to do next.`}
       </span>
       {!stale && (
         <button

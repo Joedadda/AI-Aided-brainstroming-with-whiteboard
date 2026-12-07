@@ -2,7 +2,384 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated: Sun 6 Dec 2026 (From meeting source preview and dismissal).
+Last updated Mon 7 Dec 2026 (70/20/10 colour rule decided and written into DESIGN.md, no code change; previous work: selected cards strip AI summary).
+
+## 70/20/10 colour rule question, Mon 7 Dec
+
+- **Asked:** how the 70/20/10 rule maps to our palette; white is the 70, the 20 and 10 were unclear.
+- **Answered (no files changed):** 70 = white (`--color-surface`). 20 = the cool greys: Surface 2 `#f3f4f6`, lines `#e5e7ea` / `#d2d5db`, and Ink 2/3 for secondary text and icons. 10 = one emphasis colour. Today that slot is split between Grey 900 charcoal (primary buttons, selected tools) and indigo `--color-accent` `#4758e0` (Problem, selection, soft accent fills), plus green and info blue in the rail. Suggested: treat charcoal as part of the neutral ramp and make indigo the single 10, or say outright that charcoal is the action colour and keep indigo for selection and focus only. Sticky note papers (amber default) are user content and sit outside the rule.
+- **Follow-up asked:** is the indigo blue or purple? Answered: `#4758e0` has a hue of about 233 degrees (pure blue is 240, violet about 270), so it is a blue with a slight violet cast, a blue-leaning indigo, not a purple.
+- **Decided:** blue (`#4758e0`) is the 10; charcoal counts as the darkest neutral. New "Colour balance (70/20/10)" section at the top of `DESIGN.md`.
+- **Not done:** no code or token changes, and no audit of where the UI already breaks the rule (for example filled green or blue areas in the rail). Next step if wanted: check screens against the new section.
+
+## Selected cards strip: AI summary and "View cards", Mon 7 Dec
+
+- **Asked:** in the private Agent chat, the expanded "You've selected N cards" strip should show a short AI summary of the selected cards instead of listing them, with a plain text "View cards" button at the bottom right (no container). It opens an overlay showing every selected card as a card. Both the side panel and the full-screen view.
+- **Changed:** `src/canvas/SelectedCardsBar.tsx` rewritten: takes `explorationId`; on first open asks `POST /api/explorations/:id/cards-summary` (kept in a module map per session and card set, so reopening does not ask again); grey pulse lines while it loads; "The summary could not be written. The cards are still here." if the request fails; "View cards" is an underline-on-hover text button, right-aligned under the summary. New `SelectedCardsDialog` in the same file: centred Base UI dialog, title "Selected cards" with the count, Close button, grid of cards drawn with the board's `.sticky-note` / `.paper` classes in each card's live board colour (white if it is no longer on the board), with author. `src/screens/Canvas.tsx` and `src/canvas/AgentPanel.tsx` pass the session id. Server: `server/index.ts` new route (owner only; one job per session and card set at a time); stores the summary in new `explorations.cards_summary` and `cards_summary_key` columns (`server/db.ts`), rewritten only when the card ids change; on a failed model call it falls back to `mock.cardsSummary` (opening words of the first two cards). `server/prompts.ts`: `cardsSummary` prompt (two short sentences, 40 words, group into 2 or 3 themes, no advice) and `fitSummary` (whole sentences up to 320 characters). `server/models.config.ts`: `cardsSummary` task on glm5.3-flash, fallback gemma4. `src/lib/api.ts`: `cardsSummary`.
+- **Checked:** `npm test` 135/135 (1 new, `fitSummary`); `tsc --noEmit` clean; Playwright `private-chat-context.spec.ts` and `private-report.spec.ts` 10/10 headless. The first test now checks: summary shown, no card list in the strip, View cards at the right edge of the content column and below the summary, transparent background, real click opens the overlay with 3 cards, Escape closes it and returns focus to View cards, Close button works, reopening the strip makes no second summary request. Screenshots looked at (full-screen view, open strip and overlay). Live: the prompt on the user's 7 cards through glm5.3-flash, twice: first wording gave about 75 words, card by card; after tightening it gave 37 and 42 words in themes.
+- **Not checked:** the side panel (narrow) view with the strip open, by eye; it is the same component and the existing test only checks its closed label there. Summary for a session whose cards were later deleted from the board: the server summarises the snapshot's cards, the strip counts only live ones.
+
+## Agent sidebar title icon, Mon 7 Dec
+
+- **Asked** to remove the icon beside the session name in the Agent sidebar.
+- **Changed** `src/canvas/SessionName.tsx` so the icon renders in the expanded private chat heading. Removed a stale comment in `src/canvas/Dock.tsx`.
+- **Checked** the empty, named and rename states in the sidebar, the expanded heading and the Agent rail in headless Chrome. The two named-session tests, TypeScript and all 134 unit tests passed. The full browser run passed 44 of 56 checks. Eleven of the twelve failures passed on retry. The remaining sticky-note test timed out waiting for an Option B note. Screenshot in `backups/agent-sidebar-heading-2026-12-07/after.png`.
+- **Next steps** for the wider suite are to check why the sample note was unavailable in `e2e/sticky-note.spec.ts:305`.
+
+## Chat still said "I cannot run a web search", Mon 7 Dec
+
+- **Asked:** after the prompt fix below, the user tested again ("Can you try running a web search now?", "I'm testing your web search capabilities...") and the chat still said "I cannot run a web search myself. Searches happen when the app pulls results" and "I do not have search tools I can call, including Brave or Tavily".
+- **Found:** the server had restarted with the new code (tsx watch, 11:42 IST) and searches were running with real results (5 to 6 sources saved per turn, from the new keys). The reply model is glm5.3-flash. Three causes: (1) our wording "the app searches the web for you" invited "I can't, the app does"; its reply echoed it almost word for word. (2) The chat history held several of its own denials, which it copied. (3) The search note sat at the end of a long system prompt, far from the person's question.
+- **Changed:** `server/prompts.ts`: `webBlock` now opens with `OWN_SEARCH`: "You have web search. It runs automatically before you reply... Talk about it as your own search... Never say you cannot search, have no search tools, cannot browse, or that the app, the person or a teammate has to search for you. Earlier replies in this chat that said so were wrong." New `searchReminder(search)`: a one-line bracketed note added to the latest user message in the model input only ("before this reply you searched the web for ... and got N results"). New `dropSearchDenials(text)`: removes sentences that deny having web search from earlier assistant replies in the model input only (keeps the original if that would empty it). `server/index.ts`: both chat paths (ideas and plain chat) build model messages through `turnText`, which applies both. Nothing saved or shown changes; the user message is saved before the note is added. `server/web-search.test.ts`: prompt tests updated, 2 new (reminder; denial removal using three real replies).
+- **Checked:** `npm test` 134/134; `tsc --noEmit` clean. Live: replayed chat `swls4siisgty` through glm5.3-flash twice with the new prompt, the scrubbed history and that turn's saved results (temporary script, deleted). Both replies opened with "I searched again for "Economic Times retreat Amritsar February 2026"..." / "I did run a search...", said the results were off topic, and did not deny searching. One said it cannot pick which provider runs, which is true.
+- **Not checked:** a fresh turn through the running app UI after this change. The search results themselves are still off topic for this event (it seems to have little public coverage), which is a content limit, not a bug.
+
+## Chat prompt says what it searched, Mon 7 Dec
+
+- **Asked:** fix the prompt so the private chat stops saying "I cannot run a web search" (diagnosis two entries below).
+- **Changed:** `server/prompts.ts`: new `WebTurn` type (`off`, `skipped`, or `searched` with queries and results). `webBlock` now always tells the model the app searches for it, names the queries that ran for this message, says what to write when results are off topic ("I searched for X and nothing about Y came back") or empty, and ends with "Never say you cannot search the web, and never say these results came from earlier messages." When the planner skipped the search, it says no search ran and to ask the person to resend starting with "search for". `canvasChat` and `canvasIdeas` take the `WebTurn`; the old one-line web hints in both were dropped or narrowed. `server/index.ts`: `webResultsFor` returns the `WebTurn`. New `ASKS_FOR_SEARCH` regex (search, look up, google, check online, find sources): a plain request always searches even if the planner said no, using the planner's queries or else the first 80 characters of the message (the same as the existing offline fallback). `server/exploration-scope.test.ts`: one call updated for the new argument. `server/web-search.test.ts`: 2 tests on the three prompt states.
+- **Checked:** `npm test` 132/132; `tsc --noEmit` clean.
+- **Not checked:** a live reply from the real model with the new wording (mock mode does not use the prompt). The forced search sends the person's own message text (cut to 80 characters) as the query when the planner wrote none; if they pasted board text into a "search" message, that text leaves the server.
+
+## Two search keys, cheaper one first, Mon 7 Dec
+
+- **Asked:** use both Brave and Tavily; spend the cheaper one first and switch to the other when its credits run out; fields for both keys in the env file; work out which is cheaper.
+- **Pricing (web search, Dec 2026, mostly third-party pages, confirm on the vendors' sites):** Brave gives $5 of free credit a month, about 1,000 searches, then $5 per 1,000; it needs a card even for the free credit, and it rejects requests when credit runs out unless auto-reload is on. Tavily gives 1,000 free searches a month with no card, then $0.008 each ($8 per 1,000) pay-as-you-go. Free tiers are the same size, so the order only matters once paying: Brave first.
+- **Changed:** `server/web-search.ts`: both keys are used, order from `WEB_SEARCH_ORDER` (default `brave,tavily`). A provider that answers "out of credits" (402; Tavily 432/433; a 429 whose body mentions quota, credit or balance) is skipped for 6 hours (`OUT_OF_CREDITS_MS`, cleared by a server restart). Any other failure moves only that query to the next provider. Brave's one-request-a-second limit (429 `RATE_LIMITED`) gets one retry after 1.1 s, so two queries in one turn do not spill onto Tavily. DuckDuckGo then Wikipedia stay as the last resort when both fail. `server/web-search.test.ts`: 5 new tests with `fetch` stubbed. `.env.example` and `.env`: empty `BRAVE_SEARCH_API_KEY=` and `TAVILY_API_KEY=` lines plus a commented `WEB_SEARCH_ORDER`. Existing `.env` values were not read or changed, only appended to.
+- **Checked:** `npm test` 130/130; `tsc --noEmit` clean.
+- **Not checked:** real Brave or Tavily calls (no keys yet). Brave's exact out-of-credits response is not confirmed; if it uses a status or wording other than 402 or a 429 with quota/credit/balance, it will be treated as a passing failure: every query still falls to Tavily, but Brave is tried first each time. Check the server log line `[web] brave ...` the first time it runs out. The prompt fix from the entry below is still not done.
+
+**Next steps:** send one more search message in the private chat (keys are in `.env` now) and check the reply says "I searched for ..." and never denies searching; then the earlier list below.
+
+## Chat says "I cannot run a web search", Mon 7 Dec
+
+- **Asked:** user saw the private chat reply "I cannot run a web search on my own..." after asking "Tell me about ET retreat. web search", even though web search was added on 6 Dec.
+- **Found (no code changed):** the search did run. Chat `swls4siisgty` in `data/app.db`: all three search turns have saved sources, but every source is a Wikipedia page (The Corrs, Justin Trudeau, Khalistan movement and so on). `.env` has no `BRAVE_SEARCH_API_KEY` or `TAVILY_API_KEY`, so `server/web-search.ts` falls back to the DuckDuckGo scrape, which bot-checks after a few requests, then to Wikipedia search, which cannot find event pages. The model got irrelevant results, and because neither `webBlock` nor `canvasChat` (`server/prompts.ts`) tells it that it has a search tool or which queries ran, it explained the bad results as "I cannot run a web search on my own" and "results were pulled for your earlier messages". That wording is wrong on both counts.
+- **Two causes, two fixes (neither done):** (1) add a Brave or Tavily key to `.env` (user's step, needs signing up for a key). (2) Prompt: say in `canvasChat` that the app searches the web for it when a message needs it, pass the queries into `webBlock`, and tell it to say "I searched for X and nothing relevant came back" instead of claiming it cannot search. Optionally drop Wikipedia-only results that share no words with the query.
+- **Not checked:** the agent panel path (`server/agent/`) for the same wording; the server log for the DuckDuckGo bot-check message on this run.
+
+**Next steps:** get a search key into `.env`; make the prompt fix in (2) above; then the earlier list: fix list 2.6 image context, then 2.2 PDF, then 2.1 steps 2 and 3; e2e for 1.5 toast, 3.3, 3.4, 2.5, first-use hint, 2.1 reply; find out why `section-layout.spec.ts:86` and `home.spec.ts:53` fail.
+
+## Usability fixes 1–4, Mon 7 Dec
+
+Completed the remaining implementation from sections 1 to 4 of the usability fix list. Context accepts readable PDFs and PNG, JPEG and WebP screenshots. The source picker lets a contributor choose one to six ready items and opens the existing private board review. A contributor can reopen saved research drafts. Approved notes retain the source passage references. The Agent tells people where to find this flow.
+
+Screenshots have a shared preview and a description for text tasks. Explore chat attaches up to four screenshots to vision models. The vision call on a synthetic invite-form screenshot took about 1 second using GLM 5.3 Flash. It described the form correctly and transcribed the visible labels, with one punctuation error in the address.
+
+An edited report draft becomes stale after a later message. The next Make report action generates from the current conversation. The demo script now uses the unified Context input. Fixed a sticky-note caret race when Enter continues a list. Updated browser tests to wait for canvas framing and guest board history before proceeding.
+
+Checks ran locally. TypeScript and 125 unit tests passed. The full browser suite passed 54 of 55, including the new PDF, screenshot, research draft and stale-report checks. The guest history test navigated away before board sync could record the visit. After making it wait for the recorded visit, the targeted rerun passed all four tests covering board history, meeting sources, and research context. The deployment revision was not checked.
+
+Thesis work stopped at the user's request. An unreviewed local draft copy had already been generated. The source report was not edited.
+
+## Usability fix list audit, Mon 7 Dec
+
+Asked how much of the usability fix list was implemented. Counted each item in sections 1 to 3 and both bullets in the current section 4 once. Audited against the local implementation and the progress entries. Across 20 items, 15 are implemented, 3 are partial and 2 are open. P1: 9 implemented, 1 partial, 2 open. P2: 5 implemented, 1 partial. P3: 1 implemented, 1 partial. The earlier version had a model-name check, recorded as done in the build entry below. That bullet was removed from the fix list during this review.
+
+- Partial: 2.1 provides the fallback reply but cannot draft a board from one or several research sources. 3.4 regenerates older unedited report drafts, but keeps offering Review draft for a manually edited draft after further chat. The section 4 wording pass still leaves the old Build from Meeting menu in step 5 of `docs/demo-script.md`.
+- Open: 2.2 PDF intake and unsupported-file messaging, and 2.6 screenshot upload and Agent use. Image types and icons exist in code, but the user cannot upload or compare screenshots in Context.
+- The sidebar close text lag was fixed separately, as recorded in Sidebar closing animation below. Sections 5 and 6 are outside the count. No application code changed.
+
+Checked: `npm test` passed 125 of 125. The four focused Playwright specs (`fix-list`, `named-sessions`, `private-report`, `agent-chat`) passed 21 of 21 on port 5793 with mock AI and an in-memory database. The initial sandboxed attempts could not connect to localhost. Full e2e, live AI and Railway were not checked for this audit.
+
+## Bottom-left toasts clear of the open sidebar, Mon 7 Dec
+
+Asked: move the bottom-left toasts so the open sidebar no longer hides their start.
+
+Changed (backup `backups/pre-toast-inset-2026-12-07/`): the toast panel in `src/canvas/BoardCanvas.tsx` gets the class `board-toasts` in place of `!ml-5`. `src/styles.css` sets its left margin to `--board-sidebar-inset` plus 20px (the same variable the overlay change uses for the tools and first-use hint) and caps its width to the visible board, so a long toast wraps instead of running under the panel. No other look change.
+
+Checked: typecheck clean. Headless browser at 1280 by 720 with Context open: the meeting placed toast starts at x 377, the panel ends at 356, and the whole text reads. Screenshot `test-results/section-size/toast-clear-of-sidebar.png`. Full e2e: 51 pass, 2 fail: `section-layout.spec.ts:86` (old drag failure) and `home.spec.ts:53` guest board history (also fails alone; logged as failing earlier today, before this change).
+
+Not checked: the toast with the sidebar closed (it should sit 20px from the board edge, since the inset is 0), and a resized wide panel.
+
+**Next steps:** fix list 2.6 image context, then 2.2 PDF, then 2.1 steps 2 and 3; e2e for 1.5 toast, 3.3, 3.4, 2.5, first-use hint, 2.1 reply; find out why `section-layout.spec.ts:86` and `home.spec.ts:53` fail.
+
+## Board generation from non-meeting context, Mon 7 Dec
+
+Asked why the usability-test follow-up did not deliver board generation from research sources. The fix list called 2.1 P1, but its build order made only the fallback reply mandatory. Generating from one Context item and then several sources was conditional on time. The build entry records that only the reply was implemented and queues images, PDFs and then the two remaining steps of 2.1. It gives no separate technical blocker for starting with links or pasted text.
+
+Checked the fix list, the build entry, Git history and the local code. `ContextComposer.tsx` calls `buildSession` only for a meeting, and the server draft route takes a single meeting source ID. Link and text intake still produce context chips, with the live-context refresh handled separately under 1.1. The picker still accepts text-based formats only. This was a source review. No application files changed, and the browser, live AI and Railway deployment were not checked.
+
+## Space under the Reports and decisions title, Mon 7 Dec
+
+Asked: more space between the panel title and the body; first for all sidebar panels, then corrected mid-turn to only Reports and decisions ("fine everywhere else").
+
+Measured with a probe (header bottom to first visible text or control): Board 0, Context 8, Agent 16, Reports and decisions 0. Changed `src/canvas/Dock.tsx`: the Reports and decisions body gets `pt-4`, now 16px like Agent. Other panels unchanged.
+
+Checked: typecheck clean; re-measured Reports and decisions at 16. `reports-panel.spec.ts` passes (2 of 2) when run with `--trace=off --output` outside the project: the default run failed only on ENOENT writing `test-results/.playwright-artifacts-0` traces, which looks like another session clearing `test-results` at the same time. Full suite not rerun. Nothing committed.
+
+## Sidebar panel titles one step bigger, Mon 7 Dec
+
+Asked: sidebar panel titles should be one step up the type scale, and the Decisions heading should not be bigger than the panel title above it.
+
+The project has no named type scale; the sizes in use are 12, 13, 14, 15, 17, 20, 22, 28px. Changed:
+- `src/canvas/Dock.tsx`: panel title `h2` 14 to 15px (Board, Context, Reports and decisions).
+- `src/canvas/SessionName.tsx` (Agent tab title): 15px as `h2` in the sidebar, including the rename field; the private session page header (`as="h1"` in `Canvas.tsx`) keeps 14px.
+- Decisions (`DecisionCard.tsx`) and Reports (`ReportsList`, `nodes.tsx`) headings 15 to 14px. Also applies on the board's blocks.
+Rule now: a panel title is the largest text in its panel; headings inside are 14px or smaller.
+
+Checked: typecheck clean. A probe opened each panel and read computed sizes: Context title 15 / "Added context" 13; Agent 15; Reports and decisions 15 / Decisions 14 / Reports 14. The Board panel was not measured (the probe skipped it) but uses the same `h2`. Screenshot `test-results/reports-panel-review/panel-title.png`. `reports-panel`, `named-sessions`, `sidebar-overlay` specs pass (5 of 5). Full suite not rerun. Nothing committed.
+
+## Sidebar lists: coloured names, plain lock buttons, no header button, Mon 7 Dec
+
+Asked (three messages, one turn): colour-code names; make Lock again a plain button and swap the icons so they show the current state; remove the "Lock a decision" button from the sidebar's Decisions heading.
+- `ListByline` (`src/screens/DecisionCard.tsx`) takes `color` and sets it on the icon and name. Decisions pass `lockedByColor`, reports `approvedByColor`. Contrast on white, computed: seeded people 5.21 (Meera #a35a14) to 7.55; `PARTICIPANT_COLORS` 5.65 to 8.12. All pass 4.5:1, and the name text means colour is not the only signal.
+- `ListDecisionRow`: Unlock and Lock again are both ghost buttons. Unlock shows the closed lock (`LockGlyph`), Lock again the open lock (`UnlockGlyph`): the icon shows the current state. Sidebar only; the board card and decision page still have the old Lock again (bordered, closed lock).
+- `DecisionCard`: the header "Lock a decision" button is hidden when `plain`. The empty-state "Lock a decision" button (no decisions yet) still shows in the sidebar; the board keeps both.
+- `e2e/reports-panel.spec.ts`: checks no "Lock a decision" button in the panel.
+
+Checked: typecheck clean; screenshot `test-results/reports-panel-review/colour-names.png` (before the header button was removed); `reports-panel`, `fix-list` and `private-chat-context` specs pass (5 and 5). Full suite not rerun this turn. Nothing committed.
+
+## Sidebar lists show only title, who, and lock, Mon 7 Dec
+
+Asked: the sidebar list view should show only (1) the title of the report or decision, (2) who made it, medium weight with a person icon, (3) lock or unlock for decisions. Everything else is reached by opening the item. **This replaces the row trimming in the next entry for the sidebar.**
+
+Changed:
+- `src/screens/DecisionCard.tsx`: new `ListByline` (exported; `UserIcon` 14px + name, 13px medium, ink-2) and `ListDecisionRow` (title link that opens the decision page, byline with who locked it or "You", and Unlock (ghost, open-lock icon) or Lock again on the right). `DecisionCard` with `plain` renders `ListDecisionRow`; the plain branches added earlier inside `DecisionRow` were removed, so board cards are back to their earlier form.
+- `src/canvas/nodes.tsx` (`ReportsList`): with `plain`, each `<li data-testid="report-card">` holds only the title, a button named "Open report <title>" whose `after:inset-0` makes the whole row open the report on one click, and `ListByline` (approver or "You"). No tick box, New badge, summary or note count, and no "Tick one or more reports" hint. Ticking reports to start a decision now happens only on the board's Reports block. The board branch is back to its earlier markup (with the `isNew` / `noteCount` helpers).
+- `e2e/reports-panel.spec.ts`: checks one link and an Unlock or Lock again per decision row, none of the removed details, no tick box or From line on report rows, and no hint.
+
+Checked: typecheck clean; screenshot `test-results/reports-panel-review/minimal.png`; a probe confirmed a row click opens the report. Full e2e on `PW_PORT=5341`: 43 pass, 9 fail under load; all 9 passed on rerun with 2 workers. Nothing committed.
+
+Open question for the user: the reopened decision row shows who first locked it, not who reopened it.
+
+## Sidebar lists trimmed per the interface review, Mon 7 Dec
+
+Asked: implement the five MEDIUM fixes from the interface review below. All apply to the sidebar only (`plain`); the board cards and the decision page are unchanged, except fix 5's Reports heading size, which is shared.
+- Decision rows (`DecisionRow` in `src/screens/DecisionCard.tsx`): no lock icon, no meeting line, no Unlock or Lock again (all still on the decision page, which the title opens). Reason clamps to 1 line. Meta is just "Locked by X, date" or "Reopened by X, date". Section chip and "N notes behind it" stay.
+- Report rows (`ReportsList` in `src/canvas/nodes.tsx`): title first, with the tick box in a 28px gutter beside it (`ps-7`, box at `start-1 top-[19px]`) and New after the title. The note count joins the footer: "From Kavya · 7 notes". Summary clamps to 2 lines. Title is 14px, the same as decision titles. Helpers `isNew` and `noteCount` added inside `ReportsList`.
+- Reports heading is now 15px with a 16px icon, matching Decisions (on the board too).
+- `e2e/reports-panel.spec.ts`: checks no Unlock or Lock again and no meeting line in the panel, "Locked by" still shown, and the "From X · N notes" footer.
+
+Checked: typecheck clean; screenshots `test-results/reports-panel-review/trimmed-top.png` and `trimmed-reports.png`. Full e2e on `PW_PORT=5341`: 49 pass, 3 fail; on rerun the two `private-chat-context` tests pass and `section-layout:86` still fails (the known failure from before today). Not done: the LOW finding (chip vs link style for board links, removing Open report in favour of a row click). Nothing committed.
+
+## better-interface quick review: sidebar Reports and decisions lists, Mon 7 Dec
+
+Asked: the plain lists feel like cognitive overload; run a quick better-interface review. Read-only, no code changed. Loaded better-layout and better-typography only (quick review); accessibility, writing, colors and ui not reviewed; better-motion is not installed. Evidence: `DecisionCard.tsx` (`DecisionRow`, `plain` branch), `ReportsList` in `nodes.tsx`, screenshots `test-results/reports-panel-review/list-top.png` and `list-reports.png`.
+
+Verdict: Approve for layout and typography (no HIGH). Findings, all MEDIUM unless noted:
+1. Every row repeats its metadata and action: 7 "Locked by", 5 "From Sprint planning call", 7 Unlock or Lock again, 3 Open report. Fix: in the sidebar, delete Unlock and the meeting line from rows (both stay on the decision page, which the title links to).
+2. Decision rows have two left edges: title and reasons are indented past the lock icon, while chips, links and the meta line start at the row edge. Fix: delete the per-row lock icon in the sidebar (the heading already has one).
+3. Report rows lead with metadata (tick box, New, note count) above the title. Fix: tick box beside the title, New after it, note count in the "From Kavya" line.
+4. Two body blocks per row (decision reasons 2 lines, report summary 3 lines). Fix: 1 line for reasons, 2 for the summary in the sidebar.
+5. Same-level headings and titles differ: Decisions h3 15px in primary ink vs Reports h3 14px; decision titles 14px vs report titles 15px. Fix: one size each.
+6. LOW: "Section: X" (bordered chip) and "N notes behind it" (underlined link) both show things on the board but look different. "Open report" is borderless text beside the row it opens.
+Not verified: 200% zoom, RTL (app min width is 1024 px).
+Follow-up: the user asked what it reviewed, wanting only the Reports and decisions section. Confirmed the scope was only that section in the sidebar; "domains" meant review areas (layout, type), not other screens. Fixes still waiting on the user's go-ahead.
+
+## User still saw decision cards in the sidebar, Mon 7 Dec
+
+The user sent a screenshot of the sidebar with every decision still in a bordered, rounded card. Checked, no code changed: the source and both running dev servers (ports 5173 and 5231) serve the plain list. `Dock.tsx` passes `plain: true`, and `DecisionRow` gets `px-1 py-4` with no `card-shell`. A fresh headless render (`list-top.png`) shows plain rows. The cards in the screenshot butt together with no gap, which suggests a page half-updated by hot reload. Asked the user to reload the page. They confirmed a reload fixed it; the plain sidebar lists are settled.
+
+## Sidebar decisions and reports as divided lists, Mon 7 Dec
+
+Asked: in the sidebar, decisions should not be cards, just a long list with dividers; then the same for reports.
+
+Changed: `DecisionCard` (`src/screens/DecisionCard.tsx`) and `ReportsList` (`src/canvas/nodes.tsx`) take a `plain` prop, passed only from the sidebar (`src/canvas/Dock.tsx`). With `plain`, the list is `divide-y divide-line` with no gap, and each row has no border, fill, shadow or radius (padding `px-1 py-4`). The report tick box moves to match the row (`start-1 top-[18px]`). The board's Reports and Decisions nodes keep their cards. The decision page is unchanged.
+
+Checked: typecheck clean. Screenshots `test-results/reports-panel-review/list-top.png` and `list-reports.png`. Full e2e on `PW_PORT=5341`: 47 pass, 5 fail (`board-cursor:3`, `fix-list:44`, `home:19`, `private-chat-context:58`, `private-report:141`); all 5 passed on rerun with 2 workers. Nothing committed.
+
+## Shorter decision cards, Mon 7 Dec
+
+Asked: shorten the decision cards (follow-up to the Reports and decisions review fixes further down, since Decisions-first pushed Reports down).
+
+Changed, compact cards only (sidebar panel and the board's Decisions node; the decision's own page is unchanged):
+- `src/canvas/LockPanel.tsx`: `when`, `lockedLine` and `reopenedLine` take an optional `dateOnly`. Compact cards show "Locked by Meera, Dec 5"; the decision page keeps the time.
+- `src/screens/DecisionCard.tsx` (`DecisionRow`): no "Whole problem" chip (it is the default); the chip row only renders when there is a section, a scope note or source notes. Unlock / Lock again moved from its own row to the right end of the "Locked by" row.
+- `e2e/reports-panel.spec.ts`: checks no "Whole problem" in the panel and that Unlock is on the same row as "Locked by".
+
+Checked: typecheck clean. Full e2e on `PW_PORT=5341`: 50 pass, 2 fail (`fix-list:44`, `section-layout:86`); both passed on rerun. Screenshot `test-results/reports-panel-review/decisions-short.png`: whole-problem cards went from about 255 px to about 170 px tall. Other uncommitted changes in `LockPanel.tsx` (LockNotes, LockGlyph strokeWidth) are from earlier or parallel work, not this turn. Nothing committed.
+
+## Shift+click selection fix, Mon 7 Dec
+
+Asked: Shift+click on a second note dropped the first one when the first was picked with a plain click; it only started working after reselecting.
+Cause: a plain click on a note opens it for typing, so focus sits in the note's text box. React Flow learns Shift from key presses (`multiSelectionKeyCode`) and skips key presses inside text boxes, so it never saw Shift and treated the Shift+click as a plain click. Holding Shift before the first click worked because Shift+click does not open the note for typing.
+Changed: `src/canvas/BoardCanvas.tsx`, the board wrapper's `onPointerDownCapture` sets React Flow's `multiSelectionActive` from the click's own `shiftKey` (through `useReactFlowStoreApi().optionsStore`). Shift only; Cmd and Ctrl are unchanged. No backup (one small handler).
+Tests: new `e2e/shift-select.spec.ts` (plain click opens note A, Shift+click B gives 2 selected, Shift+click a third gives 3, a plain click on a note outside the group gives 1). It fails without the fix (1 selected instead of 2) and passes with it, 3 of 3 repeats. Note that `fix-list.spec.ts` `select()` presses Escape after each click, which hid this bug.
+Checked: typecheck clean. Selection-related specs (shift-select, fix-list, private-chat-context, private-report, sticky-note, section-layout, board-cursor) on `PW_PORT=5361`, 2 workers: 27 pass, 1 fail, the known `section-layout.spec.ts:86` drag test. A first run with more workers had 4 failures under load; the 3 that were rerun passed. Not checked: the full e2e suite, and the fix by hand in a browser.
+
+## Product name ideas for the logo, Mon 7 Dec
+
+Asked: short product name ideas for a logo (a sticky note with its top slightly folded, holding the project name and the product name). Read-only; no code changed. Project name stays "Split, Explore, Merge" (working title in `project_context.md`).
+Suggested: Fold (lead pick, matches the folded note and the merge step), Mull, Ferry, Pith, Trail, Branch. Advised against Loop (Microsoft Loop), Huddle (Slack), Gist (GitHub), Roam (Roam Research).
+Not checked: trademarks, domains, app store names. No name chosen yet; once the owner picks one, it can go into the board header and the page title.
+
+## Reports and decisions: top three review fixes, Mon 7 Dec
+
+Asked: make the top three fixes from the review below (hint copy, the repeated green banner, Decisions first). No backup (small edits).
+- Hint copy (`ReportsList`, `src/canvas/nodes.tsx`): now "Tick one or more reports to start a decision.", shown whenever there is at least one report and nothing is ticked. This matches the buttons (they appear at one tick) and the server (accepts one report).
+- Report cards: the green "Approved report" banner, the green shell and the inner white panel are gone. Each card is a plain `card-shell` like the decision cards. One quiet top row holds the tick box, the New badge and the note count (12px, ink-3). Applies to the board's Reports node too, since both use `ReportsList`.
+- Sidebar order (`src/canvas/Dock.tsx`): Decisions above Reports. The board node order is unchanged.
+- Tests: `e2e/reports-panel.spec.ts` now checks no "Approved report" text, Decisions heading before Reports, and the new hint. `e2e/fix-list.spec.ts:105` clicked `.card-inset`, which no longer exists; it now clicks the card centre (the card is about 52 by 31 px at the zoom used).
+
+Checked: typecheck clean. Full e2e on `PW_PORT=5341` under load from another session: 38 pass, 14 fail, mostly 30 s timeouts. Rerun of the 14 with 2 workers: 13 pass; the one real failure was the `.card-inset` click, fixed and passing (with `reports-panel.spec.ts`, 3 of 3). Headless screenshots: `test-results/reports-panel-review/panel-top.png` and `panel-reports.png`.
+
+Noticed, not changed: with Decisions first, six tall decision cards push Reports well below the fold, so Reports now get the burying. The other review items are still open: shorter decision cards (Unlock row, minute timestamps, "Whole problem" chip), one interaction per report card, explaining tick-to-decide versus Lock a decision, the Decisions count versus reopened rows, and the unexplained header icons and badges.
+
+## Steve Jobs review: Reports and decisions panel, Mon 7 Dec
+
+Asked: run the steve-jobs-design-review skill on a screenshot of the sidebar's Reports and decisions panel (3 approved reports, 6 decisions). Read-only; no code changed. Read `ReportsList` in `src/canvas/nodes.tsx`, `DecisionCard.tsx`, and the decide branch of `POST /api/explorations` in `server/index.ts`.
+
+Verdict: NOT DONE, 6/10 (failed: One Thing, cold use, edge states, pride). Findings:
+- Every report card says "Approved report" in a green banner. Every report in the list is approved, so the banner, the colour and the repeated label carry no information and take about a quarter of each card.
+- The hint says "Tick two or more reports to decide between them", but ticking one already shows Start a decision chat and Draft now, and the server accepts one report. Copy and behaviour disagree.
+- One card has four interactions: tick box, single click (selects, with no visible use in the sidebar), double click (opens), Open report.
+- Two ways to make a decision with different names: tick reports then Start a decision chat, or Lock a decision. The panel does not say how they relate.
+- Decisions, the outcome, sit below three tall report cards and are off screen at a normal sidebar height.
+- Heading count is decisions in force, but the list also shows reopened decisions, so the number and the rows can differ.
+- Each decision spends a full row on a lone Unlock button; the minute-precise timestamp and the "Whole problem" chip add weight without helping.
+Not checked: the panel was not used in a browser (other session holds the preview ports); review is from the screenshot and code.
+
+## No tactile hover on things that are not buttons, Mon 7 Dec
+
+Asked: anything that is not a button should not get a tactile feel on hover.
+
+The tactile hover comes from `key-quiet` (soft key shadow on hover, inset on press, `src/styles.css`). Removed it from elements that are `<button>` in code but do not look like buttons, so they now only change fill or text colour on hover:
+- `src/canvas/AskAI.tsx`: the question rows in the Ask AI pop-up and the "Hand these to the agent" row.
+- `src/canvas/Dock.tsx`: session rows in the Sessions list (the "..." options button keeps its key).
+- `src/canvas/nodes.tsx`: the "Open report" text link on a landed report.
+- `src/canvas/AgentPanel.tsx`: the "Plan details" disclosure toggle.
+- `src/ui/ReportBody.tsx`: report section accordion rows.
+`pressable` stays on all of them (press-flat rows still do not shrink). Kept as keys: icon buttons, ghost buttons, the bordered "Section:" chip in `DecisionCard.tsx`, and the avatars button in `BoardHeader.tsx`. The "Tactile buttons" comment in `styles.css` now states the rule. No backup made (class removals only).
+
+Checked: typecheck clean. Full e2e on `PW_PORT=5341` (default ports held by another session): 48 pass, 4 fail (`fix-list:44`, `home:19`, `private-chat-context:58`, `section-layout:86`); all 4 passed when rerun twice each with the change in, so they were load flakes. Not checked: the hover itself in a browser; the preview could not start because another session holds the `layout-check` ports.
+
+## AI sections match in height too, Mon 7 Dec
+
+Asked: after the shared width, make AI-made sections match in height as well.
+
+Changed (backup `backups/pre-section-height-2026-12-07/`):
+- `Section.minH` (optional, `shared/types.ts`), read and written in `shared/ydoc.ts`. `layoutSection` in `shared/board-layout.ts` hugs the notes but never goes below `minH`, so the regrid after every change no longer undoes the shared height. A section still grows past it when notes are added.
+- `layoutSessionDraft` (`shared/session-layout.ts`, meeting import) and `src/lib/agent-apply.ts` (Agent plans) give sections side by side the tallest one's height and store it as `minH`. Matching is per row of up to four sections.
+- A hand resize clears `minH` (`board.updateSection(..., { resized: true })` from the section resizer in `src/canvas/nodes.tsx`), so the person's size wins.
+- `settleBoard` in `src/lib/board.ts` passes `minH` to the layout.
+
+Checked: typecheck clean; `npm test` 125 pass (new test: shared height, floor kept through a regrid, hug without it). Headless browser: a mock meeting import made three sections with 4, 4 and 3 notes, all 261 by 195 on screen; the section lock button has no text. Screenshot `test-results/section-size/meeting-sections.png`. Full e2e: 51 pass, 1 fail, the same `section-layout.spec.ts:86` drag test that failed before.
+
+Found, not changed: with the sidebar now layered over the board (entry below), bottom-left toasts start at x 77 and their first part is hidden behind the open Context panel (seen with the meeting placed toast). The tools and first-use hint were moved clear of the panel; the toasts were not. Left for the session that owns the overlay change, or the owner.
+
+Not checked: an Agent plan that makes new sections was not run in the browser (unit level only). Old boards have no `minH` and behave as before.
+
+**Next steps:** move bottom-left toasts clear of the open sidebar; fix list 2.6 image context, then 2.2 PDF, then 2.1 steps 2 and 3; e2e for 1.5 toast, 3.3, 3.4, 2.5, first-use hint, 2.1 reply; find out why `section-layout.spec.ts:86` fails.
+
+## Sidebar overlay and animation timing, Mon 7 Dec
+
+Opening the old panel moved the canvas and cards 300 px right at the default width. `src/canvas/Dock.tsx` takes the panel out of the layout and layers it over the board beside the fixed icon rail. Opening, closing, switching, and resizing the panel leave the canvas dimensions, pan, zoom, and cards alone. `src/canvas/BoardCanvas.tsx` uses the visible board area for fitting, centering new items, and deciding whether the Problem card can be read. `src/styles.css` keeps the tools and first-use hint clear of the panel and sets the sidebar transition to 300 ms instead of 240 ms.
+
+Headless Chrome verified the dimensions, card position, and viewport transform before and after opening, closing, switching, and dragging to resize. Also checked Find Problem, reduced motion, and toolbar access with a 640 px panel at the supported 1024 px desktop width. Added a position regression in `e2e/sidebar-overlay.spec.ts` and updated tests that clicked beneath the new overlay to click the exposed canvas. TypeScript passed. Screenshot in `test-results/sidebar-overlay.png`.
+
+The full Playwright run passed 50 of 52 tests. The private-report test passed on rerun after moving its note placement clear of the Problem card. The section-drag test still fails on the missing section position seen in earlier runs. Results in `test-results/sidebar-overlay-final/` and `test-results/sidebar-overlay-confirm/`.
+
+## Fix list, named sessions and private chat extras, Mon 7 Dec
+
+Asked: build `PRD - Named Sessions and New Session.md`, `Fix list - Usability tests 1 and 2.md`, and the three optional items of `PRD - Private Chat Context and Selection.md` (shorter meeting notes, the Agent button on sections, the first-use hint), without building anything twice. Mid-turn the user asked for three more changes (below). Backups: `backups/pre-fixlist-2026-12-07/`, `backups/pre-fixlist-2-1-2026-12-07/`, `backups/pre-section-header-2026-12-07/`. Nothing committed.
+
+Built:
+- Named sessions and New session. `shared/session-name.ts` (60 character cap, fallback from the first six words), `src/canvas/SessionName.tsx` (heading that renames in place, New session button), server columns `explorations.name` and `name_source`, `POST /api/explorations/:id/auto-name`, `PATCH /api/explorations/:id`. A session is named by the AI after its first reply (`sessionName` task in `server/models.config.ts`). Names show only to the owner. New session reuses an empty current session.
+- Fix list 1.1 and 2.3: explore sessions read the board's live context chips on every turn (`withLiveChips` in `server/exploration-scope.ts`), and each reply carries a scope line ("Using 3 selected cards, 1 card from this session and 1 context item. Other cards on the board are not included."), shown when it first appears or changes. Stored in `messages.scope_text`.
+- 1.2: the board keeps viewport, selection and sidebar tab when you come back from a report or session, and across a reload in the same tab (`src/lib/board-view.ts`). Forgotten when the board is deleted.
+- 1.3: one click on a report card selects it; double-click or the Open report button opens it.
+- 1.4: typing in a decision session chat works (`setCanvasDraft` no longer needs the session to be the active one).
+- 1.5: the "plan is ready" toast only shows for a real plan, and Review opens that session.
+- 2.1 step 1: asks like "create a board for me" or "build a board from this paper" get an honest answer: boards are built from a meeting for now, how to do that, and what the Agent can do instead. `isBuildBoardAsk` and `BUILD_BOARD_REPLY` in `shared/chat-intent.ts`, a rule in `server/agent/prompts.ts`, same reply offline in `server/agent/mock.ts`. Steps 2 and 3 (build from any context item, several sources) not built.
+- 2.5: report evidence no longer says "Source: none"; a link shows its context title or host (`src/ui/SourceLabel.tsx`).
+- 3.1 to 3.6: "Start a decision chat", tick-two hint, one name "Explore privately", "Quick ideas work for up to 5 notes" message, decision draft lists the reports it used, report draft freshness on the button, decision chat weighs both sides, privacy tooltip says who can read the session.
+- Section 4: model check run. Live names are `gemma4`, `glm5.3-flash` and `deepseekv4.1-flash-1017`; all answered. There is no "GLM 5.6". No user-facing "private canvas" text was left (only code comments). The meeting placed toast now ends with "Edit or move them, or select some and ask the Agent what to do next."
+- Private chat extras: meeting notes capped at 120 characters, cut at a word (`shortNote` in `server/meeting/draft.ts`); first-use hint on blank boards (`src/canvas/FirstUseHint.tsx`, dismissed once per profile in this browser).
+
+Changed mid-turn on the user's request:
+- The section header's "Ask the Agent" button is removed again. Select the section's notes and use the selection bar, as before.
+- Locked sections show only the lock icon, no "Locked" word (`LockedPill` in `src/canvas/LockPanel.tsx`). The icon still opens the decision with Unlock.
+- Sections the AI makes in one go share one width: `batchCols` in `shared/session-layout.ts`, used by the meeting draft layout and `src/lib/agent-apply.ts`. At least three notes wide (so the header fits), wide enough for the biggest section, at most five. Heights still hug their notes, because the board layout regrids every section after any change; matching heights would be undone at once. Later the same day heights were matched too (entry above).
+
+Checked: `npm run typecheck` clean. `npm test` 122 pass. Full e2e with `PW_PORT=5735`: 45 of 50 on the first run; on rerun of the failing specs all pass except `section-layout.spec.ts:86` (drag into a section), which also fails with the layout change taken back out and failed in earlier runs today, so it is not from this work. The private-report selector failure was fixed (exact match). New tests: `e2e/named-sessions.spec.ts`, `e2e/fix-list.spec.ts`, unit tests for session names, scope lines, shortNote, build-board asks and shared section width.
+
+Not checked: 2.6 images and 2.2 PDF upload were not built. No browser look at the icon-only lock or the wider AI sections. No e2e yet for the 1.5 toast, 3.3, 3.4, 2.5, the first-use hint, the new toast line or the 2.1 reply. Live AI not tried for session naming or the 2.1 reply.
+
+**Next steps:** fix list 2.6 image context (steps 1 to 4), then 2.2 PDF, then 2.1 steps 2 and 3; e2e for the untested items above; look at a locked section and an AI-made group in the browser; decide whether AI sections should also match in height; find out why `section-layout.spec.ts:86` fails.
+
+## Sidebar closing animation, Mon 7 Dec
+
+The sidebar text lagged behind the panel when folding. Chrome showed that at 100 ms the canvas had nearly finished crossfading, while the sidebar snapshot was still fully opaque and almost its full width. The exit had been playing the entrance easing backward.
+
+`src/canvas/Dock.tsx` gives the panel its own background so it is captured with the text. `src/styles.css` gives the close its own clip and fade animation using the canvas crossfade's 240 ms duration and forward easing. Chrome confirmed the two outgoing snapshots had the same opacity at 100 ms, and checked reopening, switching panels and reduced motion. TypeScript passed. Before and after frames are in `test-results/sidebar-close-before.png` and `test-results/sidebar-close-after.png`.
+
+The full Playwright run passed 48 of 50 tests. Two failures repeated from the previous run: the private-report selector matches several buttons, and the section-drag test reads a missing section position. The other three previous failures passed on this run. Details in `test-results/sidebar-close-suite/`.
+
+## Participant menu and sidebar Focus icon, Mon 7 Dec
+
+- `src/ui/BoardHeader.tsx` and `src/App.tsx` combine the top-right profile and participant controls into one menu. The 28 px circles show centered, medium-weight initials and overlap by 50%. The current user stays in front and appears first in the light dropdown, which shows full names and gives access to profile settings. The button highlights on hover with the dropdown open or closed and returns to its plain appearance when the pointer leaves.
+- `src/canvas/Dock.tsx` uses the original four Hugeicons corner marks for the sidebar Problem button in every state. The center scanning bar is removed from the glyph used by the shared sidebar rail.
+- Checked the participant menu in headless Chrome with three profiles, including live joins and departure, duplicate tabs, overlap, name changes, and hover with the menu open and closed. Screenshot in `test-results/participant-menu.png`.
+- Checked the Focus glyph in headless Chrome at rest, on hover, when selected, and with keyboard focus. The four original corners render in each state, and pointer and keyboard activation toggle the Problem panel. TypeScript passed. Screenshot in `test-results/focus-icon.png`.
+- Full Playwright run passed 45 of 50 tests. Failures covered guest board history (also failed on an isolated rerun), a private report selector matching several buttons, section drag layout, board setup after reload, and the lock test waiting for Fit to content. Failure details in `test-results/focus-icon-suite/`.
+
+## Key people from shared context, Mon 7 Dec
+
+User: names only mentioned inside text should count too. Meeting notes show the attendees; in a transcript it is not always clear who is an attendee. Either way, a name mentioned enough times in the transcript, meeting note or any write-up shared with the board should get the person style.
+
+- **How it works.** When context is added, the AI (new task `keyPeople`, glm5.3-flash, temperature 0, 800 tokens, in `server/models.config.ts`) lists the individual people the text names, with the short forms it uses (first name, nickname), and leaves out companies, products, publications, channels and places (`prompts.keyPeople`). Code then counts whole-word mentions of each name and its short forms over the whole text and keeps those with 3 or more (`rankPeople`, `KEY_PERSON_MENTIONS` in `shared/key-people.ts`, at most 20). The AI reads the first 30,000 characters; counting covers all of it. A failed read returns no names and never blocks the context.
+- **Where it runs.** Link and text context: inside the existing `/ai/context` call, in parallel with the summary (`summarise` in `server/index.ts`; links use the fetched page text). Meetings: new route `POST /api/boards/:id/ai/people`, called by the client after the meeting chip is ready (`readChipPeople` in new `src/lib/key-people.ts`). The result is stored on the chip as `people` (shared doc; `ContextChip.people`, read in `shared/ydoc.ts`). Context added before today: `usePeopleBackfill` (mounted in `BoardCanvas`) has the person who added each ready chip read it once.
+- **On notes.** `useKeyPeopleForms` joins the names and short forms from every chip with the earlier rule (a name that leads two or more notes) and is memoised on cards and chips. `NoteText` in `nodes.tsx` uses it. So "Ask Nameer about the deck" is styled once Nameer Khan is a key person.
+- **Offline mock.** `mock.keyPeople` takes capitalised names that lead a line ("Asha: ..."), with the first word as a short form.
+- **Checked.** Typecheck clean. `npm test` 124/124 (2 new `rankPeople` tests, including that "Ravi" does not count inside "Ravindra"). New e2e test: pasted text where Asha is mentioned 3 times and Ravi once, then a note "Check with Asha and Ravi..." styles only Asha. Sticky-note, context-composer, private-chat-context and meeting-steps specs 19/19 (`PW_PORT=5611`). Live check of the prompt on a sample marketing note: glm5.3-flash in 1.4 s listed Nameer Khan (alias Nameer), Pratyush Rao (Pratyush), Divya and Arjun, and none of Republic TV, Business Standard or Sarvam Cyber; counting kept Nameer 6, Pratyush 4, Divya 4 and dropped Arjun (1).
+- **Known limits.** A person's name used as part of something else counts and is styled ("the Pratyush channel"). Links only keep their summary on the board, so the backfill for old link chips reads the summary, not the page. Threshold 3 is fixed, not scaled by length. Not tried through the UI with the live AI; private canvas and reports still show plain text. Not committed.
+
+## Key people on notes, Mon 7 Dec
+
+User (screenshot of two "Nameer Khan: ..." meeting notes): when a name is mentioned and repeated enough for the AI to treat it as important, show it in medium weight, in the byline colour, with a person icon.
+
+- **Rule.** Meeting next steps already come in as "Owner: task", with the owner picked out by the AI in the session draft (`owner` in `shared/meeting-schema.ts`, joined in `MeetingSheet.tsx` line 40). So no new AI call: a name counts as a key person when it leads at least two notes on the board. Then every whole-word mention of it, on any note, is styled. The leading part must be one to three capitalised words, letters only, and not a label (Question, Option, Next steps and similar, list in the helper). "Option A:" never matches (single letter).
+- **Files.** New `shared/key-people.ts` (`leadingName`, `keyPeople`, `splitMentions`) with `shared/key-people.test.ts` (3 tests, added to `npm test`). `src/canvas/nodes.tsx`: `NoteText` renders the note's display text with the mentions; the key-people list is worked out once per change to the board's cards (module memo), not per note. Editing a note still shows plain text. `src/styles.css`: `.note-person` (weight 500, no wrap inside the name) and `.note-person-icon` (0.95em, Hugeicons `UserIcon`), colour from `.note-ink`. DESIGN.md has a line.
+- **Checked.** Typecheck clean. `npm test` 119/119. New e2e test in `e2e/sticky-note.spec.ts`: one "Nameer Khan:" note shows nothing, a second one styles both (weight 500, icon), rewording one to "Ask Nameer Khan about..." drops the styling everywhere. Sticky-note spec 9/9 (8/9 on the first run, all passed on rerun). Screenshot `test-results/key-people/board.png`. Tests ran on `PW_PORT=5611` because another session holds the default ports.
+- **Not checked.** A real meeting import live; names written without the "Name:" prefix (for example "Ask Priya" on every note) are not picked up unless the name also leads two notes; private canvas and report views still show plain text. Not committed.
+
+## Lock corner colours for contrast, Mon 7 Dec
+
+User (screenshot of an Amber locked note): the lock icon on the corner fails contrast and the muddy dark yellow is ugly; pick better colours.
+
+- **`src/styles.css`.** The corner no longer mixes the paper with its ink. New tokens per paper, a clean deeper shade and a dark icon colour: Amber `#f9b93a` / `#4a3100` (6.95:1), Sky `#5cb4f5` / `#002d4f` (6.25:1), Lilac `#8f9bf5` / `#182060` (5.78:1), Mint `#6fc685` / `#143d1e` (5.88:1), White `#d1d5db` / `#131927` (about 10:1). WCAG 1.4.11 asks 3:1 for icons; all clear 4.5:1 as well. Each paper sets `--corner` and `--corner-ink`. Hover is `brightness(0.95)`, which keeps the icon well above 3:1. The corner icon stroke is 2 (was 1.75) via a new `strokeWidth` prop on `LockGlyph`.
+- **Checked:** contrast ratios computed for each pair; computed styles in the browser match the tokens for all five colours; screenshots in `test-results/lock-corner/`. `sticky-note` and `private-chat-context` specs 11/11, typecheck clean.
+- **Not checked:** the corner fill against the paper is low contrast (about 1.3 to 1.8:1); the icon carries the meaning, so this is fine for 1.4.11, but noted. Hover contrast not measured exactly. Not committed.
+
+## Lock corner on notes, optional reason back, Mon 7 Dec
+
+User (two screenshots): the boxed lock icon at the top of a locked note looks bad; show it like the reference instead, a lock in a triangle at the bottom-right corner in a deeper shade of the note's colour. Also, an earlier version let people give a reason when locking a note, and that was gone: bring it back. (User also asked to read agents.md; there is no agents.md in `Prototype`, the one from earlier sessions is `R3/AGENTS.md`, not re-read this turn.)
+
+- **Corner.** `LockedPill` in `src/canvas/LockPanel.tsx` has a `corner` variant (replaces `iconOnly`): the whole triangle is the button that opens the decision popover (text, reason, who and when, Unlock), aligned to the end. `src/canvas/nodes.tsx` renders it as the last child of `.paper`; the top row now only holds the private-session lock (`reservedBy`), unchanged. CSS in `src/styles.css` (`.lock-corner`): 56px triangle via `clip-path`, `color-mix(in oklch, var(--paper) 58%, var(--paper-ink))`, darker on hover, icon in the paper ink; white notes use Surface 2 and keep their rounded corner; the byline gets 40px right padding on locked notes so it does not run under the corner. DESIGN.md has a line for it.
+- **Reason.** The selection bar's Lock now opens a small form (`LockNotes` in `LockPanel.tsx`): "Lock this note" or "Lock N notes", one "Why (optional)" field, Enter locks (Shift+Enter adds a line), Cancel and Lock. Empty reason is still allowed, so Lock then Enter is as quick as before. `board.lockNotes(ids, reasons)` stores the reason (max 500) on every decision it makes; it only re-locks a matching reopened decision when no reason is given. Unlock stays one click. The reason shows in the corner popover and on the Decisions card.
+- **Tests.** `e2e/sticky-note.spec.ts` lock test now types a reason, checks the corner appears, opens it with a real mouse click and sees the reason, unlocks (corner gone), and locks again with Enter. `e2e/private-chat-context.spec.ts` presses Enter in the new form after Lock. Typecheck clean. Full `npm run test:e2e`: 39 of 44 on the first run; 3 of the 5 failures passed on rerun alone, the other 2 failed only on Playwright trace files going missing (ENOENT under `test-results/.playwright-artifacts-*`, possibly another process clearing the folder) and passed with `--trace=off`. Screenshots of the corner in all five colours and the popover: `test-results/lock-corner/`.
+- **Not checked:** touch devices; the corner on a note that is both locked and in someone's private session (both marks show, top and corner, not looked at). Not committed.
+
+## Session start question, Mon 7 Dec (no app code change)
+
+User asked what I do first in a new conversation. Answer: follow `CLAUDE.md`: read this log first (top entries and Next steps), then `Build_PRD-1.md`, then `project_context.md`, and log every turn here. Read the top of this log and the Next steps list this turn; did not read the PRD or context doc yet. Noted the uncommitted working tree (canvas, board, profile, styles, two e2e specs, two new docs). Nothing built, run or committed.
+
+## PRD status line updated, Mon 7 Dec (no app code change)
+
+`Adithya added docs/PRD - Private Chat Context and Selection.md` said "ready to build". Changed the status line to say features A to D are built and tested (entry "Private chat context and selection", 6 Dec) and the three optional items in its section 8 are pending. No other text changed. Not committed.
+
+## Docs moved into Adithya added docs, Mon 7 Dec (no app code change)
+
+User asked to move the documents written this session into the docs folder. `PRD - Named Sessions and New Session.md` and `Fix list - Usability tests 1 and 2.md` moved from `Prototype/` into `Prototype/Adithya added docs/`. `PRD - Private Chat Context and Selection.md` was already there (moved earlier by another session). Earlier entries in this log that say "in this folder" for these files now mean `Adithya added docs/`. No links to the old paths exist in other Markdown files (grep). Not committed.
+
+## PRD for new sessions and session names, Mon 7 Dec (no app code change)
+
+User asked for two features in the Agent chat: start a new context window by hand, and a name for each session (the "Agent" heading becomes a name once the person talks; hover state; click to edit). Wrote `PRD - Named Sessions and New Session.md` and added item 2.7 to the fix list pointing to it. Facts found in code: the sidebar heading is the fixed panel label (`Dock.tsx` about line 188) and the expanded chat has its own `<h1>Agent</h1>` (`Canvas.tsx` about line 181); the sessions list title is derived (draft title, else first card text, else board title) in the sessions route; `explorations` has no name column and new columns go through the loop in `server/db.ts` about line 140; `resolve` in `AgentPanel.tsx` already calls `openExploration(..., 'new')`. The spec adds `name` and `name_source` columns, a PATCH rename route, an idempotent `POST /api/explorations/:id/auto-name` using a small `sessionName` task, one shared name in the store for both headings, and a rule that an empty current session does not spawn another. Flagged for the builder: the take-cards route has a branch that reuses `previous` when no cards are picked, which must not run for `mode: 'new'`. Not checked: the current state of that route after the other session's edits; nothing was built or run. Not committed.
+
+## Image context added to the fix list, later items cut, Mon 7 Dec (no app code change)
+
+User: the "Later" list (image context, Notion and Granola, Figma sync, exports, multi-user) is out of scope for this project, except image context, because GLM can take images. Checked Sarvam's docs (web): `glm5.3-flash` accepts text and images (base64 data URI in an `image_url` part, 10 MB request cap); `gemma4` also does; plain `glm5.3` and `glm5.2` do not. DeepSeek's image support was not confirmed, so the spec treats it as text only. In `Fix list - Usability tests 1 and 2.md`: section 5 is now "Out of scope" (the cut items), and a new item 2.6 specifies image context: Image kind in the Context box, a separate upload route and storage (not the Yjs doc, not the 256 KB JSON limit), a description at upload by the `imageParse` task, text-only use first, then attaching up to 4 images to vision-model chat turns, a `vision` flag per model, limits, tests and a required live check. Code facts used: `Msg.content` is string-only in `server/ai.ts`, `imageParse` is configured but marked later (400 tokens), `ContextChip.type` has no image kind. Nothing built or tested. Not committed.
+
+## Fix list status check, Mon 7 Dec (no app code change)
+
+User asked me to re-read this log because some issues may already be fixed. Compared the log and the code with `Fix list - Usability tests 1 and 2.md`. Done elsewhere: inline "Change the board?" confirmation (list item 2.4), private chat PRD features A to D, plain Agent replies and reply formatting, Agent rail icon, one Context box. Still open in code: 1.1 stale snapshot chips, 1.2 board viewport reset, 1.3 report card click, 1.5 plan toast, 2.2 PDF upload, 2.3 scope line, 2.1 boards from non-meeting sources. Not verified either way: 1.4, 2.5, 3.1 to 3.6. Added a status section to the top of the fix list. No app files changed. Not committed.
+
+## Yellow default for placed sticky notes, Mon 7 Dec
+
+The user asked for newly placed sticky notes to start yellow. `src/lib/profile.ts` now uses the existing Amber paper when the profile has no colour preference. The sticky tool preview and placement use the same default. Saved paper colours and explicit profile choices still apply. Updated the design notes to match.
+
+Chrome reproduced white before the change. The focused sticky-note test passed with yellow paper, the matching toolbar icon and the saved colour after reload. TypeScript passed. The full browser suite was outside this check. Evidence: `test-results/note-color-final/`.
 
 ## From meeting source preview and dismissal, Sun 6 Dec
 
@@ -390,6 +767,10 @@ Checked with real pointer events in headless Chrome on "Start a new board": rest
 
 Asked: every icon on the blank-board setup card in the card's purple, and the grey footer a lighter purple. `src/canvas/StarterContext.tsx`: the meeting and other-context icons use `var(--card-ink)` (#2b3587, same as the Board setup and Problem icons); the footer ("You can also add context later...") uses the card tint mixed 55% with white, with a faint card-edge border. Colours come from the existing card tokens in `src/styles.css` (`--card-ink`, `--card-tint`, `--card-tint-edge`); no separate design system file was found in the project, so none was used. The white arrows inside the dark Add buttons are unchanged.
 Checked on the running 5221 server (another session's): new blank board, all four icons computed #2b3587, footer light purple. Typecheck passes. Tests not re-run (colour classes only).
+
+## Fix list for tests 1 and 2, Mon 7 Dec (no code change)
+
+User asked for a full list of fixes to make now, plus a separate list of visual items to do by hand. Wrote `Fix list - Usability tests 1 and 2.md` here for Claude Code (sections: broken things, product gaps, wording, later, owner-only visual list). Root causes found by reading code: (1) the private chat prompt uses a snapshot frozen when cards were taken, so context added later is never seen (`server/index.ts` about lines 602 and 754); (2) report cards are one big button that navigates (`src/canvas/nodes.tsx` about line 520); (3) the plan toast always opens the sidebar even when the run belongs to a private session (`AgentPanel.tsx` about line 575); (4) the board viewport is reset on mount (`BoardCanvas.tsx` about lines 355 to 390). Suspected only: the decision chat composer is disabled by a stuck drafting flag (`AgentChat.tsx` line 220, `Canvas.tsx` busy prop). Not run: nothing was reproduced or tested. `src/canvas/PrivateSessionChoice.tsx` exists, so the earlier PRD may already be partly built. Not committed.
 
 ## Usability test 2 (Revathi Rajesh, product designer), triage, Sun 6 Dec (no code change)
 
@@ -1766,6 +2147,10 @@ TypeScript, the production bundle, and the diff check passed. Browser interactio
 
 ## Next steps
 
+- Context (7 Dec): PDF and screenshot intake and single- and multi-source drafts are implemented. A follow-up user test can check how well the draft represents conflicting sources.
+- Browser suite (7 Dec): investigate the missing section position in the section-drag test. The previously failing private-report selector passed in the sidebar overlay run.
+- Key people (7 Dec): names from shared context now count (3+ mentions). Try it on a real meeting import in the UI with the live AI; decide whether the private canvas and reports should show the same styling, and whether 3 mentions is right for long transcripts.
+- Lock corner (7 Dec): look at the corner on a real board in each colour at normal zoom with the user, and a note that is locked and in a private session at once. Commit with the other open work when the user asks.
 - Meeting limits (6 Dec): paste the marketing meeting again and check that every point lands in a section, long themes split, and the review sheet shows no "outside the sections" card or only a few passing remarks. Watch for an output cut-off on very long meetings (maxTokens 8000).
 - Agent placement (6 Dec): the live add and undo flow works. First loose Agent note on a blank board still lands under the Problem card.
 

@@ -73,3 +73,15 @@ test('report asks are recognised and board asks are not mistaken for them', () =
   for (const text of ['Draft a report', 'Can you make a report now?', 'Could we draft a report?', 'Please write the report']) assert.equal(isReportAsk(text), true, text);
   for (const text of ['Add a note about the report', 'Make a section called Report']) assert.equal(isReportAsk(text), false, text);
 });
+
+test('2.1: asks to build a whole board from other material get the honest reply', async () => {
+  const { isBuildBoardAsk, BUILD_BOARD_REPLY } = await import('./chat-intent.ts');
+  for (const ask of ['create a board for me', 'Can you build a board from this research paper?', 'Make me a board out of these links', 'set up the whiteboard from my context', 'Fill the board using the competitor notes']) {
+    assert.ok(isBuildBoardAsk(ask), ask);
+    assert.ok(isBoardInstruction(ask), `${ask} still goes to the agent`);
+  }
+  for (const ask of ['Build the board from the meeting transcript', 'Add a note about pricing', 'What is on the board?', 'Sort these into groups']) {
+    assert.ok(!isBuildBoardAsk(ask), ask);
+  }
+  assert.doesNotMatch(BUILD_BOARD_REPLY, /\u2014/);
+});

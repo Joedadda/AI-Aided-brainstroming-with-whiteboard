@@ -116,15 +116,24 @@ export function readSection(id: string, m: Y.Map<unknown>): Section {
     y: num(m, 'y'),
     w: num(m, 'w', 720),
     h: num(m, 'h', 320),
+    ...(typeof m.get('minH') === 'number' ? { minH: m.get('minH') as number } : {}),
     createdBy: str(m, 'createdBy'),
   };
+}
+
+function readPeople(v: unknown): ContextChip['people'] {
+  if (!Array.isArray(v)) return undefined;
+  return v
+    .filter((p): p is { name: string; aliases?: unknown; mentions?: unknown } => Boolean(p) && typeof p === 'object' && typeof (p as { name?: unknown }).name === 'string')
+    .map((p) => ({ name: p.name, aliases: Array.isArray(p.aliases) ? p.aliases.filter((a): a is string => typeof a === 'string') : [], mentions: typeof p.mentions === 'number' ? p.mentions : 0 }));
 }
 
 export function readChip(id: string, m: Y.Map<unknown>): ContextChip {
   const status = m.get('status');
   return {
     id,
-    type: m.get('type') === 'text' ? 'text' : m.get('type') === 'meeting' ? 'meeting' : 'link',
+    imageId: strOrNull(m, 'imageId') ?? undefined,
+    type: m.get('type') === 'image' ? 'image' : m.get('type') === 'text' ? 'text' : m.get('type') === 'meeting' ? 'meeting' : 'link',
     source: str(m, 'source'),
     title: str(m, 'title'),
     summary: str(m, 'summary'),
@@ -136,6 +145,7 @@ export function readChip(id: string, m: Y.Map<unknown>): ContextChip {
     sourceId: strOrNull(m, 'sourceId') ?? undefined,
     sourceName: strOrNull(m, 'sourceName') ?? undefined,
     fullText: strOrNull(m, 'fullText') ?? undefined,
+    people: readPeople(m.get('people')),
   };
 }
 
@@ -235,6 +245,7 @@ export function writeSection(doc: Y.Doc, s: Section) {
   m.set('y', Math.round(s.y));
   m.set('w', Math.round(s.w));
   m.set('h', Math.round(s.h));
+  if (s.minH) m.set('minH', Math.round(s.minH));
   m.set('createdBy', s.createdBy);
   parts(doc).sections.set(s.id, m);
   return m;

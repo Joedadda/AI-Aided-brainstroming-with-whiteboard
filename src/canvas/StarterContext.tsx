@@ -70,11 +70,11 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
               <p className="flex flex-col gap-2 text-[13px] leading-relaxed text-ink-2">
                 <span>
                   Add <ContextExample label="Notes" icon={Note01Icon} ink={KIND_INK.text} />,{' '}
-                  <ContextExample label="Links" icon={KIND_ICON.link} ink={KIND_INK.link} />, and{' '}
+                  <ContextExample label="Links" icon={KIND_ICON.link} ink={KIND_INK.link} />,{' '}
                   <ContextExample label="Text Files" icon={KIND_ICON.text} ink={KIND_INK.text} />,
                 </span>{' '}
                 <span>
-                  or build out a board from{' '}
+                  PDFs, screenshots and{' '}
                   <ContextExample label="Meeting Notes and Transcripts" icon={KIND_ICON.meeting} ink={KIND_INK.meeting} />.
                 </span>
               </p>
@@ -88,7 +88,7 @@ export function StarterContext({ storageKey }: { storageKey: string }) {
               </div>
             </div>
             <p className="border-t border-[var(--card-tint-edge)]/40 bg-[color-mix(in_oklab,var(--card-tint)_55%,white)] px-5 py-3 text-[13px] text-ink-2">
-              You can also add context later from the Context tab in the sidebar.
+              Choose Build from context in the sidebar to draft a board from up to six sources.
             </p>
           </motion.section>
         )}

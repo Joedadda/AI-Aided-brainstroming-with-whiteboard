@@ -135,6 +135,10 @@ if (!db.prepare('PRAGMA table_info(reports)').all().some((col) => col.name === '
 if (!db.prepare('PRAGMA table_info(messages)').all().some((col) => col.name === 'sources_json')) {
   db.exec('ALTER TABLE messages ADD COLUMN sources_json TEXT NULL');
 }
+// Scope line (fix list 2.3, 7 Dec): what a reply used, shown above it when the scope changed.
+if (!db.prepare('PRAGMA table_info(messages)').all().some((col) => col.name === 'scope_text')) {
+  db.exec('ALTER TABLE messages ADD COLUMN scope_text TEXT NULL');
+}
 
 const explorationColumns = new Set(db.prepare('PRAGMA table_info(explorations)').all().map((col) => col.name));
 for (const [name, type] of [
@@ -143,6 +147,13 @@ for (const [name, type] of [
   ['last_used_at', 'INTEGER'],
   ['decision_draft_json', 'TEXT'],
   ['decision_id', 'TEXT'],
+  // Named sessions (7 Dec): the person's own name or an automatic one, and which it is ('auto' or 'person').
+  ['name', 'TEXT'],
+  ['name_source', 'TEXT'],
+  // Selected cards summary (7 Dec): the short AI summary shown in the chat's "You've selected" strip,
+  // and the card ids it was written for, so it is written once and rewritten only if the cards change.
+  ['cards_summary', 'TEXT'],
+  ['cards_summary_key', 'TEXT'],
 ]) {
   if (!explorationColumns.has(name)) db.exec(`ALTER TABLE explorations ADD COLUMN ${name} ${type}`);
 }

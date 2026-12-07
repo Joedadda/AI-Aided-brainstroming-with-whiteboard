@@ -72,7 +72,7 @@ interface State {
   meetingSheet?: { sourceId: string; chipId: string };
   meetingToast?: { sourceId: string; chipId: string };
   /** "Added 13 notes in 6 sections from the meeting. Undo" after placing a session. `title` is the board title it set, if any. */
-  placedToast?: { key: number; notes: number; sections: number; decisions: number; title: string | null };
+  placedToast?: { research?: boolean; key: number; notes: number; sections: number; decisions: number; title: string | null };
   /** Bumped after a session lands, so owner chips re-read "Session built, N notes". */
   meetingTick: number;
 

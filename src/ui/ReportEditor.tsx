@@ -5,6 +5,8 @@ import { REPORT_DECISION_LIMIT, type ReportBody } from '../../shared/report-sche
 import { Button } from './Button.tsx';
 import { Select } from './Select.tsx';
 import { cx } from './cx.ts';
+import { sourceText } from './SourceLabel.tsx';
+import { useStore } from '../store.ts';
 
 /**
  * The author edits the AI's draft in place before approving (Micro PRD RPT-5). The draft reads
@@ -357,6 +359,14 @@ function ReasonedItem({
 }
 
 /** A finding's evidence, right under it: each fact with where it came from. */
+/** A link source, named by its context title or host name, so it reads as more than a raw URL. */
+function SourceHint({ source }: { source: string }) {
+  const chips = useStore((s) => s.chips);
+  const shown = sourceText(source, chips);
+  if (!shown?.href || shown.text === source.trim()) return null;
+  return <span className="shrink-0 truncate text-[12px] text-ink-3" title={shown.href}>{shown.text}</span>;
+}
+
 function EvidenceList({
   items,
   finding,
@@ -382,17 +392,17 @@ function EvidenceList({
               <li key={x.k} className="group/ev flex gap-2">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <Text id={`${x.k}-text`} label={`Evidence ${j + 1} for finding ${finding}`} value={x.text} errors={errors} onChange={(v) => onChange(x.k, { text: v })} small />
+                  {/* Fix list 2.5: one optional field. A link reads as its title or host name once entered. */}
                   <div className="-ml-1.5 flex items-center gap-x-1 text-[13px] text-ink-3">
-                    <label htmlFor={`${x.k}-source`} className="pl-1.5">
-                      Source
-                    </label>
                     <input
                       id={`${x.k}-source`}
+                      aria-label={`Source for evidence ${j + 1}`}
                       value={x.source}
-                      placeholder="None"
+                      placeholder="Add a source, such as a link or a note author (optional)"
                       onChange={(e) => onChange(x.k, { source: e.target.value })}
                       className={cx(smallCtl, 'h-7 min-w-40 flex-1 text-ink-3 placeholder:text-ink-3')}
                     />
+                    <SourceHint source={x.source} />
                   </div>
                 </div>
                 <Button

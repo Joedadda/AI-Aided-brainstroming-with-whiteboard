@@ -5,6 +5,7 @@ import { useStore } from '../store.ts';
 import { useAgent } from './agent.ts';
 import { api } from './api.ts';
 import { board } from './board.ts';
+import { nameAfterFirstReply } from './sessions.ts';
 
 type Pending = {
   workspace: string | null;
@@ -73,6 +74,8 @@ export async function sendConversationTurn(
       else if (event === 'sources') update({ searching: undefined, sources: (payload as { sources: WebSource[] }).sources });
     });
     if (current()) useConversation.setState({ pending: null, outcome: { ...pending, status: 'sent', messages: [result.userMessage, result.reply] } });
+    // Named sessions: the first reply in a session gives it a name.
+    if (!target.messages.some((m) => m.role === 'assistant')) void nameAfterFirstReply(boardId, target.id);
   } catch (err) {
     if (current()) useConversation.setState({
       pending: null,

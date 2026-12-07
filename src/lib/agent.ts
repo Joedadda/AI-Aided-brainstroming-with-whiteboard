@@ -57,8 +57,9 @@ interface AgentState {
 export const useAgent = create<AgentState>()(() => ({ workspace: null, openingCanvas: false, activeCanvasId: null, canvasDrafts: {}, open: false, run: null, log: [], toast: false, focusTick: 0 }));
 
 export function setCanvasDraft(explorationId: string, text: string) {
+  // Fix list 1.4: kept per session, active or not. Decision sessions never become the active canvas,
+  // so a check on the active id here dropped every keystroke in their chat.
   useAgent.setState((s) => {
-    if (s.activeCanvasId !== explorationId) return s;
     const canvasDrafts = { ...s.canvasDrafts };
     if (text) canvasDrafts[explorationId] = text;
     else delete canvasDrafts[explorationId];
@@ -181,7 +182,8 @@ export async function startRun(boardId: string, instruction: string, opts: { ref
           ]);
           patchRun({ status: 'ready', plan, runId: data.runId as string, ideasPending: hasIdeas, replyId });
           if (plan.clarify) useAgent.setState((s) => ({ clarified: { instruction: s.run!.instruction, question: plan.clarify!.question }, focusTick: s.focusTick + 1 }));
-          if (!agentVisible()) useAgent.setState({ toast: true });
+          // Fix list 1.5: only a plan waiting on Apply gets the toast. Answers and questions have nothing to review.
+          if (!agentVisible() && plan.steps.length && !plan.answer && !plan.clarify) useAgent.setState({ toast: true });
         } else if (event === 'idea') {
           useAgent.setState((s) => (s.run ? { run: { ...s.run, ideas: [...s.run.ideas, data.idea as AgentIdea] } } : {}));
         } else if (event === 'done') patchRun({ ideasPending: false });

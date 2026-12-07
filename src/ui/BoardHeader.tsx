@@ -1,7 +1,8 @@
-import { Link01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons';
+import { ArrowDown01Icon, Link01Icon, Settings01Icon, UserAdd01Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Popover } from '@base-ui/react/popover';
 import { useEffect, useRef, useState } from 'react';
+import type { Profile } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { board, refreshPresence } from '../lib/board.ts';
 import { NOTE_COLORS, NOTE_COLOR_NAMES, USER_COLORS, noteColorOf, openAsAnotherPerson, useProfile } from '../lib/profile.ts';
@@ -160,43 +161,72 @@ export function BoardTitle({ boardId }: { boardId: string }) {
 
 // ---------- People on the board (MP-2) ----------
 
-export function People() {
+type Participant = Pick<Profile, 'userId' | 'name' | 'color'>;
+
+export function ParticipantMenu({ onBoard }: { onBoard: boolean }) {
   const peers = useStore((s) => s.peers);
   const profile = useProfile((s) => s.profile)!;
   // One avatar per person even if they have two tabs open.
-  const seen = new Set<string>();
-  const others = peers.filter((p) => (seen.has(p.userId) || p.userId === profile.userId ? false : (seen.add(p.userId), true)));
-  // You are not listed: your name already sits in the profile menu beside this row.
-  const all = others;
-  if (!all.length) return null;
+  const participants: Participant[] = [profile];
+  const seen = new Set([profile.userId]);
+  for (const peer of onBoard ? peers : []) {
+    if (seen.has(peer.userId)) continue;
+    seen.add(peer.userId);
+    participants.push(peer);
+  }
+  const visible = participants.slice(0, 7);
+  const remaining = participants.length - visible.length;
+
   return (
-    <ul aria-label={`${all.length} other ${all.length === 1 ? 'person' : 'people'} on this board`} className="flex items-center -space-x-1.5">
-      {all.slice(0, 6).map((p) => (
-        <li key={p.userId}>
-          <Tooltip label={p.name}>
-            <span
-              tabIndex={0}
-              aria-label={p.name}
-              className="flex size-8 items-center justify-center rounded-full border-2 border-surface text-[12px] font-semibold text-white"
-              style={{ background: p.color }}
-            >
-              {initials(p.name)}
+    <Popover.Root>
+      <Popover.Trigger
+        aria-label={onBoard ? 'People on this board' : 'Your profile'}
+        className="group pressable flex h-8 shrink-0 items-center gap-1 rounded-[8px] pr-1.5 pl-1 text-ink-2 hover:not-active:bg-surface-2 hover:not-active:text-ink hover:not-active:shadow-(--key)"
+      >
+        <span aria-hidden className="isolate flex items-center -space-x-3.5">
+          {visible.map((person, index) => (
+            <span key={person.userId} className="relative rounded-full ring-1 ring-surface" style={{ zIndex: visible.length - index }}>
+              <ParticipantAvatar person={person} />
             </span>
-          </Tooltip>
-        </li>
-      ))}
-      {all.length > 6 && <li className="pl-3 text-[12px] text-ink-3">+{all.length - 6}</li>}
-    </ul>
+          ))}
+        </span>
+        {remaining > 0 && <span aria-hidden className="text-[12px] font-semibold">+{remaining}</span>}
+        <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden className="size-3.5 transition-transform duration-150 group-data-[popup-open]:rotate-180 motion-reduce:transition-none" strokeWidth={2} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="z-50" side="bottom" align="end" sideOffset={8} collisionPadding={12}>
+          <Popover.Popup className="popup w-[min(240px,calc(100vw-24px))] max-h-(--available-height) overflow-y-auto rounded-[14px] border border-line bg-surface p-3 text-ink shadow-raised outline-none">
+            <Popover.Title className="sr-only">{onBoard ? 'People on this board' : 'Your profile'}</Popover.Title>
+            <ul className="flex flex-col gap-2">
+              {participants.map((person) => (
+                <li key={person.userId} className="flex items-center gap-2">
+                  <ParticipantAvatar person={person} />
+                  <span className="min-w-0 flex-1 wrap-anywhere text-[13px] font-semibold">
+                    {person.name}{person.userId === profile.userId && ' (You)'}
+                  </span>
+                  {person.userId === profile.userId && <ProfileSettings />}
+                </li>
+              ))}
+            </ul>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
 
-const initials = (n: string) =>
-  n
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('');
+function ParticipantAvatar({ person }: { person: Participant }) {
+  const initial = [...person.name.trim()][0]?.toUpperCase();
+  return (
+    <span
+      aria-hidden
+      className="flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] leading-none font-medium text-white"
+      style={{ backgroundColor: person.color }}
+    >
+      {initial}
+    </span>
+  );
+}
 
 // ---------- Share link (MP-8) ----------
 
@@ -245,7 +275,7 @@ export function ConnectionState() {
 
 // ---------- Profile menu (Build PRD 4) ----------
 
-export function ProfileMenu() {
+function ProfileSettings() {
   const profile = useProfile((s) => s.profile)!;
   const patch = useProfile((s) => s.patch);
   const [name, setName] = useState(profile.name);
@@ -266,18 +296,13 @@ export function ProfileMenu() {
     <Popover.Root>
       <Popover.Trigger
         render={
-          <button
-            type="button"
-            aria-label={`Your profile: ${profile.name}`}
-            className="pressable key flex h-8 items-center gap-2 rounded-full border border-line bg-surface py-1 pr-3 pl-1 text-[13px] font-medium hover:border-line-strong"
-          />
+          <button type="button" aria-label="Profile settings" className="pressable key-quiet flex size-7 shrink-0 items-center justify-center rounded-sm text-ink-2 hover:bg-surface-2 hover:text-ink data-[popup-open]:bg-surface-2" />
         }
       >
-        <span aria-hidden className="size-6 rounded-full" style={{ background: profile.color }} />
-        <span className="max-w-[120px] truncate">{profile.name}</span>
+        <HugeiconsIcon icon={Settings01Icon} aria-hidden size={15} strokeWidth={1.75} />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner sideOffset={8} align="end">
+        <Popover.Positioner className="z-60" sideOffset={8} align="end">
           <Popover.Popup className="popup z-50 flex w-[300px] flex-col gap-4 rounded-[14px] border border-line bg-surface p-4 shadow-raised outline-none">
             <Popover.Title className="text-[14px] font-semibold">Your profile</Popover.Title>
             <label className="flex flex-col gap-1.5">

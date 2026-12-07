@@ -10,7 +10,7 @@ test('blank board adds general context and a meeting from the same field', async
   const setup = page.getByRole('region', { name: 'Board setup' });
   const context = setup.getByRole('region', { name: 'Context', exact: true });
   await expect(context).toBeInViewport();
-  await expect(context).toContainText('Add Notes, Links, and Text Files, or build out a board from Meeting Notes and Transcripts.');
+  await expect(context).toContainText('Add Notes, Links, Text Files, PDFs, screenshots and Meeting Notes and Transcripts.');
   await expect(context.getByText('Meeting Notes and Transcripts', { exact: true }).locator('svg')).toHaveCount(1);
   await context.getByRole('button', { name: 'Add context', exact: true }).click();
   const box = page.getByRole('textbox', { name: 'Add context' });
@@ -127,12 +127,15 @@ test('the first written note clears the blank-board context prompt', async ({ pa
   const editor = page.getByRole('textbox', { name: 'Sticky note text' });
   await editor.fill('Start with the onboarding critique.');
   await editor.press('Escape');
+  await expect(page.locator('.sticky-note')).toHaveAttribute('data-color', 'yellow');
+  await expect(page.locator('.sticky-note .paper')).toHaveCSS('background-color', 'rgb(255, 229, 176)');
   const paper = await page.locator('.sticky-note').getAttribute('data-color');
   await expect(page.getByRole('button', { name: 'Sticky note (S)', exact: true }).locator('svg path').first())
     .toHaveAttribute('fill', `var(--color-paper-${paper})`);
   await expect(context).toHaveCount(0);
   await expect(page.locator('#problem-field')).toBeVisible();
   await page.reload();
+  await expect(page.locator('.sticky-note')).toHaveAttribute('data-color', 'yellow');
   await expect(page.locator('#problem-field')).toBeVisible();
   await expect(context).toHaveCount(0);
 });
@@ -167,9 +170,21 @@ test('the selection toolbar locks and unlocks the same note', async ({ page }) =
   const lock = toolbar.getByRole('button', { name: 'Lock', exact: true });
   const unlock = toolbar.getByRole('button', { name: 'Unlock', exact: true });
   await lock.click();
+  // A reason is optional and shows when the lock in the note's corner is opened.
+  await page.getByRole('textbox', { name: 'Why (optional)' }).fill('Agreed in the Monday review.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Lock', exact: true }).click();
+  const note = page.locator('.sticky-note').filter({ hasText: 'Option A. Cut onboarding from six steps to three.' });
+  const corner = note.locator('.lock-corner');
+  await expect(corner).toBeVisible();
+  const box = (await corner.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height * 0.8);
+  await expect(page.getByRole('dialog').getByText('Agreed in the Monday review.', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await unlock.click();
+  await expect(corner).toHaveCount(0);
   await expect(lock).toBeEnabled();
   await lock.click();
+  await page.getByRole('textbox', { name: 'Why (optional)' }).press('Enter');
   await expect(unlock).toBeEnabled();
 });
 
@@ -268,4 +283,60 @@ test('on the board setup card one click in the Problem area starts typing, and s
   await page.keyboard.press('Escape');
   await page.mouse.click(box.x + 40, box.y - 20);
   await expect(field).toBeFocused();
+});
+
+test('a name that leads two notes shows as a person on every note that mentions it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Note Editor');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'More demo boards' }).click();
+  await page.getByRole('button', { name: 'Start a sample case' }).click();
+  await page.getByRole('button', { name: 'Fit to content' }).click();
+
+  const rewrite = async (from: string, to: string) => {
+    await page.getByText(from, { exact: true }).click();
+    const editor = page.getByRole('textbox', { name: 'Sticky note text' });
+    await editor.fill(to);
+    await editor.press('Escape');
+  };
+  const people = page.locator('.sticky-note .note-person');
+  await rewrite('Option A. Cut onboarding from six steps to three.', 'Nameer Khan: Share the Sarvam Cyber deck with the group.');
+  await expect(people).toHaveCount(0);
+  await rewrite('Option B. Add reminders and streaks to bring people back.', 'Nameer Khan: Post the invites in the channel.');
+  await expect(people).toHaveCount(2);
+  await expect(people.first()).toHaveText('Nameer Khan');
+  await expect(people.first()).toHaveCSS('font-weight', '500');
+  await expect(people.first().locator('svg')).toHaveCount(1);
+  await page.mouse.click(5, 700);
+  const person = page.locator('.sticky-note').filter({ has: page.locator('.note-person') }).first();
+  for (let i = 0; i < 7; i++) { const b = (await person.boundingBox())!; await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.keyboard.down('Control'); await page.mouse.wheel(0, -300); await page.keyboard.up('Control'); await page.waitForTimeout(150); }
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'test-results/key-people/board.png', clip: { x: 460, y: 210, width: 420, height: 200 } });
+  await rewrite('Nameer Khan: Post the invites in the channel.', 'Ask Nameer Khan about the invites.');
+  await expect(people).toHaveCount(0);
+});
+
+test('a name the shared context mentions often shows as a person on notes, a passing name does not', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Note Editor');
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page.getByRole('button', { name: 'More demo boards' }).click();
+  await page.getByRole('button', { name: 'Start a sample case' }).click();
+  await page.getByRole('button', { name: 'Fit to content' }).click();
+
+  await page.getByRole('button', { name: /^Context(?:,|$)/ }).click();
+  const box = page.getByRole('textbox', { name: 'Add context' });
+  await box.fill('Asha: The invite step loses people.\nRavi: Agreed.\nAsha: We test a shorter one next week.\nAsha will share the numbers.');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const question = page.getByRole('group', { name: 'Is this from a meeting?' });
+  if (await question.isVisible().catch(() => false)) await question.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(box).toHaveValue('');
+
+  await page.getByText('Option A. Cut onboarding from six steps to three.', { exact: true }).click();
+  const editor = page.getByRole('textbox', { name: 'Sticky note text' });
+  await editor.fill('Check with Asha and Ravi before we cut steps.');
+  await editor.press('Escape');
+  const people = page.locator('.sticky-note .note-person');
+  await expect(people).toHaveCount(1);
+  await expect(people).toHaveText('Asha');
 });

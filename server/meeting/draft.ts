@@ -7,6 +7,15 @@ import type { Segment } from './segment.ts';
 // Safety limits only (6 Dec: "I don't want anything to be dropped"). A normal meeting stays well
 // under them, and anything past them moves to moreTopics, which keeps every note.
 export const CAPS = { sections: 12, perSection: 20, total: 150, minNotes: 3, decisions: 10 };
+/** Private chat PRD 8.1 (7 Dec): a note is one short sticky-note line, about 12 words. */
+export const NOTE_MAX = 120;
+/** Cut a note that runs long at a word boundary, never mid-word. */
+export const shortNote = (text: string) => {
+  if (text.length <= NOTE_MAX) return text;
+  const cut = text.slice(0, NOTE_MAX + 1);
+  const space = cut.lastIndexOf(' ');
+  return (space > NOTE_MAX * 0.6 ? cut.slice(0, space) : text.slice(0, NOTE_MAX)).replace(/[,;:\s]+$/, '');
+};
 
 /** Locked decisions in force as the prompt named them: per-call id (D1) and the real id. */
 export type KnownDecision = { id: string; realId: string; text: string };
@@ -44,7 +53,7 @@ export class InvalidDraft extends Error {}
  * Steps 1 to 6 of section 7, in order. Throws InvalidDraft when fewer than 3 notes or no section
  * survive, so the caller can retry once with the reason appended.
  */
-export function checkDraft(d: MeetingDraftLooseT | MeetingDraft, segments: Segment[], known: KnownDecision[] = []): MeetingDraft {
+export function checkDraft(d: MeetingDraftLooseT | MeetingDraft, segments: Segment[], known: KnownDecision[] = [], minNotes: number = CAPS.minNotes): MeetingDraft {
   const ids = new Set(segments.map((s) => s.id));
   const seen: string[] = [];
   let sections = d.sections.map((s) => ({
@@ -54,7 +63,7 @@ export function checkDraft(d: MeetingDraftLooseT | MeetingDraft, segments: Segme
       .map((n) => ({ ...n, sourceIds: [...new Set(n.sourceIds.map((x) => x.trim().toUpperCase()))].filter((x) => ids.has(x)).slice(0, 3) }))
       .filter((n) => n.sourceIds.length > 0)
       // 2. Plain text. A "question" that is not phrased as one is a reported point: label it an idea.
-      .map((n) => ({ ...n, text: cleanText(n.text).slice(0, 220) }))
+      .map((n) => ({ ...n, text: shortNote(cleanText(n.text)) }))
       .map((n) => (n.kind === 'question' && !/[?？]/.test(n.text) ? { ...n, kind: 'idea' as const } : n))
       .filter((n) => n.text.length > 0)
       .map((n) => ({ text: n.text, kind: n.kind, sourceIds: n.sourceIds, ...filterConflict(n, known) })),
@@ -91,8 +100,8 @@ export function checkDraft(d: MeetingDraftLooseT | MeetingDraft, segments: Segme
     total--;
   }
   // 6. Too little left.
-  if (total < CAPS.minNotes || sections.length < 1)
-    throw new InvalidDraft(`Only ${total} usable notes were left after checking source ids and duplicates. Return at least ${CAPS.minNotes} notes, each with sourceIds that appear in the meeting.`);
+  if (total < minNotes || sections.length < 1)
+    throw new InvalidDraft(`Only ${total} usable notes were left after checking source ids and duplicates. Return at least ${minNotes} notes, each with sourceIds that appear in the meeting.`);
   const title = cleanText(d.title).slice(0, 60);
   const { decisions, extra } = checkDecisions(d, sections, ids, known);
   // Agreements past the decision cap stay in the draft as notes to choose from.
@@ -159,7 +168,7 @@ function checkTopics(raw: DraftTopic[], ids: Set<string>, already: string[]): Dr
     if (!title) continue;
     let topic = out.find((o) => norm(o.title) === norm(title));
     for (const n of t.notes ?? []) {
-      const text = cleanText(n.text ?? '').slice(0, 220);
+      const text = shortNote(cleanText(n.text ?? ''));
       const sourceIds = realIds(n.sourceIds, ids, 3);
       if (!text || !sourceIds.length || seen.includes(norm(text))) continue;
       seen.push(norm(text));

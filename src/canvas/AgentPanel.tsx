@@ -7,7 +7,7 @@ import type { Card, Exploration } from '../../shared/types.ts';
 import { countsLine, isOn, tickKey } from '../lib/agent-apply.ts';
 import { applyRun, cancelRun, discardRun, openAgent, setEdit, setTick, startRun, undoApplied, useAgent, type AgentRun } from '../lib/agent.ts';
 import { api } from '../lib/api.ts';
-import { refreshSessions, usePrivateSessions, useSessionCards } from '../lib/sessions.ts';
+import { refreshSessions, setSessionName, usePrivateSessions, useSessionCards } from '../lib/sessions.ts';
 import { useConversation } from '../lib/conversation.ts';
 import { useProfile } from '../lib/profile.ts';
 import { go } from '../lib/router.ts';
@@ -66,6 +66,7 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
         if (!live || active.workspace !== workspace || (active.activeCanvasId && active.activeCanvasId !== conversationId)) return;
         if (result.boardId === boardId && result.status === 'open' && !result.readOnly) {
           setEx(result);
+          setSessionName(result.id, result.name);
           useAgent.setState({ activeCanvasId: result.id });
         } else setLoadError('This conversation is no longer open.');
       })
@@ -92,6 +93,7 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
     const result = await api.exploration(explorationId);
     if (useAgent.getState().workspace !== workspace) throw new Error('The board changed.');
     useAgent.setState({ activeCanvasId: result.id });
+    setSessionName(result.id, result.name);
     setEx(result);
     setLoadError('');
     void refreshSessions(boardId);
@@ -116,7 +118,7 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
         busy={openingCanvas || transcript.busy || currentRun?.status === 'running'}
         run={currentRun}
         runReply={currentRun && <RunArea boardId={boardId} run={currentRun} />}
-        header={current?.kind === 'explore' && <SelectedCardsBar cards={current.snapshot.reservedNoteIds ? sessionCards : null} />}
+        header={current?.kind === 'explore' && <SelectedCardsBar explorationId={current.id} cards={current.snapshot.reservedNoteIds ? sessionCards : null} />}
         intro={(
           <div>
             {selectedNotes.length > 0 && <SelectedNotePreview notes={selectedNotes} />}
@@ -415,7 +417,7 @@ function PlanPreview({ boardId, run, plan }: { boardId: string; run: AgentRun; p
           </p>
         )}
         <details className="group mt-2">
-          <summary className="pressable key-quiet flex min-h-8 w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-[12px] font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
+          <summary className="pressable flex min-h-8 w-fit cursor-pointer list-none items-center gap-1 rounded-sm text-[12px] font-medium text-ink-2 hover:text-ink [&::-webkit-details-marker]:hidden">
             <HugeiconsIcon icon={ArrowRight01Icon} aria-hidden size={14} className="transition-transform group-open:rotate-90 motion-reduce:transition-none" />
             Plan details
           </summary>
@@ -575,7 +577,9 @@ function IdeaPicker({ run, target }: { run: AgentRun; target: string }) {
 // ---------- "The agent's plan is ready" toast (PRD 9, panel closed mid-run) ----------
 
 function AgentToast() {
-  const toast = useAgent((s) => s.toast);
+  const run = useAgent((s) => s.run);
+  // Fix list 1.5: never shown without a plan to review. Applied, discarded or replaced runs clear it.
+  const toast = useAgent((s) => s.toast) && run?.status === 'ready' && Boolean(run.plan?.steps.length) && !run.plan?.answer && !run.plan?.clarify;
   // Sits on the canvas, clear of the sidebar (56 px rail, plus the 300 px panel when open).
   const sidebarOpen = useStore((s) => s.dockOpen);
   if (!toast) return null;
@@ -583,7 +587,14 @@ function AgentToast() {
     <div role="status" style={{ left: sidebarOpen ? 377 : 77 }} className="fixed bottom-[88px] z-30 flex items-center gap-3 rounded-[13px] border border-line bg-ink py-1.5 pr-1.5 pl-3 text-[13px] text-white shadow-raised">
       <HugeiconsIcon icon={MagicWand01Icon} aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-white/80" />
       The agent's plan is ready
-      <button type="button" onClick={openAgent} className="pressable key-dark h-7 rounded-[7px] bg-white/15 px-2.5 font-medium hover:bg-white/25">
+      <button
+        type="button"
+        onClick={() => {
+          // Review opens the conversation the plan belongs to.
+          if (run?.explorationId) useAgent.setState({ activeCanvasId: run.explorationId });
+          openAgent();
+        }}
+        className="pressable key-dark h-7 rounded-[7px] bg-white/15 px-2.5 font-medium hover:bg-white/25">
         Review
       </button>
       <button

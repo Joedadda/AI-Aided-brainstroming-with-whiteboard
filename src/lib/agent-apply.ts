@@ -1,7 +1,7 @@
 import * as Y from 'yjs';
 import type { AgentIdea, AgentPlan, PlanStep } from '../../shared/agent-schema.ts';
 import { readDecisions, reopenDecisionIn, writeDecision, type DecisionActor } from '../../shared/decision-schema.ts';
-import { GROUP_GAP, KIND_COLOR, SECTION_GAP, SECTIONS_PER_ROW, boundsOf, colsFor, sectionSize, type Rect } from '../../shared/session-layout.ts';
+import { GROUP_GAP, KIND_COLOR, SECTION_GAP, SECTIONS_PER_ROW, batchCols, boundsOf, sectionSize, type Rect } from '../../shared/session-layout.ts';
 import type { Card } from '../../shared/types.ts';
 import { NOTE_GAP, SECTION_HEAD, SECTION_PAD, STICKY, applyTextDiff, membersOf, parts, readBoard, writeNote, writeSection } from '../../shared/ydoc.ts';
 
@@ -130,17 +130,19 @@ export function applyPlan(doc: Y.Doc, plan: AgentPlan, choices: Choices, actor: 
   // ---- layout: new sections ----
   const movingIds = new Set([...ok]);
   const obstacles: Rect[] = [...b.notes.filter((n) => !movingIds.has(n.id)), ...b.sections].map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h }));
-  const sized = toCreate.map((s) => ({ s, ...sectionSize(items.get(s.ref)?.length ?? 0) }));
+  const newCols = batchCols(toCreate.map((s) => items.get(s.ref)?.length ?? 0));
+  const sized = toCreate.map((s) => ({ s, ...sectionSize(items.get(s.ref)?.length ?? 0, newCols) }));
   // Relative rows of up to 4 sections.
   const rel: { ref: string; x: number; y: number; w: number; h: number }[] = [];
   let rowY = 0;
   for (let i = 0; i < sized.length; i += SECTIONS_PER_ROW) {
     let x = 0;
-    let rowH = 0;
-    for (const z of sized.slice(i, i + SECTIONS_PER_ROW)) {
-      rel.push({ ref: z.s.ref, x, y: rowY, w: z.w, h: z.h });
+    const row = sized.slice(i, i + SECTIONS_PER_ROW);
+    // Sections side by side share the tallest one's height (user, 7 Dec), kept as minH.
+    const rowH = Math.max(...row.map((z) => z.h));
+    for (const z of row) {
+      rel.push({ ref: z.s.ref, x, y: rowY, w: z.w, h: rowH });
       x += z.w + SECTION_GAP;
-      rowH = Math.max(rowH, z.h);
     }
     rowY += rowH + SECTION_GAP;
   }
@@ -166,7 +168,7 @@ export function applyPlan(doc: Y.Doc, plan: AgentPlan, choices: Choices, actor: 
     const id = uid();
     const rect = { id, x: Math.round(origin.x + r.x), y: Math.round(origin.y + r.y), w: r.w, h: r.h };
     const title = (edits[tickKey.section(s.ref)] ?? s.title).trim().slice(0, 40) || 'Untitled section';
-    writeSection(doc, { id, title, titleSource: 'ai', x: rect.x, y: rect.y, w: rect.w, h: rect.h, createdBy: actor.id });
+    writeSection(doc, { id, title, titleSource: 'ai', x: rect.x, y: rect.y, w: rect.w, h: rect.h, minH: rect.h, createdBy: actor.id });
     placedSections.set(s.ref, rect);
     res.sections++;
     res.ids.push(id);
@@ -209,7 +211,7 @@ export function applyPlan(doc: Y.Doc, plan: AgentPlan, choices: Choices, actor: 
 
   for (const [ref, rect] of placedSections) {
     const list = items.get(ref) ?? [];
-    const cols = colsFor(list.length);
+    const cols = newCols;
     list.forEach((it, j) =>
       writeItem(it, rect.x + SECTION_PAD + (j % cols) * (STICKY + NOTE_GAP), rect.y + SECTION_HEAD + Math.floor(j / cols) * (STICKY + NOTE_GAP), rect.id),
     );

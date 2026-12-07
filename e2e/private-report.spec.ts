@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { clickExposedBoard } from './board-helpers.ts';
 
 const selectedNote = 'Option A. Cut onboarding from six steps to three.';
 const decision = 'Test the shorter onboarding before committing to it.';
@@ -47,8 +48,10 @@ test('the first approved report names an untitled board', async ({ page }) => {
   const title = page.getByRole('textbox', { name: 'Board title' });
   await expect(title).toBeEmpty();
   const note = 'Where should the onboarding flow offer a skip link?';
+  await page.getByRole('button', { name: 'Fold the sidebar' }).click();
+  await expect(page.locator('#board-panel')).toBeHidden();
   await page.getByRole('button', { name: 'Sticky note (S)', exact: true }).click();
-  await page.locator('.react-flow__pane').click({ position: { x: 120, y: 120 } });
+  await clickExposedBoard(page, 120, 120);
   const editor = page.getByRole('textbox', { name: 'Sticky note text' });
   await editor.fill(note);
   await editor.press('Escape');
@@ -76,9 +79,17 @@ test('report decision sessions stay private to their owner', async ({ page, brow
   await expect(reports.first()).toBeVisible();
   const reportTitle = (await reports.first().getAttribute('aria-label'))!.replace('Select report ', '');
   await reports.first().check();
-  await page.getByRole('button', { name: 'Talk it through' }).click();
+  await page.getByRole('button', { name: 'Start a decision chat' }).click();
   const evidence = page.getByRole('region', { name: 'What the AI was given' });
   await expect(evidence.getByText(reportTitle, { exact: true })).toBeVisible();
+  // Fix list 1.4: the decision chat takes typing and sends.
+  const box = page.getByRole('textbox', { name: 'Message the Agent' });
+  await box.click();
+  await page.keyboard.type('Which option is safer?');
+  await expect(box).toHaveValue('Which option is safer?');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('log').getByRole('article', { name: 'Agent' }).last()).toBeVisible();
+  await expect(box).toHaveValue('');
   await expect(page.getByTestId('selected-cards-bar')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Draft decision' })).toBeVisible();
   const sessionUrl = page.url();
@@ -157,16 +168,34 @@ test('a typed question from the sparkle popover continues in the Agent sidebar',
   await expect(page.getByText('Working on: 2 selected notes')).toBeVisible();
   await expect(page.getByRole('log').getByText(/The strongest objections:/)).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Message the Agent' })).toBeFocused();
-  await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
+  await clickExposedBoard(page, 8, 8);
   await expect(preview).toHaveCount(0);
   await expect(page.getByText('Working on: the whole board')).toBeVisible();
+});
+
+test('an edited draft becomes stale when the conversation continues', async ({ page }) => {
+  await openCase(page);
+  await selectNote(page);
+  await page.getByRole('button', { name: 'Explore privately', exact: true }).click();
+  await discussObjections(page);
+  await send(page, 'Make a report.');
+  const draft = page.getByRole('dialog',{name:'Draft report'});
+  await draft.getByRole('textbox',{name:'Report title'}).fill('First discussion');
+  await expect(draft.getByText(/Changes saved/)).toBeVisible();
+  await draft.getByRole('button',{name:'Keep exploring'}).click();
+  await send(page,'What else should we investigate?');
+  const make=page.getByRole('button',{name:'Make report',exact:true});
+  await expect(make).toBeEnabled();
+  const regeneration=page.waitForResponse(r=>r.request().method()==='POST' && /\/api\/explorations\/[^/]+\/report$/.test(r.url()));
+  await make.click();
+  expect((await regeneration).ok()).toBeTruthy();
 });
 
 test('a typed request opens a private, compact report and the decision survives saving and sharing', async ({ page, browser }) => {
   await openCase(page);
   const boardUrl = page.url();
   await selectNote(page);
-  await page.getByRole('button', { name: 'Explore privately' }).click();
+  await page.getByRole('button', { name: 'Explore privately', exact: true }).click();
   await discussObjections(page);
 
   await send(page, 'Sounds good. Can you make a report?');
@@ -206,7 +235,8 @@ test('a typed request opens a private, compact report and the decision survives 
     await expect(decisionField).toHaveValue(decision);
 
     await draft.getByRole('button', { name: 'Approve and share' }).click();
-    const sharedReport = observer.getByRole('button', { name: /1 note .*exploration so far/ });
+    // Fix list 1.3: a report opens from its Open report action, not a click anywhere on the card.
+    const sharedReport = observer.getByRole('button', { name: /^Open report .*exploration so far/ });
     await expect(sharedReport).toBeVisible();
     await sharedReport.click();
     await expect(observer.getByRole('region', { name: 'Decision', exact: true })).toContainText(decision);

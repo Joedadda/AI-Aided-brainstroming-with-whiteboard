@@ -6,6 +6,7 @@ export const MODELS = {
   deepseek: 'deepseekv4.1-flash-1017', // DeepSeek V4.1 Flash 1017, Standard endpoint (not -interactive)
 } as const;
 
+export const VISION = {gemma4:true,'glm5.3-flash':true,'deepseekv4.1-flash-1017':false} as const;
 export type ModelId = (typeof MODELS)[keyof typeof MODELS];
 
 /** What a task wants. Each model maps it to the setting it actually supports (below). */
@@ -40,11 +41,17 @@ export interface TaskConfig {
 // on top of the short answer; they stay low enough that reasoning cannot run away.
 export const TASKS = {
   title: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 500 },
+  // Named sessions (7 Dec): a short label for a private session, once, after its first reply.
+  sessionName: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 500 },
+  // Selected cards summary (7 Dec): one or two sentences on the cards a private session was given.
+  cardsSummary: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 600, temperature: 0.2 },
   largeIdea: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 600 },
   linkSummary: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 700 },
   textCondense: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 700 },
   // Is pasted text from a meeting? (6 Dec) Only asked when the rules in shared/context-kind.ts cannot tell.
   contextKind: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 300, temperature: 0 },
+  // Key people (7 Dec): the people a shared meeting record or write-up names. Code counts the mentions.
+  keyPeople: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 800, temperature: 0 },
   suggestions: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 900 },
   explain: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 700 },
   // 24 Nov, after the five-prompt comparison (docs/model-comparison.md): DeepSeek kept citations
@@ -62,7 +69,7 @@ export const TASKS = {
   // Whiteboard agent (Whiteboard_Agent_PRD 6.2). The plan is one structured call; ideas are 3 parallel calls.
   agentPlan: { primary: MODELS.deepseek, fallback: MODELS.glm, reasoning: 'off', maxTokens: 3500, temperature: 0.2 },
   agentIdeas: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'low', maxTokens: 600 },
-  imageParse: { primary: MODELS.gemma, fallback: MODELS.glm, reasoning: 'off', maxTokens: 400 }, // later
+  imageParse: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 1600 },
 } satisfies Record<string, TaskConfig>;
 
 export type Task = keyof typeof TASKS;

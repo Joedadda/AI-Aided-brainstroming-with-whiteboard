@@ -1,6 +1,6 @@
 # PRD: Private chat context, selection and locked decisions
 
-Status: ready to build. Written 6 Dec 2026, after a usability test with an outside tester.
+Status: features A to D built and tested on 6 Dec 2026 (see `PROGRESS.md`, "Private chat context and selection"). The three optional items in section 8 are still pending. Written 6 Dec 2026, after a usability test with an outside tester.
 Read first: `PROGRESS.md`, then `Build_PRD-1.md`, then `project_context.md`. Rules in `CLAUDE.md` apply (update `PROGRESS.md` at the end of every turn, plain dry copy, no em dashes, no emojis, headless Playwright with real pointer events).
 Visual design: use the installed design skills and `DESIGN.md`. This document says what to build and how it behaves, not how it looks.
 

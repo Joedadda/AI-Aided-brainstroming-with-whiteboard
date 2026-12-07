@@ -52,6 +52,18 @@
   --color-paper-pink-ink: #2b3587;
   --color-paper-blue-ink: #00528c;
   --color-paper-green-ink: #256533;
+  /* Lock corner on a locked note: a clean, deeper shade of each paper, with an icon colour that
+     keeps at least 5.5:1 against it (WCAG 1.4.11 asks 3:1 for icons). User request, 7 Dec. */
+  --color-paper-white-corner: #d1d5db;
+  --color-paper-yellow-corner: #f9b93a;
+  --color-paper-pink-corner: #8f9bf5;
+  --color-paper-blue-corner: #5cb4f5;
+  --color-paper-green-corner: #6fc685;
+  --color-paper-white-corner-ink: #131927;
+  --color-paper-yellow-corner-ink: #4a3100;
+  --color-paper-pink-corner-ink: #182060;
+  --color-paper-blue-corner-ink: #002d4f;
+  --color-paper-green-corner-ink: #143d1e;
   --color-dots: #d2d5db;
 
   --radius-sm: 6px;
@@ -138,6 +150,8 @@ body {
   shadows, no hard lips or rings. At rest a faint shade sits inside the bottom edge; pressed, it
   moves to the top edge and the drop shadow goes, so the button sits below the surface.
   Only for buttons that do or open something. Not for headings, labels or renaming.
+  Nothing that does not look like a button gets a key, including on hover (user, 7 Dec): menu and
+  list rows, text links, disclosure and accordion toggles change fill or text colour only.
     key         light or bordered buttons
     key-primary for black action buttons
     key-tint    on a coloured fill (note and profile colours, "From meeting")
@@ -527,7 +541,7 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
 }
 
 /*
-  Plain notes use a white card shell. Optional paper colors keep the square sticky surface.
+  White notes use a white card shell. Colored paper keeps the square sticky surface.
 */
 .sticky-note {
   position: relative;
@@ -558,11 +572,11 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-:is(.sticky-note, .swatch)[data-color='white'] { --paper: var(--color-paper-white); --paper-ink: var(--color-ink-3); }
-:is(.sticky-note, .swatch)[data-color='yellow'] { --paper: var(--color-paper-yellow); --paper-ink: var(--color-paper-yellow-ink); }
-:is(.sticky-note, .swatch)[data-color='pink'] { --paper: var(--color-paper-pink); --paper-ink: var(--color-paper-pink-ink); }
-:is(.sticky-note, .swatch)[data-color='blue'] { --paper: var(--color-paper-blue); --paper-ink: var(--color-paper-blue-ink); }
-:is(.sticky-note, .swatch)[data-color='green'] { --paper: var(--color-paper-green); --paper-ink: var(--color-paper-green-ink); }
+:is(.sticky-note, .swatch)[data-color='white'] { --paper: var(--color-paper-white); --paper-ink: var(--color-ink-3); --corner: var(--color-paper-white-corner); --corner-ink: var(--color-paper-white-corner-ink); }
+:is(.sticky-note, .swatch)[data-color='yellow'] { --paper: var(--color-paper-yellow); --paper-ink: var(--color-paper-yellow-ink); --corner: var(--color-paper-yellow-corner); --corner-ink: var(--color-paper-yellow-corner-ink); }
+:is(.sticky-note, .swatch)[data-color='pink'] { --paper: var(--color-paper-pink); --paper-ink: var(--color-paper-pink-ink); --corner: var(--color-paper-pink-corner); --corner-ink: var(--color-paper-pink-corner-ink); }
+:is(.sticky-note, .swatch)[data-color='blue'] { --paper: var(--color-paper-blue); --paper-ink: var(--color-paper-blue-ink); --corner: var(--color-paper-blue-corner); --corner-ink: var(--color-paper-blue-corner-ink); }
+:is(.sticky-note, .swatch)[data-color='green'] { --paper: var(--color-paper-green); --paper-ink: var(--color-paper-green-ink); --corner: var(--color-paper-green-corner); --corner-ink: var(--color-paper-green-corner-ink); }
 
 .sticky-note[data-color='white'] .paper {
   border-color: var(--color-line-strong);
@@ -571,6 +585,40 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
 }
 
 .note-ink { color: var(--paper-ink, var(--color-ink-3)); }
+/* A key person named on a note: medium weight, the note's ink, a person icon (user request, 7 Dec). */
+.note-person { font-weight: 500; white-space: nowrap; }
+.note-person-icon {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.2em;
+  vertical-align: -0.12em;
+}
+
+/*
+  A locked note: the lock sits in a folded corner, a deeper shade of the note's own colour
+  (user request, 7 Dec). The whole triangle is the button that opens the decision.
+*/
+.lock-corner {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 0 9px 9px 0;
+  background: var(--corner);
+  color: var(--corner-ink);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  border-bottom-right-radius: inherit;
+  cursor: pointer;
+  transition: filter 150ms var(--ease-out);
+}
+.lock-corner:hover { filter: brightness(0.95); }
+/* Keep the byline clear of the corner. */
+.paper.is-locked > :nth-last-child(2) { padding-right: 40px; }
 
 /* Picked up: a deeper shadow, no size change (user decision, 24 Nov). */
 .react-flow__node.dragging .sticky-note .paper {
@@ -723,7 +771,35 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
   }
 }
 
-/* Match the dock and expanded chat in the same transition. The live board only lays out once. */
+/* Keep these controls clear of the overlay without shifting the board or its viewport. */
+.react-flow__panel.bottom.center.board-tools {
+  left: max(50%, calc(var(--board-sidebar-inset, 0px) + 112px));
+}
+.react-flow__panel.top.center.board-first-use {
+  --hint-width: min(640px, calc(100% - var(--board-sidebar-inset, 0px) - 40px));
+  left: max(50%, calc(var(--board-sidebar-inset, 0px) + 20px + var(--hint-width) / 2));
+  width: var(--hint-width);
+  pointer-events: none;
+}
+.board-first-use button {
+  pointer-events: auto;
+}
+/* Toasts start 20px right of the open sidebar, and wrap inside the board area that is still visible. */
+.react-flow__panel.bottom.left.board-toasts {
+  margin-left: calc(var(--board-sidebar-inset, 0px) + 20px);
+  max-width: calc(100% - var(--board-sidebar-inset, 0px) - 40px);
+}
+.board-toasts > * {
+  max-width: 100%;
+}
+.board-toasts > * > * {
+  max-width: min(640px, 100%);
+}
+
+/* Match the sidebar overlay and expanded chat in the same transition. */
+:root {
+  --sidebar-motion-duration: 300ms;
+}
 :root[data-sidebar-transition] :is(.sidebar-panel, .agent-expanded-panel) {
   view-transition-name: sidebar-panel;
 }
@@ -733,7 +809,7 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
 
 ::view-transition-group(root),
 ::view-transition-group(sidebar-panel) {
-  animation-duration: 240ms;
+  animation-duration: var(--sidebar-motion-duration);
   animation-timing-function: var(--ease-out);
 }
 
@@ -747,20 +823,24 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
   object-position: left top;
 }
 ::view-transition-new(sidebar-panel):only-child {
-  animation: sidebar-reveal 240ms var(--ease-out) both;
+  animation: sidebar-reveal var(--sidebar-motion-duration) var(--ease-out) both;
 }
 ::view-transition-old(sidebar-panel):only-child {
-  animation: sidebar-reveal 200ms var(--ease-out) both reverse;
+  animation: sidebar-conceal var(--sidebar-motion-duration) var(--ease-out) both;
 }
 @keyframes sidebar-reveal {
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0); }
 }
+@keyframes sidebar-conceal {
+  from { clip-path: inset(0); opacity: 1; }
+  to { clip-path: inset(0 100% 0 0); opacity: 0; }
+}
 
 /* A short entrance also covers programmatic opens and browsers without view transitions. */
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-keys], [data-sidebar-transition]) :is(.sidebar-panel:not([hidden]), .sidebar-handoff > .agent-expanded-panel) {
-    transition: opacity 220ms var(--ease-out), translate 220ms var(--ease-out);
+    transition: opacity var(--sidebar-motion-duration) var(--ease-out), translate var(--sidebar-motion-duration) var(--ease-out);
     @starting-style {
       opacity: 0;
       translate: -8px 0;

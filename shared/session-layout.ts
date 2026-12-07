@@ -20,6 +20,15 @@ export function colsFor(n: number) {
   if (n <= 4) return COLS;
   return Math.min(MAX_COLS, Math.max(COLS, Math.ceil(Math.sqrt(n * 1.5))));
 }
+/**
+ * Sections the AI makes in one go share one column count (user, 7 Dec: one long narrow section
+ * crowded its header and looked out of place next to the others). Three columns at least, so the
+ * title, lock and Explore privately fit; wide enough for the biggest section, up to MAX_COLS.
+ */
+export const BATCH_MIN_COLS = 3;
+export function batchCols(counts: number[]) {
+  return Math.min(MAX_COLS, Math.max(BATCH_MIN_COLS, colsFor(Math.max(0, ...counts))));
+}
 export const SECTION_GAP = 80;
 export const SECTIONS_PER_ROW = 4;
 /** Space between existing content and the new group. */
@@ -42,11 +51,11 @@ export interface LayoutInput {
 
 export interface LaidSection extends Rect {
   title: string;
+  minH: number;
   notes: { text: string; kind: NoteKind; sourceIds: string[]; color: StickyColor; x: number; y: number }[];
 }
 
-export function sectionSize(n: number) {
-  const cols = colsFor(n);
+export function sectionSize(n: number, cols = colsFor(n)) {
   const rows = Math.ceil(Math.max(n, 1) / cols);
   return { w: SECTION_PAD * 2 + cols * STICKY + (cols - 1) * NOTE_GAP, h: SECTION_HEAD + rows * STICKY + (rows - 1) * NOTE_GAP + SECTION_PAD };
 }
@@ -62,18 +71,20 @@ export function layoutSessionDraft(input: LayoutInput): { sections: LaidSection[
   // Relative layout first: columns of sections, wrapping after SECTIONS_PER_ROW.
   const rel: LaidSection[] = [];
   let rowY = 0;
+  const cols = batchCols(input.sections.map((s) => s.notes.length));
   for (let i = 0; i < input.sections.length; i += SECTIONS_PER_ROW) {
     const row = input.sections.slice(i, i + SECTIONS_PER_ROW);
+    // Sections side by side share the tallest one's height, kept as minH so the board layout holds it.
+    const rowH = Math.max(...row.map((s) => sectionSize(s.notes.length, cols).h));
     let x = 0;
-    let rowH = 0;
     for (const s of row) {
-      const size = sectionSize(s.notes.length);
-      const cols = colsFor(s.notes.length);
+      const size = { ...sectionSize(s.notes.length, cols), h: rowH };
       rel.push({
         title: s.title,
         x,
         y: rowY,
         ...size,
+        minH: rowH,
         notes: s.notes.map((n, j) => ({
           ...n,
           color: KIND_COLOR[n.kind],
@@ -82,7 +93,6 @@ export function layoutSessionDraft(input: LayoutInput): { sections: LaidSection[
         })),
       });
       x += size.w + SECTION_GAP;
-      rowH = Math.max(rowH, size.h);
     }
     rowY += rowH + SECTION_GAP;
   }

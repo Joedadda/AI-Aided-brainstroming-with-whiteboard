@@ -8,6 +8,7 @@ import { go } from '../lib/router.ts';
 import { Badge } from '../ui/Badge.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Popover } from '@base-ui/react/popover';
+import { forgetBoardView } from '../lib/board-view.ts';
 
 /** Start screen: create a blank board or open a fresh copy of a Split Buddy example. */
 export function Home() {
@@ -98,7 +99,7 @@ export function Home() {
                     e.preventDefault();
                     go({ name: 'board', boardId: r.id });
                   }}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-4 py-3 ps-4 text-[14px]"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-4 py-3 ps-4 pe-3 text-[14px]"
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-medium">{r.title || 'Untitled board'}</span>
@@ -106,7 +107,7 @@ export function Home() {
                     {r.kind === 'mid' && <Badge tone="draft">Mid-session example</Badge>}
                     {r.kind === 'case' && <Badge>Fresh case</Badge>}
                   </span>
-                  <span className="shrink-0 text-[12px] text-ink-3">{new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+                  <span className="shrink-0 text-[12px] whitespace-nowrap text-ink-3">{new Date(r.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
                 </a>
                 <DeleteBoard id={r.id} title={r.title || 'Untitled board'} isOwner={owned[r.id] === true} />
               </li>
@@ -140,6 +141,7 @@ function DeleteBoard({ id, title, isOwner }: { id: string; title: string; isOwne
         }
       }
       forget(id);
+      forgetBoardView(id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not delete the board.');
       setBusy(false);
@@ -153,7 +155,6 @@ function DeleteBoard({ id, title, isOwner }: { id: string; title: string; isOwne
           <button
             type="button"
             aria-label={`${isOwner ? 'Delete' : 'Remove'} ${title}`}
-            title={isOwner ? 'Delete board' : 'Remove from list'}
             className="pressable flex w-11 shrink-0 cursor-pointer items-center justify-center text-ink-3 hover:bg-danger-bg hover:text-danger active:bg-danger-bg active:text-[color-mix(in_oklab,var(--color-danger)_65%,white)] data-[popup-open]:bg-danger-bg data-[popup-open]:text-[color-mix(in_oklab,var(--color-danger)_65%,white)]"
           />
         }

@@ -25,7 +25,7 @@ export function openAsAnotherPerson() {
 
 interface ProfileState {
   profile: Profile | null;
-  /** Optional paper choice for this person's new notes. Null uses the white shell. */
+  /** Optional paper choice for this person's new notes. Null uses yellow paper. */
   noteColor: StickyColor | null;
   setNoteColor: (c: StickyColor | null) => void;
   /** Boards this browser has opened, newest first, for the start screen. */
@@ -67,7 +67,7 @@ export const NOTE_COLOR_NAMES: Record<StickyColor, string> = {
 
 /** The colour a new note from this person gets. */
 export function noteColorOf(s: Pick<ProfileState, 'noteColor'>): StickyColor {
-  return s.noteColor ?? 'white';
+  return s.noteColor ?? 'yellow';
 }
 export const myNoteColor = () => noteColorOf(useProfile.getState());
 

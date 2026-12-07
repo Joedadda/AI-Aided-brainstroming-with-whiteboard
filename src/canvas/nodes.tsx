@@ -1,24 +1,27 @@
 import { Popover } from '@base-ui/react/popover';
-import { DashboardSquare01Icon, File02Icon, Layout01Icon, Note01Icon } from '@hugeicons/core-free-icons';
+import { DashboardSquare01Icon, File02Icon, Layout01Icon, Note01Icon, UserIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { NodeResizer, type Node, type NodeProps } from '@xyflow/react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import * as Y from 'yjs';
 import { coverOf } from '../../shared/decision-schema.ts';
 import { MIN_SECTION_H, MIN_SECTION_W } from '../../shared/board-layout.ts';
 import type { Passage } from '../../shared/meeting-schema.ts';
 import { meetingSourcePreview } from '../../shared/meeting-source-preview.ts';
+import { splitMentions } from '../../shared/key-people.ts';
 import { continueList } from '../../shared/note-list.ts';
 import { NOTE_SOURCE_LABEL, type Card, type Section } from '../../shared/types.ts';
 import { STICKY } from '../../shared/ydoc.ts';
 import { board } from '../lib/board.ts';
 import { checkLargeIdea, acceptLargeIdea } from '../lib/features.ts';
+import { useKeyPeopleForms } from '../lib/key-people.ts';
 import { openPrivateCanvas, useCanvasLaunchBusy } from '../lib/private-canvas.ts';
 import { useProfile } from '../lib/profile.ts';
 import { go } from '../lib/router.ts';
 import { api } from '../lib/api.ts';
 import { refreshSessions } from '../lib/sessions.ts';
-import { DecisionCard } from '../screens/DecisionCard.tsx';
+import { DecisionCard, ListByline } from '../screens/DecisionCard.tsx';
 import { useStore } from '../store.ts';
 import { Badge } from '../ui/Badge.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -34,8 +37,11 @@ export function LockIcon({ className = 'size-3.5' }: { className?: string }) {
 
 // ---------- Sticky ----------
 
+// Fix list 3.6: say who can read the session, and what others see.
 const reservedLabel = (card: Card, me: string | undefined) =>
-  card.reservedBy === me ? 'You are exploring this in a private session' : `${card.reservedByName ?? 'Someone'} is exploring this in a private session`;
+  card.reservedBy === me
+    ? 'You are exploring this in a private session. Only you can read it. Others only see that a session exists.'
+    : `${card.reservedByName ?? 'Someone'} is exploring this in a private session. Only they can read it.`;
 
 export type StickyNodeData = { card: Card };
 export type StickyNodeType = Node<StickyNodeData, 'sticky'>;
@@ -131,10 +137,9 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
           {selectedBy.map((p) => p.name).join(', ')}
         </span>
       )}
-      <div className="paper" style={{ ...(ring ? { outline: `2px solid ${ring}`, outlineOffset: 3 } : {}), paddingTop: card.reservedBy || lockedBy ? 6 : undefined }}>
-        {(card.reservedBy || lockedBy) && (
+      <div className={cx('paper', lockedBy && 'is-locked')} style={{ ...(ring ? { outline: `2px solid ${ring}`, outlineOffset: 3 } : {}), paddingTop: card.reservedBy ? 6 : undefined }}>
+        {card.reservedBy && (
           <div className="relative z-10 flex items-center gap-1.5">
-            {lockedBy && <span className="nodrag"><LockedPill d={lockedBy} iconOnly /></span>}
             {card.reservedBy && (
               <span role="img" aria-label={reservedLabel(card, me)} title={reservedLabel(card, me)} className="note-ink flex size-5 items-center justify-center">
                 <LockIcon className="size-3.5" />
@@ -177,9 +182,9 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
                     const next = continueList(el.value, el.selectionStart, el.selectionEnd);
                     if (!next) return; // plain text: the browser inserts the new line
                     e.preventDefault();
-                    setDraft(next.value);
+                    flushSync(() => setDraft(next.value));
                     board.setText(id, next.value);
-                    requestAnimationFrame(() => el.setSelectionRange(next.caret, next.caret));
+                    el.setSelectionRange(next.caret, next.caret);
                   }
                 }}
                 placeholder="Type an idea, a fact or a question"
@@ -190,7 +195,7 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
             <p
               className={cx('sticky-copy', card.text ? 'text-ink' : 'text-ink-2')}
             >
-              {card.text || 'Empty note'}
+              {card.text ? <NoteText text={card.text} /> : 'Empty note'}
             </p>
           )}
         </div>
@@ -203,6 +208,8 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
             {noteByline(card)}
           </span>
         )}
+        {/* A locked note carries its lock in a deeper corner of its own colour (user request, 7 Dec). */}
+        {lockedBy && <LockedPill d={lockedBy} corner />}
       </div>
       {large && card.authorId === me && (
         <div className="nodrag absolute -bottom-12 left-0 z-10 flex items-center gap-1 rounded-[11px] border border-ai-line bg-ai-bg p-1 pl-2.5 shadow-card">
@@ -229,6 +236,29 @@ export function StickyNode({ data, id }: NodeProps<StickyNodeType>) {
   );
 }
 
+/* Key people (user request, 7 Dec): a name the shared material mentions often, or that leads two or
+   more notes, is shown wherever it is mentioned, in medium weight and the note's ink colour with a
+   person icon. The list lives in src/lib/key-people.ts. */
+function NoteText({ text }: { text: string }) {
+  const people = useKeyPeopleForms();
+  const parts = splitMentions(text, people);
+  if (parts.length === 1 && !parts[0].person) return <>{text}</>;
+  return (
+    <>
+      {parts.map((part, i) =>
+        part.person ? (
+          <span key={i} className="note-ink note-person">
+            <HugeiconsIcon icon={UserIcon} aria-hidden strokeWidth={2} className="note-person-icon" />
+            {part.text}
+          </span>
+        ) : (
+          <span key={i}>{part.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
 /** The bottom line of a note: its author, or for an AI note how it reached the board. */
 export function noteByline(card: Card) {
   if (card.origin !== 'ai') return card.author;
@@ -245,7 +275,8 @@ function MeetingMark({ card }: { card: Card }) {
   const [result, setResult] = useState<{ key: string; passages: Passage[] } | null>(null);
   const chip = useStore((s) => s.chips.find((c) => c.id === card.meetingChipId));
   const contentId = useId();
-  const sourceId = chip?.sourceId;
+  const research = card.meetingChipId?.startsWith('research:');
+  const sourceId = research ? card.meetingChipId!.slice(9) : chip?.sourceId;
   const sourceIds = card.sourceIds?.join(',') ?? '';
   const sourceKey = `${sourceId}:${sourceIds}`;
   const passages = sourceId
@@ -283,7 +314,7 @@ function MeetingMark({ card }: { card: Card }) {
           title={placedBy(card)}
           className="note-ink text-left text-[12px] font-medium underline-offset-2 hover:underline"
         >
-          {NOTE_SOURCE_LABEL.meeting}
+          {research ? 'From context' : NOTE_SOURCE_LABEL.meeting}
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner className="z-50" side="top" align="start" sideOffset={8} collisionPadding={12}>
@@ -293,7 +324,7 @@ function MeetingMark({ card }: { card: Card }) {
               onDoubleClick={(e) => e.stopPropagation()}
             >
               <Popover.Title className="mb-1.5 line-clamp-2 font-semibold text-ink">
-                {chip ? `From ${chip.title}` : 'Meeting source'}
+                {chip ? `From ${chip.title}` : research ? 'Research source' : 'Meeting source'}
               </Popover.Title>
               {passages === null ? (
                 <p role="status">Loading source…</p>
@@ -366,7 +397,7 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
         isVisible={selected}
         minWidth={MIN_SECTION_W}
         minHeight={MIN_SECTION_H}
-        onResizeEnd={(_, p) => board.updateSection(id, { x: p.x, y: p.y, w: p.width, h: p.height })}
+        onResizeEnd={(_, p) => board.updateSection(id, { x: p.x, y: p.y, w: p.width, h: p.height }, { resized: true })}
       />
       <div className="card-shell h-full w-full shadow-card">
         <div className="section-handle group/sec pointer-events-auto flex items-center justify-between gap-3 rounded-t-[4px] px-3 pb-1 pt-3">
@@ -402,7 +433,7 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
                 <span className="truncate">{section.title}</span>
               </button>
             )}
-            {/* Locked decisions 6.1: a section covered by a decision in force carries the Locked pill. */}
+            {/* Locked decisions 6.1: a section covered by a decision in force carries the lock icon (user, 7 Dec: the word Locked is not needed). */}
             {cover && !renaming && <LockedPill d={cover} />}
           </span>
           <span className="flex shrink-0 items-center gap-1.5">
@@ -429,7 +460,8 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
               </LockDecision>
             )}
             <Button variant="primary" size="sm" className="nodrag" disabled={memberIds.length === 0} aria-disabled={canvasLaunchBusy} onClick={(event) => void takeNotes(memberIds, event.currentTarget)}>
-              Take section with you
+              {/* Fix list 3.2: one name for taking notes into a private session, here and on the selection bar. */}
+              Explore privately
               <span className="tabular-nums opacity-80">{memberIds.length}</span>
             </Button>
           </span>
@@ -459,7 +491,8 @@ export function ReportsNode() {
 }
 
 /** Approved reports, newest first. On the canvas and in the sidebar's Reports and decisions panel. */
-export function ReportsList({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
+/** plain: rows with dividers in the sidebar instead of cards (user, 7 Dec). The board keeps cards. */
+export function ReportsList({ heading: H = 'h2', plain = false }: { heading?: 'h2' | 'h3'; plain?: boolean }) {
   const headingId = useId();
   const reports = useStore((s) => s.reports);
   const boardId = useStore((s) => s.boardId)!;
@@ -468,9 +501,13 @@ export function ReportsList({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
   const me = useProfile((s) => s.profile?.userId);
   const approved = [...reports].reverse();
   const [ticked, setTicked] = useState<string[]>([]);
+  // Fix list 1.3: a click on a report card only selects it. Open report (or a double click) opens it.
+  const [picked, setPicked] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState('');
   const reportIds = ticked.filter((id) => reports.some((report) => report.id === id));
+  const isNew = (r: (typeof reports)[number]) => !read.includes(r.id) && r.approvedBy !== me;
+  const noteCount = (r: (typeof reports)[number]) => `${r.cardNoteIds.length} ${r.cardNoteIds.length === 1 ? 'note' : 'notes'}`;
   const startDecision = async (reviewReport: boolean) => {
     setStarting(true);
     setError('');
@@ -487,13 +524,18 @@ export function ReportsList({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
 
   return (
     <section key={boardId} aria-labelledby={headingId}>
+      {/* Same size as the Decisions heading, and below the 15px sidebar panel title (user, 7 Dec). */}
       <H id={headingId} className="card-title mb-3 flex h-8 items-center gap-2 px-1 text-[14px] font-semibold">
-        <HugeiconsIcon icon={File02Icon} aria-hidden size={17} />
+        <HugeiconsIcon icon={File02Icon} aria-hidden size={16} />
         Reports <span className="font-normal text-ink-3 tabular-nums">{approved.length}</span>
       </H>
+      {/* One report is enough to start a decision (the server takes one or more), so the hint says so. */}
+      {!plain && approved.length > 0 && reportIds.length === 0 && (
+        <p className="mb-3 px-1 text-[12px] text-ink-3">Tick one or more reports to start a decision.</p>
+      )}
       {reportIds.length > 0 && (
         <div className="nodrag mb-3 flex gap-2">
-          <Button size="sm" variant="primary" disabled={starting} onClick={() => void startDecision(false)}>Talk it through</Button>
+          <Button size="sm" variant="primary" disabled={starting} onClick={() => void startDecision(false)}>Start a decision chat</Button>
           <Button size="sm" disabled={starting} onClick={() => void startDecision(true)}>Draft now</Button>
         </div>
       )}
@@ -503,8 +545,31 @@ export function ReportsList({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
           No reports yet. Take notes into a private session, explore them with the AI, and approve a report. It lands here with your name on it.
         </p>
       )}
-      <ul className="flex flex-col gap-3">
-        {approved.map((r) => (
+      <ul className={cx('flex flex-col', plain ? 'divide-y divide-line' : 'gap-3')}>
+        {approved.map((r) => plain ? (
+          // Sidebar list: the title (opens the report) and who made it, nothing else (user, 7 Dec).
+          // Ticking reports to start a decision stays on the board's Reports block.
+          <li
+            key={r.id}
+            data-testid="report-card"
+            className={cx('relative isolate flex flex-col gap-1.5 px-1 py-3', justLanded === r.id && 'just-landed')}
+          >
+            <p className="line-clamp-3 text-[14px] leading-snug font-semibold text-balance text-ink">
+              <button
+                type="button"
+                aria-label={`Open report ${r.body.title}`}
+                onClick={() => {
+                  useStore.setState({ justLanded: undefined });
+                  go({ name: 'report', boardId, reportId: r.id });
+                }}
+                className="text-left after:absolute after:inset-0 hover:underline"
+              >
+                {r.body.title}
+              </button>
+            </p>
+            <ListByline name={r.approvedBy === me ? 'You' : r.approvedByName} color={r.approvedByColor} />
+          </li>
+        ) : (
           <li key={r.id} className="relative">
             <input
               type="checkbox"
@@ -517,40 +582,50 @@ export function ReportsList({ heading: H = 'h2' }: { heading?: 'h2' | 'h3' }) {
               }}
               className="nodrag absolute start-4 top-4 z-10 size-4 accent-accent"
             />
-            <button
-              type="button"
-              onClick={() => {
+            <div
+              onClick={() => setPicked(r.id)}
+              onDoubleClick={() => {
                 useStore.setState({ justLanded: undefined });
                 go({ name: 'report', boardId, reportId: r.id });
               }}
+              data-selected={picked === r.id || undefined}
+              data-testid="report-card"
               className={cx(
-                'card-shell pressable press-flat key nodrag block w-full text-left',
+                'nodrag flex w-full cursor-default flex-col gap-2 text-left',
+                'card-shell p-3.5',
                 justLanded === r.id && 'just-landed',
               )}
-              data-card-treatment="attention"
-              data-card-tone="success"
             >
-              <span className="card-banner flex-wrap">
+              {/* No "Approved report" banner: only approved reports are listed, so it said nothing (review, 7 Dec).
+                  One quiet row holds the tick box (positioned over the spacer), New, and the note count. */}
+              <span className="flex h-5 items-center gap-2">
                 <span aria-hidden className="w-4 shrink-0" />
-                <HugeiconsIcon icon={File02Icon} aria-hidden size={16} className="shrink-0" />
-                <span className="whitespace-nowrap">Approved report</span>
-                <span className="ml-auto text-[12px] font-medium whitespace-nowrap">
-                  {r.cardNoteIds.length} {r.cardNoteIds.length === 1 ? 'note' : 'notes'}
-                </span>
+                {isNew(r) && <Badge>New</Badge>}
+                <span className="ml-auto text-[12px] whitespace-nowrap text-ink-3">{noteCount(r)}</span>
               </span>
-              <span className="card-inset flex flex-col gap-2 p-3.5">
-                {!read.includes(r.id) && r.approvedBy !== me && <span><Badge>New</Badge></span>}
+              <span className="flex flex-col gap-2">
                 <span className="text-[15px] leading-snug font-semibold text-balance text-ink">{r.body.title}</span>
                 <span className="line-clamp-3 text-[13px] leading-relaxed text-ink-2">{r.body.summary}</span>
-                <span className="flex items-center justify-between pt-1">
-                  <span className="flex items-center gap-1.5 text-[12px] text-ink-3">
-                    <span aria-hidden className="size-2.5 rounded-full" style={{ background: r.approvedByColor }} />
+                <span className="flex items-center justify-between gap-2 pt-1">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-ink-3">
+                    <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: r.approvedByColor }} />
                     From {r.approvedBy === me ? 'you' : r.approvedByName}
                   </span>
-                  <span className="text-[13px] font-medium text-ink">Read</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      useStore.setState({ justLanded: undefined });
+                      go({ name: 'report', boardId, reportId: r.id });
+                    }}
+                    aria-label={`Open report ${r.body.title}`}
+                    className="pressable rounded-sm px-1 text-[13px] font-medium text-ink hover:underline"
+                  >
+                    Open report
+                  </button>
                 </span>
               </span>
-            </button>
+            </div>
           </li>
         ))}
       </ul>

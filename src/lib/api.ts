@@ -1,3 +1,4 @@
+import type { KeyPerson } from '../../shared/key-people.ts';
 import type { BoardKind, DraftReport, Exploration, OpinionAsk, ReportBody, Snapshot, SnapshotChip, Suggestion } from '../../shared/types.ts';
 import type { Coverage, MeetingDraftView, Passage } from '../../shared/meeting-schema.ts';
 import { getProfile } from './profile.ts';
@@ -21,6 +22,13 @@ export class ApiError extends Error {
 function headers(): HeadersInit {
   const p = getProfile();
   return { 'Content-Type': 'application/json', ...(p ? { Authorization: `Bearer ${p.token}` } : {}) };
+}
+
+async function upload<T>(path: string, file: Blob): Promise<T> {
+  const res = await fetch(path, { method: 'POST', headers: { ...headers(), 'Content-Type': file.type }, body: file, signal: AbortSignal.timeout(TIMEOUT.report) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(data.error || 'The file could not be read.', res.status);
+  return data as T;
 }
 
 async function call<T>(method: string, path: string, body?: unknown, timeout = TIMEOUT.short): Promise<T> {
@@ -131,7 +139,8 @@ export const api = {
   largeIdea: (boardId: string, noteId: string, text: string) =>
     call<{ large: boolean; reason: string; sectionTitle: string }>('POST', `/api/boards/${boardId}/ai/large-idea`, { noteId, text }, TIMEOUT.ai),
   context: (boardId: string, type: 'link' | 'text', value: string) =>
-    call<{ title: string; summary: string; status: 'ready' | 'error'; message?: string }>('POST', `/api/boards/${boardId}/ai/context`, { type, value }, TIMEOUT.ai),
+    call<{ title: string; summary: string; fullText?: string; status: 'ready' | 'error'; message?: string; people?: KeyPerson[] }>('POST', `/api/boards/${boardId}/ai/context`, { type, value }, TIMEOUT.ai),
+  people: (boardId: string, text: string) => call<{ people: KeyPerson[] }>('POST', `/api/boards/${boardId}/ai/people`, { text }, TIMEOUT.ai),
   contextKind: (boardId: string, value: string) =>
     call<{ kind: 'meeting' | 'text' }>('POST', `/api/boards/${boardId}/ai/context-kind`, { value }, TIMEOUT.short),
 
@@ -148,6 +157,9 @@ export const api = {
   openExploration: (boardId: string, noteIds: string[], messages: Exploration['messages'], fromOpinionId?: string, explorationId?: string, mode?: 'new' | 'continue') =>
     call<{ explorationId: string; noteIds: string[]; reservedCount: number }>('POST', '/api/explorations', { boardId, noteIds, messages, fromOpinionId, explorationId, mode }),
   exploration: (id: string) => call<Exploration>('GET', `/api/explorations/${id}`),
+  renameSession: (id: string, name: string) => call<{ name: string | null; source: 'auto' | 'person' }>('PATCH', `/api/explorations/${id}`, { name }, TIMEOUT.ai),
+  cardsSummary: (id: string) => call<{ summary: string }>('POST', `/api/explorations/${id}/cards-summary`, {}, TIMEOUT.ai),
+  autoNameSession: (id: string) => call<{ name: string | null }>('POST', `/api/explorations/${id}/auto-name`, {}, TIMEOUT.ai),
   saveAgentMessages: (id: string, messages: Exploration['messages']) =>
     call<{ messages: Exploration['messages'] }>('POST', `/api/explorations/${id}/agent-messages`, messages),
   addPrivateContext: (id: string, type: 'link' | 'text', value: string) =>
@@ -172,6 +184,16 @@ export const api = {
   // ---- meeting addendum 10 ----
   addMeeting: (boardId: string, text: string, name?: string) =>
     call<{ sourceId: string; title: string; summary: string; kind: 'transcript' | 'summary'; coverage: Coverage; text: string }>('POST', `/api/boards/${boardId}/meetings`, { text, name }, TIMEOUT.ai),
+  uploadImage: (id: string, file: Blob) => upload<{imageId:string; title:string; summary:string}>(`/api/boards/${id}/images`, file),
+  imagePreview: async (id: string, signal: AbortSignal) => {
+    const res = await fetch('/api/images/' + encodeURIComponent(id), {headers:headers(),signal});
+    if (!res.ok) throw new ApiError('Image preview unavailable.',res.status);
+    return URL.createObjectURL(await res.blob());
+  },
+  deleteImage: (id: string) => call('DELETE', `/api/images/${id}`),
+  pdfText: (id: string, file: Blob) => upload<{text:string}>(`/api/boards/${id}/pdf`, file),
+  researchDrafts: (id:string) => call<{sourceId:string;draftId:string;title:string}[]>('GET', `/api/boards/${id}/research-drafts`),
+  researchSource: (id: string, chipIds: string[]) => call<{sourceId:string; title:string} >('POST', `/api/boards/${id}/research-source`, {chipIds}, TIMEOUT.ai),
   buildSession: (sourceId: string, onStage: (stage: MeetingStage) => void) =>
     stream<{ draftId: string; draft: MeetingDraftView; coverage: Coverage }>(
       `/api/meetings/${sourceId}/session`,

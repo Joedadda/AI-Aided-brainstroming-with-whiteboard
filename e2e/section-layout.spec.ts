@@ -59,8 +59,11 @@ async function openSample(page: Page) {
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'More demo boards' }).click();
   await page.getByRole('button', { name: 'Start a sample case' }).click();
-  await page.getByRole('button', { name: 'Fit to content' }).click();
   await expect(page.locator('.react-flow__node-section').first()).toBeVisible();
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Fit to content' }).click();
+    await expect(page.locator('.react-flow__node-section[data-id="s-facts"]')).toBeInViewport({timeout:1500});
+  }).toPass({timeout:10000});
 }
 
 /** Drag with real pointer events, from a node's middle to a point in canvas units. */

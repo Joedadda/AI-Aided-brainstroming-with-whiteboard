@@ -5,7 +5,8 @@ import { NOTE_GAP, SECTION_HEAD, SECTION_PAD, STICKY } from './ydoc.ts';
 
   - A section with notes in it is an auto-layout grid: notes fill left to right, top to bottom,
     NOTE_GAP apart, with SECTION_PAD on all four sides (the top pad is measured from the header bar).
-    The width sets the number of columns; the height always hugs the notes.
+    The width sets the number of columns; the height hugs the notes, but never goes below a
+    section's minH (AI sections side by side share a height, user 7 Dec).
   - Notes never overlap, and never spill out of a section.
   - When a section grows, everything below it (or to its right) moves by the same amount, so the
     spacing between them stays as it was. Anything it now overlaps is moved to ITEM_GAP clear of it.
@@ -24,6 +25,8 @@ export interface LayoutNote extends Rect {
 }
 export interface LayoutSection extends Rect {
   id: string;
+  /** A kept floor for the height (AI sections side by side match). The height still grows to fit. */
+  minH?: number;
 }
 
 /** Standard space put between two things that were overlapping. */
@@ -51,7 +54,7 @@ const centreIn = (n: Rect, s: Rect) => {
  * its centre from left to right. A note just dropped in (in `moved`) takes the slot nearest its
  * drop point, and the others shift along.
  */
-export function layoutSection(section: Rect, members: LayoutNote[], moved: ReadonlySet<string> = new Set()) {
+export function layoutSection(section: Rect & { minH?: number }, members: LayoutNote[], moved: ReadonlySet<string> = new Set()) {
   const cols = colsForWidth(section.w);
   const w = widthForCols(cols);
   const positions = new Map<string, { x: number; y: number }>();
@@ -87,7 +90,7 @@ export function layoutSection(section: Rect, members: LayoutNote[], moved: Reado
     row.forEach((m, c) => positions.set(m.id, { x: section.x + SECTION_PAD + c * (STICKY + NOTE_GAP), y }));
     y += Math.max(...row.map((m) => m.h)) + (r < rows.length - 1 ? NOTE_GAP : 0);
   });
-  return { rect: { x: section.x, y: section.y, w, h: y - section.y + SECTION_PAD }, positions };
+  return { rect: { x: section.x, y: section.y, w, h: Math.max(y - section.y + SECTION_PAD, section.minH ?? 0) }, positions };
 }
 
 /** The nearest spot for `r` that keeps `gap` clear of every obstacle. */

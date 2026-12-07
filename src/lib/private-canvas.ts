@@ -8,7 +8,8 @@ import { useConversation } from './conversation.ts';
 import { getProfile } from './profile.ts';
 import { go, useRoute } from './router.ts';
 import { animateSidebar } from './sidebar-motion.ts';
-import { refreshSessions } from './sessions.ts';
+import { refreshSessions, setSessionName } from './sessions.ts';
+import { cardsInSession } from '../../shared/session-cards.ts';
 
 const MESSAGE_BATCH = 6;
 type Mode = 'new' | 'continue';
@@ -117,6 +118,37 @@ export async function openPrivateCanvas(
     else navigate();
   } catch (e) {
     if (stillHere()) alert(e instanceof Error ? e.message : 'Could not open the private session.');
+  } finally {
+    if (useAgent.getState().workspace === state.workspace) useAgent.setState({ openingCanvas: false });
+  }
+}
+
+/**
+  New session (PRD - Named Sessions 3). A fresh, empty context window for this board and person.
+  The old session stays open with its messages, cards and draft. An empty current session (no
+  messages, no cards) is reused instead, so empty sessions do not stack up. Returns the session
+  to show, or null when nothing should change.
+*/
+export async function startNewSession(boardId: string, currentId: string | null): Promise<string | null> {
+  const state = useAgent.getState();
+  if (state.openingCanvas || state.run?.status === 'running' || useConversation.getState().pending?.workspace === state.workspace) return null;
+  useAgent.setState({ openingCanvas: true });
+  try {
+    if (currentId) {
+      const current = await api.exploration(currentId).catch(() => null);
+      const staged = useAgent.getState().log.some((m) => m.explorationId === currentId);
+      if (current?.status === 'open' && !current.readOnly && current.kind === 'explore' && !current.messages.length && !staged &&
+        !cardsInSession(current.snapshot).length) return currentId;
+    }
+    const { explorationId } = await api.openExploration(boardId, [], [], undefined, undefined, 'new');
+    if (useAgent.getState().workspace !== state.workspace) return null;
+    setSessionName(explorationId, null);
+    useAgent.setState({ activeCanvasId: explorationId });
+    await refreshSessions(boardId);
+    return explorationId;
+  } catch (e) {
+    alert(e instanceof Error ? e.message : 'Could not start a new session.');
+    return null;
   } finally {
     if (useAgent.getState().workspace === state.workspace) useAgent.setState({ openingCanvas: false });
   }

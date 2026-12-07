@@ -16,7 +16,7 @@ export const MeetingDraftSchema = z.object({
         notes: z
           .array(
             z.object({
-              text: z.string().min(1).max(220).describe('One or two sentences, at most 200 characters'),
+              text: z.string().min(1).max(120).describe('One short line, about 12 words, as a person would write it on a sticky note'),
               kind: NoteKind,
               sourceIds: z.array(z.string()).min(1).max(3).describe('Ids of the meeting segments this note comes from, such as S4'),
             }),
@@ -110,7 +110,7 @@ export const MeetingDraftLoose = z.object({
         title: z.string(),
         notes: z.array(
           z.object({
-            text: z.string(),
+            text: z.string().describe('One short line, about 12 words, as a person would jot it on a sticky note'),
             kind: NoteKind,
             sourceIds: z.array(z.string()),
             conflictsWith: z.string().nullable().optional().describe('Id of a locked decision (D1, D2) this note goes against, or null'),

@@ -47,6 +47,7 @@ How to fill the schema:
   - a message shown in the app at the moment someone does something (that is not a reminder; a reminder asks people to come back later);
   - anything measured against a decision that only sets an owner, a date or a definition.
   If you are not sure, leave the note out: a missed warning is cheaper than a wrong one. For each note you list, name the decision and the words in it that rule the note out.
+- For a new board from sources, guide the person to Context, Build from context, choose up to six ready sources, then Draft board. They review and approve before anything is placed.
 - answer: for "answer" runs, a few short plain lines in answer.text. Refer to notes by their words, never by their ids. Put every note you mention in answer.noteIds. If nothing matches, say so plainly.
 - summary: one or two plain sentences saying what the plan does, for example "Sorts 40 notes into 7 groups and leaves 2 where they are."
 - Leave lists empty and strings "" when they do not apply.`;

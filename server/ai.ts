@@ -1,7 +1,7 @@
 import OpenAI from 'openai';
 import { z } from 'zod';
 import { q } from './db.ts';
-import { REASONING_EFFORT, TASKS, type ModelId, type Reasoning, type Task, type TaskConfig } from './models.config.ts';
+import { VISION, REASONING_EFFORT, TASKS, type ModelId, type Reasoning, type Task, type TaskConfig } from './models.config.ts';
 
 // Every model call goes through this module (Build PRD 13). OpenAI-compatible SDK pointed at
 // Sarvam Token Factory. The key stays on the server.
@@ -36,7 +36,7 @@ export interface CallCtx {
   boardId: string | null;
 }
 
-export type Msg = { role: 'system' | 'user' | 'assistant'; content: string };
+export type Msg = { role: 'system' | 'user' | 'assistant'; content: string | OpenAI.ChatCompletionContentPart[] };
 type Usage = { prompt_tokens?: number; completion_tokens?: number } | null | undefined;
 
 // ---------- Limits (13.2) ----------
@@ -167,6 +167,7 @@ export async function structured<T>(
   schema: z.ZodType<T>,
   opts: { name: string; maxTokens: number; reasoning: Reasoning; temperature?: number },
 ): Promise<{ data: T; usage: Usage; mode: Mode; model: string }> {
+  if (messages.some(m => Array.isArray(m.content)) && !VISION[model]) throw new AiError('This model cannot read images.');
   if (!client) throw new AiError('No AI key on the server.');
   const jsonSchema = strictify(z.toJSONSchema(schema, { target: 'draft-7' }));
   const bad = rejected.get(model) ?? new Set<Mode>();
@@ -291,6 +292,7 @@ export async function stream(task: Task, messages: Msg[], ctx: CallCtx, onDelta:
   }
   const cfg = TASKS[task];
   const { value, model } = await withFallback(task, ctx, async (m) => {
+    if (messages.some(message => Array.isArray(message.content)) && !VISION[m]) throw new AiError('This model cannot read images.');
     let text = '';
     let usage: Usage;
     let answered: string = m;

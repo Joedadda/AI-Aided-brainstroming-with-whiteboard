@@ -1,5 +1,6 @@
 import type { ModelIdeas, ModelPlanInput } from '../../shared/agent-schema.ts';
 import { hasLockIntent } from '../../shared/agent-schema.ts';
+import { BUILD_BOARD_REPLY, isBuildBoardAsk } from '../../shared/chat-intent.ts';
 import { norm, overlap, words } from './checks.ts';
 import type { AgentContext, CtxNote } from './context.ts';
 import { DIRECTIONS, IDEA_BANK_BY_ID, type BankNote } from '../cases/split-buddy.ts';
@@ -119,6 +120,7 @@ export function agentMock(c: AgentContext, instruction: string): ModelPlanInput 
   const kp = key ? KEY_PLANS[key]?.(c, t) : null;
   if (kp) return kp;
 
+  if (isBuildBoardAsk(t)) return { kind: 'answer', answer: { text: BUILD_BOARD_REPLY, noteIds: [] } };
   // Lock and unlock first: the wording decides.
   if (/\b(unlock|reopen)/.test(lower)) return reopenPlan(c, t);
   if (hasLockIntent(t)) return lockPlan(c, t);

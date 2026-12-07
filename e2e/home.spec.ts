@@ -56,6 +56,11 @@ test('someone who did not make the board can only remove it from their own list'
   const guest = await other.newPage();
   await join(guest, boardUrl, 'Guest');
   await expect(guest.getByRole('application', { name: 'Board canvas' })).toBeVisible();
+  const boardId = boardUrl.split('/').at(-1);
+  await expect.poll(() => guest.evaluate((id) => {
+    const account = JSON.parse(localStorage.getItem('sem-profile-v1') ?? '{}');
+    return account.state?.recent?.some((board: { id: string }) => board.id === id) ?? false;
+  }, boardId)).toBe(true);
   await guest.goto('/');
   await expect(list(guest).getByRole('link')).toHaveCount(1);
 

@@ -94,6 +94,8 @@ Every build choice should be checked against this loop. If a feature does not se
 
 **If time runs short, cut in this order:** static decision card, collapsible sections, viewer switch (show the report on the board instead). Never cut Make report, Approve or the context chips.
 
+Shared Context now accepts links, text, transcripts, PDFs and screenshots. Contributors can draft and review a starting board from up to six sources. Explore chat can compare up to four screenshots per turn.
+
 ## 7. Data model (suggested)
 
 - Board: id, problem statement.

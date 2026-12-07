@@ -155,7 +155,7 @@ Requirements:
 - CX-3: Adding text creates a chip. The AI writes a 1 to 2 sentence summary and the original stays available in an expanded view.
 - CX-4: Each chip shows who added it, its AI-written summary labelled "AI summary", and the source beside it.
 - CX-5: Only the person who added a chip can remove it. Removed chips no longer feed the AI.
-- CX-6: Other input types (image, voice, speak into the app) appear as disabled controls with the label "Coming later", so the design intent is visible.
+- CX-6: Shared Context accepts PDFs and screenshots. Readable text and image descriptions feed chat. Select up to six sources under Build from context to review a board draft.
 
 Safety:
 - Fetch links on the server only. Allow http and https. Block private and loopback IP ranges (SSRF). Timeout 8 seconds, size cap 1 MB, follow at most 3 redirects.
@@ -314,7 +314,7 @@ export const TASKS = {
   opinion:       { primary: MODELS.deepseek, fallback: MODELS.gemma, reasoning: 'off' },
   canvasChat:    { primary: MODELS.glm,      fallback: MODELS.gemma, reasoning: 'off' },
   makeReport:    { primary: MODELS.deepseek, fallback: MODELS.glm,   reasoning: 'on'  },
-  imageParse:    { primary: MODELS.gemma,    fallback: MODELS.glm,   reasoning: 'off' }, // later
+  imageParse:    { primary: MODELS.glm,      fallback: MODELS.gemma, reasoning: 'off' },
 };
 ```
 
@@ -407,7 +407,7 @@ Model check before locking the split (about 20 minutes): run the same five promp
 
 ## 17. Out of scope (do not build)
 
-Rebuilding or restyling the existing whiteboard, permanent accounts and email, Google or any social sign-in, roles and permissions, comments, version history, freeform drawing, connectors between notes, templates, export, images, voice recordings, dictation, automatic partner nudges, editing report sections, locked decisions, overlap view, MCP or outside tool connections, a real decision card, mobile layout.
+Rebuilding or restyling the existing whiteboard, permanent accounts and email, Google or any social sign-in, roles and permissions, comments, version history, freeform drawing, connectors between notes, templates, export, voice recordings, dictation, automatic partner nudges, editing report sections, locked decisions, overlap view, MCP or outside tool connections, a real decision card, mobile layout.
 
 ## 18. Later (design for it, do not build)
 

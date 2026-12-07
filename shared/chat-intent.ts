@@ -36,7 +36,7 @@ const SELECTION_START = new RegExp(String.raw`${LEAD}${ACT_ON_SELECTION}\b[^.!?\
 const SHOULD_BE = /\b(?:should|need\s+to|needs\s+to|must|have\s+to|ought\s+to)\s+(?:all\s+)?(?:be\s+)?(?:moved|grouped|sorted|renamed|locked|added|put|placed|merged|combined|split|organi[sz]ed|arranged|reworded|rewritten|changed|updated|removed|deleted)\b/i;
 
 export function isBoardInstruction(text: string) {
-  return BOARD_START.test(text) || SOFT_START.test(text) || SELECTION_START.test(text) || SHOULD_BE.test(text);
+  return BOARD_START.test(text) || SOFT_START.test(text) || SELECTION_START.test(text) || SHOULD_BE.test(text) || isBuildBoardAsk(text);
 }
 
 export function isReportAsk(text: string) {
@@ -49,3 +49,17 @@ export function isIdeasAsk(text: string) {
   if (isBoardInstruction(text)) return false;
   return /\b(?:brainstorm|any ideas?|ideas for|suggest\s+(?:some|a few|\d+)|add\s+(?:some|a few|more|\d+)\b[^.!?]*\bideas?|(?:give me|suggest|generate|propose|share|want|need|think of|come up with|what are)\b[^.!?]*\b(?:ideas?|suggestions?|alternatives?|angles?|options?|directions?|solutions?))\b/i.test(text);
 }
+
+/*
+  Fix list 2.1 step 1: "create a board for me" or "build a board from this paper" got a refusal and no
+  help. Boards are only built from a meeting for now, so the Agent says so and says what it can do.
+  A meeting ask is left alone: that is the one source a board can be built from.
+*/
+export function isBuildBoardAsk(text: string) {
+  const t = text.trim();
+  if (/\bmeeting|\btranscript|\bcall notes\b/i.test(t)) return false;
+  return new RegExp(String.raw`${LEAD}(?:create|make|build|set\s+up|generate|start|fill|populate|turn)\b[^.!?\n]*\b(?:(?:a|the|my|our|new|whole)\s+)*(?:board|whiteboard|canvas)\b`, 'i').test(t);
+}
+
+export const BUILD_BOARD_REPLY =
+    'Open Context and add your sources. Choose Build from context, select up to six items, then choose Draft board. You can edit the notes and sections before adding them to the board.';
