@@ -1,5 +1,5 @@
 import type { ApprovedSession, MeetingReview } from '../../shared/meeting-schema.ts';
-import { useStore, type MeetingBuild } from '../store.ts';
+import { useStore, type ChatBoardDraft, type MeetingBuild } from '../store.ts';
 import { api } from './api.ts';
 import { board } from './board.ts';
 import { useAgent } from './agent.ts';
@@ -26,13 +26,13 @@ function announceReady(sourceId: string, chipId: string) {
   if (!(s.dockOpen && s.dock === 'context')) useStore.setState({ meetingToast: { sourceId, chipId } });
 }
 
-export function openBoardDraft(boardId: string) {
+export function openBoardDraft(boardId: string, { immediate = false } = {}) {
   const show = () => {
     if (useStore.getState().boardId !== boardId) return;
     useStore.setState({ dock: 'context', dockOpen: true, boardDraftRequested: true });
     useAgent.setState({ open: false });
   };
-  if (useRoute.getState().route.name === 'board') animateSidebar(show);
+  if (useRoute.getState().route.name === 'board') animateSidebar(show, { immediate });
   else {
     go({ name: 'board', boardId });
     show();
@@ -62,15 +62,40 @@ export async function buildSession(sourceId: string, chipId: string) {
   }
 }
 
+/** Keep the request with its chat so switching between sidebar and full screen preserves it. */
+export async function buildChatBoard(boardId: string, explorationId: string, chipIds: string[], existingSourceId?: string) {
+  const state = useStore.getState();
+  if (state.boardId !== boardId || state.chatBoardDrafts[explorationId]?.pending) return;
+  const setAttempt = (attempt: ChatBoardDraft) => useStore.setState((s) => ({
+    chatBoardDrafts: { ...s.chatBoardDrafts, [explorationId]: attempt },
+  }));
+  const attempt = { chipIds, pending: true };
+  setAttempt(attempt);
+  const current = () => useStore.getState().chatBoardDrafts[explorationId] === attempt;
+  let sourceId = existingSourceId;
+  try {
+    sourceId ??= (await api.researchSource(boardId, chipIds, explorationId)).sourceId;
+    if (!current()) return;
+    const result = await buildSession(sourceId, `research:${sourceId}`);
+    if (result?.status !== 'ready') throw new Error(result?.error ?? 'Could not draft this board. Try again.');
+    if (current()) setAttempt({ chipIds, sourceId, pending: false });
+  } catch (err) {
+    if (current()) setAttempt({
+      chipIds, sourceId, pending: false,
+      error: err instanceof Error ? err.message : 'Could not draft this board. Try again.',
+    });
+  }
+}
+
 /** After a reload: fetch the saved draft and open the sheet. */
-export async function resumeDraft(sourceId: string, chipId: string, draftId: string) {
+export async function resumeDraft(sourceId: string, chipId: string, draftId: string, trigger?: HTMLElement) {
   const boardId = useStore.getState().boardId;
   try {
     const r = await api.meetingDraft(draftId);
     if (useStore.getState().boardId !== boardId) return;
     if (r.status !== 'draft') throw new Error('This draft is already closed.');
     setBuild(sourceId, { status: 'ready', draftId: r.draftId, draft: r.draft, coverage: r.coverage, review: r.review });
-    useStore.setState({ meetingSheet: { sourceId, chipId } });
+    useStore.setState({ meetingSheet: { sourceId, chipId, trigger } });
   } catch (e) {
     if (useStore.getState().boardId === boardId) {
       const error = e instanceof Error ? e.message : 'The draft could not be opened.';
@@ -86,8 +111,8 @@ export async function saveDraftReview(sourceId: string, draftId: string, review:
   if (current?.status === 'ready' && current.draftId === draftId) setBuild(sourceId, { ...current, review });
 }
 
-export function openSheet(sourceId: string, chipId: string) {
-  useStore.setState({ meetingSheet: { sourceId, chipId }, meetingToast: undefined });
+export function openSheet(sourceId: string, chipId: string, trigger?: HTMLElement) {
+  useStore.setState({ meetingSheet: { sourceId, chipId, trigger }, meetingToast: undefined });
 }
 
 export async function discardDraft(sourceId: string, draftId: string) {

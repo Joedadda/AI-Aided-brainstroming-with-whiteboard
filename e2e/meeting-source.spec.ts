@@ -22,7 +22,7 @@ test('a meeting note opens a short source preview and dismisses without blocking
   await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Meeting Reader');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
-  await page.getByRole('button', { name: 'Draft board', exact: true }).click();
+  await page.getByRole('button', { name: 'Build a board', exact: true }).click();
   await page.getByRole('textbox', { name: 'Add context' }).fill([
     `Mira: ${unrelated}`,
     `Mira: ${evidence}`,

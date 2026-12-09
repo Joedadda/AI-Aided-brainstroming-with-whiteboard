@@ -70,4 +70,4 @@ export function isBuildBoardAsk(text: string) {
 }
 
 export const BUILD_BOARD_REPLY =
-  'Use Draft board for what you enter in Context, or Build Board on a saved context card.';
+  'Attach a file, paste source text, or include a link in Agent chat and ask to build a board. You can also use Draft board in Context.';

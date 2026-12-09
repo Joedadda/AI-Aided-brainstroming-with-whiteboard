@@ -29,7 +29,7 @@ import { refreshSessions, usePrivateSessions } from '../lib/sessions.ts';
 
 /*
   Left sidebar, Figma style (user request, 25 Nov): an icon rail, and a panel beside it.
-  Board holds the problem (with a switch to show it on the board) and the person's own
+  Overview holds the problem and the person's own
   private canvases ("Your sessions"). Context (CX), AI ideas (BP) and the private Answer (SN)
   moved here from the bottom toolbar. Clicking the open tab, or the fold button, leaves the
   rail only. Panels stay mounted while hidden, so the ideas tray and a half-typed context
@@ -41,7 +41,7 @@ export type DockTab = 'board' | 'context' | 'ideas' | 'answer' | 'agent' | 'repo
 const FocusIcon = ScanIcon.filter(([, path]) => path.d !== 'M6 12H18');
 
 const PANELS: { id: DockTab; label: string; icon: HugeiconsIconProps['icon'] }[] = [
-  { id: 'board', label: 'Problem', icon: FocusIcon },
+  { id: 'board', label: 'Overview', icon: FocusIcon },
   { id: 'context', label: 'Context', icon: Attachment01Icon },
   // One AI tab (user request, 25 Nov): ask for ideas, or tell it what to do with the board. It is the
   // agent panel, with the private idea cards inside. Its open state lives in src/lib/agent.ts.
@@ -115,12 +115,12 @@ function ResizeHandle({ width, onChange }: { width: number; onChange: (w: number
   );
 }
 
-const toggle = (v: DockTab) => animateSidebar(() => {
+const selectPanel = (v: DockTab, { toggle = true } = {}) => animateSidebar(() => {
   const s = useStore.getState();
   const agentOn = useAgent.getState().open;
   const activeTab = agentOn || s.dock === 'ideas' || (s.dock === 'answer' && !s.opinion) ? 'agent' : s.dock;
   if (s.dockOpen && activeTab === v) {
-    useStore.setState({ dockOpen: false });
+    if (toggle) useStore.setState({ dockOpen: false });
   } else if (v === 'agent') {
     useAgent.setState((a) => ({ open: true, toast: false, focusTick: a.focusTick + 1 }));
     useStore.setState({ dockOpen: true });
@@ -189,6 +189,7 @@ export function Sidebar({ boardId, panelRef, onPlace, onShowProblem, onShowRepor
     if (state.dock !== previous.dock) useAgent.setState({ open: false });
   }), []);
   const tab: DockTab = agentOn || dock === 'ideas' || (dock === 'answer' && !opinion) ? 'agent' : dock;
+  const agentActive = open && tab === 'agent';
   const title = PANELS.find((p) => p.id === tab)?.label ?? '';
   const canvasLaunchBusy = useCanvasLaunchBusy();
   // The sidebar chat's session: shown in the heading once it exists (before the first message it says Agent).
@@ -208,7 +209,7 @@ export function Sidebar({ boardId, panelRef, onPlace, onShowProblem, onShowRepor
 
   return (
     <aside aria-label="Sidebar" className="relative z-10 flex shrink-0 border-e border-line bg-surface">
-      <SidebarRail tab={open ? tab : undefined} controls="board-panel" onSelect={toggle} />
+      <SidebarRail tab={open ? tab : undefined} controls="board-panel" onSelect={selectPanel} />
       <section
         ref={panelRef}
         id="board-panel"
@@ -295,7 +296,7 @@ export function Sidebar({ boardId, panelRef, onPlace, onShowProblem, onShowRepor
           <BoardPanel boardId={boardId} />
         </div>
         <div className={cx(body, tab !== 'context' && 'hidden')}>
-          <ContextPanel boardId={boardId} />
+          <ContextPanel boardId={boardId} active={open && tab === 'context'} fileDropActive={!agentActive} />
         </div>
         {tab === 'reports' && (
           // pt-4: 16px between the panel title and Decisions, as in the Agent panel (user, 7 Dec). Only this panel.
@@ -307,7 +308,7 @@ export function Sidebar({ boardId, panelRef, onPlace, onShowProblem, onShowRepor
           </div>
         )}
         <div className={cx('dock-panel-content nowheel min-h-0 flex-1 flex-col', tab === 'agent' ? 'flex' : 'hidden')}>
-          <AgentPanel boardId={boardId} onPlace={onPlace} />
+          <AgentPanel boardId={boardId} onPlace={onPlace} active={agentActive} />
         </div>
         {opinion && tab === 'answer' && (
           <div className={body}>
@@ -319,7 +320,7 @@ export function Sidebar({ boardId, panelRef, onPlace, onShowProblem, onShowRepor
   );
 }
 
-// ---------- Board: problem and your own canvases ----------
+// ---------- Overview: problem and your own sessions ----------
 
 function BoardPanel({ boardId }: { boardId: string }) {
   const sessions = usePrivateSessions(boardId);
@@ -354,18 +355,12 @@ function BoardPanel({ boardId }: { boardId: string }) {
   }, [cards, me]);
 
   const heading = 'px-1 text-[13px] font-semibold text-ink';
-  const problemInView = useStore((s) => s.problemInView);
-  // Kept while someone is typing in it, so panning the card into view never takes the field away.
-  const [typing, setTyping] = useState(false);
   return (
     <div className="flex flex-col gap-5">
-      {(!problemInView || typing) ? (
-        <div onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}>
-          <ProblemField variant="sidebar" />
-        </div>
-      ) : (
-        <p className="px-1 text-[13px] leading-relaxed text-ink-3">The question is on the board.</p>
-      )}
+      <section aria-labelledby="overview-problem" className="flex flex-col gap-1.5">
+        <h3 id="overview-problem" className={heading}>Problem</h3>
+        <ProblemField variant="sidebar" />
+      </section>
 
       <section aria-labelledby="side-notes" className="flex flex-col gap-1.5">
         <h3 id="side-notes" className={heading}>
@@ -441,7 +436,7 @@ function BoardPanel({ boardId }: { boardId: string }) {
 
 // ---------- 8. Context intake ----------
 
-function ContextPanel({ boardId }: { boardId: string }) {
+function ContextPanel({ boardId, active, fileDropActive }: { boardId: string; active: boolean; fileDropActive: boolean }) {
   const chips = useStore((s) => s.chips);
   const me = useProfile((s) => s.profile!.userId);
   const { build, stateFor, savedDrafts } = useContextDrafts(boardId);
@@ -451,7 +446,8 @@ function ContextPanel({ boardId }: { boardId: string }) {
 
   return (
     <div className="flex flex-col gap-3 pt-1">
-      <ContextComposer key={boardId} boardId={boardId} onAdd={() => setListOpen(true)}
+      <ContextComposer key={boardId} boardId={boardId} active={active} onAdd={() => setListOpen(true)}
+        onFileDrop={fileDropActive ? () => { if (!active) selectPanel('context', { toggle: false }); } : undefined}
         drafting={inputDraft?.status === 'building'} onDraft={(chipId) => void build('input', chipId)}
       />
 

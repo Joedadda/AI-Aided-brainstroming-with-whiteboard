@@ -8,11 +8,22 @@ test('blank board adds general context and a meeting from the same field', async
   await page.getByRole('button', { name: 'Start a new board' }).click();
 
   const setup = page.getByRole('region', { name: 'Board setup' });
-  const context = setup.getByRole('region', { name: 'Context', exact: true });
+  const context = setup.getByRole('region', { name: 'Build a board with your context', exact: true });
   await expect(context).toBeInViewport();
-  await expect(context).toContainText('Add Notes, Links, Text Files, PDFs, screenshots and Meeting Notes and Transcripts.');
-  await expect(context.getByText('Meeting Notes and Transcripts', { exact: true }).locator('svg')).toHaveCount(1);
-  await context.getByRole('button', { name: 'Draft board', exact: true }).click();
+  const sources = context.getByRole('list', { name: 'Supported sources' });
+  await expect(sources.getByRole('listitem')).toHaveText(['Meeting notes and transcripts', 'Links', 'Files']);
+  await expect(sources.locator('svg')).toHaveCount(3);
+  const info = context.getByRole('button', { name: 'How building a board works' });
+  const help = page.getByRole('dialog', { name: 'How building a board works' });
+  await info.hover();
+  await expect(help).toContainText('Review and edit the draft before adding it to the board.');
+  await context.getByRole('heading').hover();
+  await expect(help).toBeHidden();
+  await info.press('Enter');
+  await expect(help).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
+  await context.getByRole('button', { name: 'Build a board', exact: true }).click();
   const box = page.getByRole('textbox', { name: 'Add context' });
   await expect(box).toBeFocused();
   await box.fill('Research shows people missed the onboarding tooltip.');
@@ -62,7 +73,7 @@ test('an owner can review extra meeting points by keyboard and the draft stays p
   await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Meeting Owner');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
-  await page.getByRole('button', { name: 'Draft board', exact: true }).click();
+  await page.getByRole('button', { name: 'Build a board', exact: true }).click();
   await page.getByRole('textbox', { name: 'Add context' }).fill([
     'The onboarding team wants to know whether people see the current skip link.',
     'The existing progress counter is visible on the welcome screen only.',
@@ -119,7 +130,7 @@ test('the first written note clears the blank-board context prompt', async ({ pa
   await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Note Editor');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
-  const context = page.getByRole('region', { name: 'Board setup' }).getByRole('region', { name: 'Context', exact: true });
+  const context = page.getByRole('region', { name: 'Build a board with your context', exact: true });
   await expect(context).toBeVisible();
   await page.locator('#board-panel').getByRole('heading', { name: 'Problem', exact: true }).click();
   await page.keyboard.press('s');
@@ -146,7 +157,7 @@ test('skipping the setup prompt keeps context available in the sidebar', async (
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
 
-  const context = page.getByRole('region', { name: 'Board setup' }).getByRole('region', { name: 'Context', exact: true });
+  const context = page.getByRole('region', { name: 'Build a board with your context', exact: true });
   await context.getByRole('button', { name: 'Skip context' }).click();
   await expect(context).toHaveCount(0);
   await page.reload();
@@ -302,6 +313,7 @@ test('on the board setup card one click in the Problem area starts typing, and s
   await page.getByRole('button', { name: 'Start a new board' }).click();
   const field = page.locator('#problem-field');
   await expect(field).toBeVisible();
+  await expect(field).toHaveAttribute('placeholder', 'What are you working on?');
   const box = (await field.boundingBox())!;
 
   // One real click on the empty space to the right of the field, then type.

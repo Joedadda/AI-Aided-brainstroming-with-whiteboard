@@ -8,6 +8,13 @@ export type MeetingBuild =
   | { status: 'ready'; draftId: string; draft: MeetingDraftView; coverage: Coverage; review?: MeetingReview }
   | { status: 'error'; error: string };
 
+export type ChatBoardDraft = {
+  chipIds: string[];
+  sourceId?: string;
+  pending: boolean;
+  error?: string;
+};
+
 export type ConnStatus = 'connecting' | 'connected' | 'reconnecting' | 'refused';
 
 /** A private AI answer about selected notes (SN). Lives only in this browser. */
@@ -59,8 +66,6 @@ interface State {
   lockToast?: { id: string; text: string; notice?: string };
   sessions: PrivateSession[];
   sessionScope?: string;
-  /** The Problem card is on screen and readable, so the sidebar need not repeat it. */
-  problemInView: boolean;
   opinion: OpinionState | null;
   /** Which left sidebar panel is showing (Board, Context, AI ideas, Answer). */
   dock: 'board' | 'context' | 'ideas' | 'answer' | 'reports';
@@ -69,7 +74,8 @@ interface State {
   /** A starter card's choice for the Context box's kind label, read once by the box. */
   /** Meeting addendum: builds by source id, the open review sheet, and the "draft is ready" toast. */
   meetingBuilds: Record<string, MeetingBuild>;
-  meetingSheet?: { sourceId: string; chipId: string };
+  chatBoardDrafts: Record<string, ChatBoardDraft>;
+  meetingSheet?: { sourceId: string; chipId: string; trigger?: HTMLElement };
   meetingToast?: { sourceId: string; chipId: string };
   /** "Added 13 notes in 6 sections from the meeting. Undo" after placing a session. `title` is the board title it set, if any. */
   placedToast?: { research?: boolean; key: number; notes: number; sections: number; decisions: number; title: string | null };
@@ -108,11 +114,11 @@ export const initialBoardState = {
   titleToast: undefined,
   lockToast: undefined,
   sessions: [] as PrivateSession[],
-  problemInView: true,
   opinion: null,
   dock: 'board' as State['dock'],
   dockOpen: true,
   meetingBuilds: {} as Record<string, MeetingBuild>,
+  chatBoardDrafts: {} as Record<string, ChatBoardDraft>,
   meetingSheet: undefined,
   meetingToast: undefined,
   placedToast: undefined,

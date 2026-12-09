@@ -14,6 +14,29 @@ async function openContext(page: Page) {
 
 const transcript = 'Asha: We need to decide how new users find the split feature.\nRavi: The onboarding tooltip tested badly.\nAsha: Let us drop it and show an example on the home screen.\nMeera: I will draft the example copy by Friday.';
 
+test('Context shows the Send tip on the first visit only', async ({ page }) => {
+  const box = await openContext(page);
+  const panel = page.locator('#board-panel');
+  const tip = panel.getByRole('note', { name: 'Context tip' });
+  await expect(tip).toHaveText('Add it as context, or use it to draft the board.');
+  await expect(panel.getByText(/Paste a link, notes or a meeting transcript/)).toHaveCount(0);
+  await expect(box).not.toHaveAttribute('placeholder');
+
+  await tip.getByRole('button', { name: 'Dismiss context tip' }).press('Enter');
+  await expect(tip).toHaveCount(0);
+  await expect(box).toBeFocused();
+
+  const contextTab = page.getByRole('button', { name: /^Context(?:,|$)/ });
+  await contextTab.click();
+  await contextTab.click();
+  await expect(box).toBeVisible();
+  await expect(tip).toHaveCount(0);
+  await page.reload();
+  if (!(await box.isVisible())) await contextTab.click();
+  await expect(box).toBeVisible();
+  await expect(tip).toHaveCount(0);
+});
+
 test('a pasted transcript is guessed as a meeting, asked about, and built', async ({ page }) => {
   const box = await openContext(page);
   await box.fill(transcript);
@@ -67,6 +90,44 @@ test('a link that cannot be read offers to paste the text instead', async ({ pag
   await page.getByRole('button', { name: 'Paste the text instead' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'That address is private' })).toHaveCount(0);
   await expect(box).toBeFocused();
+});
+
+test('queued attachment tags fill the row next to the plus button before wrapping', async ({ page }) => {
+  await openContext(page);
+  const panel = page.locator('#board-panel');
+  const resize = panel.getByRole('separator', { name: 'Resize the sidebar' });
+  await resize.press('Shift+ArrowRight');
+  const attach = panel.getByRole('button', { name: 'Attach a file' });
+  const chooser = page.waitForEvent('filechooser');
+  await attach.click();
+  const filenames = ['a.md', 'b.md', 'Very-long-attachment-filename-'.repeat(4) + 'notes.md'];
+  await (await chooser).setFiles(filenames.map((name) => ({
+    name,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from('Some background notes.'),
+  })));
+
+  const tags = panel.getByRole('list', { name: 'Attachments to send' }).getByRole('listitem');
+  await expect(tags).toHaveCount(3);
+  const send = panel.getByRole('button', { name: 'Send', exact: true });
+  const plusBox = (await attach.boundingBox())!;
+  const sendBox = (await send.boundingBox())!;
+  const first = (await tags.nth(0).boundingBox())!;
+  const second = (await tags.nth(1).boundingBox())!;
+  const third = (await tags.nth(2).boundingBox())!;
+  expect(first.x).toBeGreaterThanOrEqual(plusBox.x + plusBox.width);
+  expect(first.y + first.height / 2).toBeGreaterThan(plusBox.y);
+  expect(first.y + first.height / 2).toBeLessThan(plusBox.y + plusBox.height);
+  expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+  expect(third.y).toBeGreaterThan(first.y + first.height);
+  expect(third.x + third.width).toBeLessThanOrEqual(sendBox.x);
+
+  await resize.press('Shift+ArrowLeft');
+  await resize.press('Shift+ArrowLeft');
+  await expect(resize).toHaveAttribute('aria-valuenow', '260');
+  const narrowFirst = (await tags.nth(0).boundingBox())!;
+  const narrowSecond = (await tags.nth(1).boundingBox())!;
+  expect(narrowSecond.y).toBeGreaterThan(narrowFirst.y + narrowFirst.height);
 });
 
 test('a pasted image stays local and a failed upload can be sent again without resending text', async ({ page }) => {

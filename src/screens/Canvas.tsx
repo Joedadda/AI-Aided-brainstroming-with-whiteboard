@@ -19,6 +19,7 @@ import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
 import { isEmptyReport } from '../../shared/report-schema.ts';
 import { DraftSheet } from './DraftSheet.tsx';
+import { MeetingSheet } from './MeetingSheet.tsx';
 import { SelectedCardsBar } from '../canvas/SelectedCardsBar.tsx';
 import { NewSessionButton, SessionHeading } from '../canvas/SessionName.tsx';
 
@@ -210,6 +211,15 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
         onApproved={clearActiveCanvas}
         onSaved={(id, body, editedAt) => setEx((e) => (e?.draft?.id === id ? { ...e, draft: { ...e.draft, body, editedAt } } : e))}
       />
+      {!deciding && (
+        <MeetingSheet
+          viewCentre={() => ({ x: 0, y: 0 })}
+          onPlaced={(ids) => {
+            useStore.setState({ reveal: ids });
+            go({ name: 'board', boardId });
+          }}
+        />
+      )}
 
       <div className="flex min-h-0 flex-1">
         <section aria-label="Chat with the AI" className="flex min-w-0 flex-1 flex-col">

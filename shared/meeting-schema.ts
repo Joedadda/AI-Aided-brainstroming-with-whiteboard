@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DRAFT_CHAT_LIMITS, DraftChatTurnSchema } from './draft-chat.ts';
 
 // Meeting addendum, section 7: what the meetingSession task returns. The model gives text and
 // segment ids only; layout and placement are code (shared/session-layout.ts).
@@ -122,6 +123,8 @@ export const MeetingReviewSchema = z.object({
     on: z.boolean(),
     lockSection: z.boolean(),
   })).max(10),
+  /** Draft chat (10 Dec): the conversation with the Agent about this draft, saved with the edits. */
+  chat: z.array(DraftChatTurnSchema).max(DRAFT_CHAT_LIMITS.saved).optional(),
 });
 export type MeetingReview = z.infer<typeof MeetingReviewSchema>;
 

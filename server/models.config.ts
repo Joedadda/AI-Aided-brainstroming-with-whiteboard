@@ -67,6 +67,9 @@ export const TASKS = {
   meetingSession: { primary: MODELS.deepseek, fallback: MODELS.glm, reasoning: 'off', maxTokens: 8000, temperature: 0.3 },
   // Whiteboard agent (Whiteboard_Agent_PRD 6.2). The plan is one structured call; ideas are 3 parallel calls.
   agentPlan: { primary: MODELS.deepseek, fallback: MODELS.glm, reasoning: 'off', maxTokens: 3500, temperature: 0.2 },
+  // Draft chat (10 Dec): the Agent beside a board draft. glm5.3-flash first: in a live check DeepSeek Flash
+  // broke its JSON in 5 of 7 turns and refused changes it can make.
+  draftChat: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 1500, temperature: 0.2 },
   agentIdeas: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'low', maxTokens: 600 },
   imageParse: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 1600 },
 } satisfies Record<string, TaskConfig>;

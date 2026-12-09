@@ -88,7 +88,7 @@ export function ProblemField({ variant = 'board', starter = false }: { variant?:
 
   if (inSidebar) {
     return (
-      <div>
+      <div className="relative">
         <textarea
           id={id}
           ref={ref}
@@ -106,8 +106,14 @@ export function ProblemField({ variant = 'board', starter = false }: { variant?:
           onKeyDown={(e) => {
             if (e.key === 'Escape') ref.current?.blur();
           }}
-          className="block w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-1.5 [scrollbar-color:var(--color-line-strong)_transparent] [scrollbar-width:thin] text-[14px] leading-[1.45] text-pretty text-ink placeholder:text-ink-3 hover:border-line focus-visible:border-line-strong focus-visible:bg-surface focus-visible:outline-none"
+          className="block w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-1.5 [scrollbar-color:var(--color-line-strong)_transparent] [scrollbar-width:thin] text-[14px] leading-[1.45] text-pretty text-ink placeholder:text-ink-3 focus-visible:border-line-strong focus-visible:bg-surface focus-visible:outline-none"
         />
+        {synced && !value && !focused && (
+          <span
+            aria-hidden="true"
+            className="problem-typing-caret pointer-events-none absolute start-1 top-2.5 h-[1em] w-px bg-ink-3 text-[14px]"
+          />
+        )}
       </div>
     );
   }
@@ -138,7 +144,7 @@ export function ProblemField({ variant = 'board', starter = false }: { variant?:
         disabled={!synced}
         readOnly={!editing}
         tabIndex={editing ? 0 : -1}
-        placeholder="What problem is this board for? Write it as a question the team can answer."
+        placeholder={starter ? 'What are you working on?' : 'What problem is this board for? Write it as a question the team can answer.'}
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false);

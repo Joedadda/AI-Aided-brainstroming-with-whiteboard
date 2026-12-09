@@ -187,7 +187,7 @@ Do not build or plan for any of these in this project:
 - Sync or export to Figma or FigJam.
 - Report export (PDF, markdown), Jira ticket creation, pitch decks.
 - Multi-user testing with several people at once.
-- A "chat with the draft before it reaches the board" step on the meeting import (being done elsewhere).
+- ~~A "chat with the draft before it reaches the board" step on the meeting import (being done elsewhere).~~ Back in scope and built on 10 Dec: see `PRD - Draft Review Chat.md`.
 
 ## 6. Owner handles these by hand: do not change the look
 

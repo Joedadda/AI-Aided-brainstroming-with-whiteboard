@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 let active: ViewTransition | undefined;
 let commitPending: (() => void) | undefined;
 
-export function animateSidebar(update: () => void) {
+export function animateSidebar(update: () => void, { immediate = false } = {}) {
   const root = document.documentElement;
   const keyboard = root.hasAttribute('data-keys');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -11,7 +11,7 @@ export function animateSidebar(update: () => void) {
   // Finish any queued state update before capturing a new one during a quick reversal.
   active?.skipTransition();
   commitPending?.();
-  if (!document.startViewTransition || keyboard || reduced) {
+  if (immediate || !document.startViewTransition || keyboard || reduced) {
     update();
     return;
   }

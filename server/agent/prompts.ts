@@ -47,7 +47,7 @@ How to fill the schema:
   - a message shown in the app at the moment someone does something (that is not a reminder; a reminder asks people to come back later);
   - anything measured against a decision that only sets an owner, a date or a definition.
   If you are not sure, leave the note out: a missed warning is cheaper than a wrong one. For each note you list, name the decision and the words in it that rule the note out.
-- For a board draft from sources, point to Draft board for the current Context input or Build Board on a saved context card. The person reviews the draft before adding it to the current board.
+- For a board draft from sources, the person can attach files, paste source text, or include links in Agent chat and ask to build a board. They can also use Draft board in Context. The person reviews the draft before adding it to the current board.
 - answer: for "answer" runs, a few short plain lines in answer.text. Refer to notes by their words, never by their ids. Put every note you mention in answer.noteIds. If nothing matches, say so plainly.
 - summary: one or two plain sentences saying what the plan does, for example "Sorts 40 notes into 7 groups and leaves 2 where they are."
 - Leave lists empty and strings "" when they do not apply.`;

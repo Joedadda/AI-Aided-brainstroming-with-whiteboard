@@ -60,7 +60,7 @@ test('1.1 and 2.3: context added after a session starts reaches the chat, and re
   await page.getByRole('textbox', { name: 'Add context' }).fill('Churn interviews say the invite step feels pushy.');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByText('Churn interviews say the invite step feels pushy').first()).toBeVisible();
-  await page.getByRole('button', { name: /^Problem/ }).first().click();
+  await page.getByRole('button', { name: /^Overview(?:,|$)/ }).click();
   await page.getByRole('region', { name: 'Your sessions' }).getByRole('button').first().click();
 
   const second = await ask(page, 'What context do you have now?');

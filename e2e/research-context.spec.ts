@@ -73,23 +73,110 @@ async function blankBoard(page: Page) {
   return page.locator('#board-panel');
 }
 
-test('the Agent focuses Context and Draft board uses only the current input', async ({ page }, info) => {
-  const panel = await blankBoard(page);
-  const ask = async () => {
+for (const view of ['sidebar', 'full screen'] as const) {
+  test(`the Agent drafts a board from dropped private context in the ${view}`, async ({ page }, info) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    await blankBoard(page);
     await page.getByRole('button', { name: 'Agent', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Message the Agent' }).fill('Can you build a board from my research?');
-    await page.getByRole('button', { name: 'Send', exact: true }).click();
-  };
-  await ask();
+    if (view === 'full screen') {
+      await page.getByRole('button', { name: 'Open private session' }).click();
+      await expect(page).toHaveURL(/\/canvas\/[\w-]+$/);
+    }
+    const url = page.url();
+    const input = page.getByRole('textbox', { name: 'Message the Agent' });
+    const send = page.getByRole('button', { name: 'Send', exact: true });
+    const attachments = page.getByRole('list', { name: 'Context to add when you send' });
+    const findings = 'Five participants missed the pricing comparison table on mobile.';
+    const drop = async (name: string, text: string) => {
+      await expect(input).toBeEnabled();
+      const transfer = await page.evaluateHandle(({ name, text }) => {
+        const data = new DataTransfer();
+        data.items.add(new File([text], name, { type: 'text/plain' }));
+        return data;
+      }, { name, text });
+      try {
+        await input.dispatchEvent('drop', { dataTransfer: transfer });
+        await expect(attachments.getByText(name, { exact: true })).toBeVisible();
+      } finally {
+        await transfer.dispose();
+      }
+    };
+
+    if (view === 'sidebar') {
+      await input.fill('Build a board from this');
+      await send.click();
+      await expect(page.getByRole('alert')).toContainText('Attach a file');
+      await expect(page).toHaveURL(url);
+      await input.clear();
+      await drop('Old roadmap.txt', 'The old roadmap describes reliability work.');
+      await send.click();
+      await expect(attachments).toHaveCount(0);
+    }
+
+    const saved = page.waitForResponse((r) => /\/api\/explorations\/[^/]+\/context$/.test(r.url()) && r.ok());
+    await drop('Pricing interviews.txt', findings);
+    if (view === 'full screen') {
+      await send.click();
+      await expect(attachments).toHaveCount(0);
+    }
+    await input.fill('Build a board from this');
+    if (view === 'sidebar') await page.route('**/api/meetings/*/session', (route) => route.abort('failed'), { times: 1 });
+    const research = page.waitForResponse((r) => r.url().endsWith('/research-source') && r.ok());
+    await send.click();
+    const response = await research;
+    const uploaded = await saved;
+    const { chip } = await uploaded.json();
+    expect(response.request().postDataJSON()).toEqual({
+      explorationId: uploaded.url().split('/').at(-2),
+      chipIds: [chip.id],
+    });
+    expect(await response.json()).toMatchObject({ title: 'Pricing interviews.txt' });
+    if (view === 'full screen') {
+      const other = await page.request.post('/api/profile', { data: { name: 'Another collaborator' } });
+      const { token } = await other.json();
+      const denied = await page.request.post(response.url(), {
+        headers: { Authorization: `Bearer ${token}` },
+        data: response.request().postDataJSON(),
+      });
+      expect(denied.status()).toBe(404);
+    }
+    await expect(page).toHaveURL(url);
+    await expect(input).toBeVisible();
+    if (view === 'sidebar') {
+      await expect(page.getByRole('alert')).toContainText('Could not connect');
+      await page.getByRole('button', { name: 'Retry', exact: true }).click();
+    }
+    const review = page.getByRole('button', { name: 'Review draft', exact: true });
+    await expect(review).toBeVisible({ timeout: 25000 });
+    await expect(page.locator('.react-flow__node-sticky')).toHaveCount(0);
+    await review.click();
+    const draft = page.getByRole('dialog', { name: 'Board draft' });
+    await draft.getByRole('button', { name: 'Show notes in Research findings' }).click();
+    await expect(draft.getByRole('button', { name: 'Edit text of Research findings, note 1' })).toHaveText(findings);
+    await expect(draft.getByText(/old roadmap/i)).toHaveCount(0);
+    await expect(page).toHaveURL(url);
+    await page.screenshot({ path: info.outputPath('agent-board-draft.png'), animations: 'disabled' });
+    await draft.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(draft).toBeHidden();
+    await expect(review).toBeVisible();
+    await review.click();
+    await draft.getByRole('button', { name: 'Add to board' }).click();
+    await expect(page.locator('.react-flow__node-sticky').getByText(findings, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Context(?:,|$)/ })).toHaveAttribute('aria-label', 'Context');
+    expect(pageErrors).toEqual([]);
+  });
+}
+
+test('Draft board uses only the current Context input', async ({ page }, info) => {
+  const panel = await blankBoard(page);
+  await page.getByRole('button', { name: 'Context', exact: true }).click();
   const input = panel.getByRole('textbox', { name: 'Add context' });
   const draftBoard = panel.getByRole('button', { name: 'Draft board', exact: true });
-  await expect(input).toBeFocused();
   await expect(draftBoard).toBeDisabled();
   await input.fill('The saved roadmap covers reliability work and a new team permissions model.');
   await panel.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(panel.getByRole('button', { name: 'Build Board', exact: true })).toBeVisible();
-  await ask();
-  await expect(input).toBeFocused();
   await expect(draftBoard).toBeDisabled();
   await input.fill('Five of eight participants missed the comparison table on the pricing page. On mobile, people read prices more easily when the price was next to the plan name.');
 
@@ -152,7 +239,7 @@ test('a saved PDF card identifies the portion of the PDF used', async ({ page, c
   await source.close();
   const panel = await blankBoard(page);
   await page.getByRole('button', { name: /^Context(?:,|$)/ }).click();
-  await panel.locator('input[type=file]').setInputFiles({ name: 'Long pricing research.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await panel.getByLabel('Context attachments').setInputFiles({ name: 'Long pricing research.pdf', mimeType: 'application/pdf', buffer: pdf });
   await panel.getByRole('button', { name: 'Send', exact: true }).click();
   const pdfCard = panel.getByRole('listitem').filter({ hasText: 'Long pricing research.pdf' });
   await pdfCard.getByRole('button', { name: 'Build Board', exact: true }).click();

@@ -1,6 +1,7 @@
 import type { ReportBody, Snapshot } from '../shared/types.ts';
 import { cardsForTurn } from '../shared/session-cards.ts';
 import type { BoardContext } from './prompts.ts';
+import type { DraftChatAnswer, DraftItems } from '../shared/draft-chat.ts';
 
 // Canned replies for offline demos (no SARVAM_API_KEY, or MOCK_AI=1).
 // The app shows an "Offline demo" badge whenever these are in use, so they are never
@@ -347,3 +348,50 @@ export const meetingMock = {
     return out.slice(0, 5);
   },
 };
+
+/**
+  Draft chat offline stand-in (10 Dec). "... on the board ..." becomes a board request; "add a note: X"
+  adds X to the named section (or the first one); "remove/drop/cut ... <section words>" unticks the
+  section whose name shares a word with the message; "put back/include" ticks it back; "remove the
+  questions" unticks question notes; anything else gets a short description of the draft.
+*/
+export function draftChatMock(items: DraftItems, message: string): DraftChatAnswer {
+  const t = message.toLowerCase();
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3);
+  const said = new Set(words(message.split(':')[0]));
+  const groups = [
+    ...items.steps.map((g, i) => ({ id: `T${i + 1}`, g })),
+    ...items.sections.map((g, i) => ({ id: `S${i + 1}`, g })),
+  ];
+  const none = { id: '', to: '', title: '', text: '', kind: 'idea' as const };
+  const named = groups.find(({ g }) => words(g.title).some((w) => said.has(w)));
+  if (/\b(on|to) the (team )?board\b/.test(t)) {
+    const request = message.replace(/^.*?\b(?:can you|please)\s+/i, '').trim();
+    return { reply: 'I will propose that change to the board. Check it and press Apply plan.', changes: [], board: request.charAt(0).toUpperCase() + request.slice(1) };
+  }
+  const add = /\badd\b[^:]*:\s*(.+)$/i.exec(message);
+  if (add) {
+    const target = named ?? groups[0];
+    return {
+      reply: `Added that to "${target?.g.title ?? 'New ideas'}".`,
+      changes: [target ? { ...none, action: 'add', id: target.id, text: add[1].trim() } : { ...none, action: 'add', title: 'New ideas', text: add[1].trim() }],
+      board: '',
+    };
+  }
+  const back = /\b(put|add|bring)\b[^.]*\bback\b|\binclude\b|\btick\b[^.]*\bback\b/.test(t);
+  const cut = /\b(remove|drop|cut|delete|exclude|untick|get rid of|leave out)\b/.test(t);
+  if (cut && /\bquestions?\b/.test(t)) {
+    const changes = groups.flatMap(({ id, g }) => g.notes.flatMap((n, j) => (n.kind === 'question' && n.on ? [{ ...none, action: 'exclude' as const, id: `${id}.${j + 1}` }] : [])));
+    return { reply: changes.length ? 'Left out the open questions, since you asked for them to go.' : 'There are no ticked questions in this draft.', changes, board: '' };
+  }
+  if ((cut || back) && named) {
+    return {
+      reply: back ? `Put "${named.g.title}" back in the draft.` : `Left out "${named.g.title}", since you asked for it to go.`,
+      changes: [{ ...none, action: back ? 'include' : 'exclude', id: named.id }],
+      board: '',
+    };
+  }
+  if (cut) return { reply: 'Which part should go? Name a section or describe the notes, and I will untick them.', changes: [], board: '' };
+  const titles = groups.map(({ g }) => g.title).filter(Boolean);
+  return { reply: `This draft has ${titles.length} ${titles.length === 1 ? 'section' : 'sections'}: ${titles.join(', ')}. Tell me what you do not need and I will untick it.`, changes: [], board: '' };
+}

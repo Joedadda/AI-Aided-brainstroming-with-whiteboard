@@ -1,3 +1,5 @@
+import { Loading03Icon } from '@hugeicons/core-free-icons';
+import { HugeiconsIcon } from '@hugeicons/react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { board } from '../lib/board.ts';
@@ -72,10 +74,26 @@ export function useContextDrafts(boardId: string) {
   return { build, stateFor, savedDrafts: drafts.filter((draft) => !currentDraftIds.has(draft.draftId)) };
 }
 
+function DraftingBoard() {
+  const [takingLonger, setTakingLonger] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTakingLonger(true), 12_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  return (
+    <div role="status" className="flex items-start gap-2 rounded-md bg-surface-2 px-3 py-2 text-[13px]">
+      <HugeiconsIcon icon={Loading03Icon} aria-hidden size={16} strokeWidth={1.75} className="mt-0.5 shrink-0 text-ink-2 motion-safe:animate-spin" />
+      <div>
+        <p className="font-medium">Drafting board…</p>
+        {takingLonger && <p className="mt-1 text-[12px] text-ink-2">Longer sources can take a minute or two.</p>}
+      </div>
+    </div>
+  );
+}
+
 export function BoardDraftFeedback({ state }: { state?: DraftState }) {
-  if (state?.status === 'building') {
-    return <p role="status" className="rounded-md bg-surface-2 px-3 py-2 text-[13px] font-medium">Drafting board…</p>;
-  }
+  if (state?.status === 'building') return <DraftingBoard />;
   if (state?.status === 'error') {
     return (
       <div className="flex flex-col items-start gap-1">
@@ -91,17 +109,17 @@ export function BoardDraftFeedback({ state }: { state?: DraftState }) {
 export function ReviewBoardDraft({ draft }: { draft: SavedDraft }) {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState('');
-  const review = async () => {
+  const review = async (trigger: HTMLElement) => {
     setOpening(true);
     setError('');
-    const message = await resumeDraft(draft.sourceId, `research:${draft.sourceId}`, draft.draftId);
+    const message = await resumeDraft(draft.sourceId, `research:${draft.sourceId}`, draft.draftId, trigger);
     if (message) setError(message);
     setOpening(false);
   };
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <Button size="sm" className="max-w-full min-w-0 justify-start" disabled={opening} onClick={() => void review()}>
+      <Button size="sm" className="max-w-full min-w-0 justify-start" disabled={opening} onClick={(event) => void review(event.currentTarget)}>
         <span className="shrink-0">{opening ? 'Opening draft…' : 'Review draft'}</span>
         <span className="min-w-0 truncate font-normal" title={draft.title}>{draft.title}</span>
       </Button>

@@ -1,0 +1,15 @@
+<svg width="260" height="260" viewBox="0 0 260 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bottom-fade" x1="0" y1="0" x2="0" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="72%" stop-color="white"/>
+      <stop offset="100%" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="note-fade" x="0" y="0" width="260" height="260" maskUnits="userSpaceOnUse">
+      <rect width="260" height="260" fill="url(#bottom-fade)"/>
+    </mask>
+  </defs>
+  <g mask="url(#note-fade)">
+    <path d="M56 0H260V260H0V56L56 0Z" fill="#FFE5B0"/>
+    <path d="M0 56L56 0V56H0Z" fill="#E9C27A"/>
+  </g>
+</svg>

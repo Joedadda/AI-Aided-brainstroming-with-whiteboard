@@ -18,7 +18,8 @@ import { cardsForTurn, cardsInSession } from '../shared/session-cards.ts';
 import { refreshReservations } from './exploration-reservations.ts';
 import { scopeLine, shouldContinue, takeCards, withLiveChips } from './exploration-scope.ts';
 import { FetchError, fetchPage, LINK_TEXT_LIMIT } from './fetch-page.ts';
-import { meetingMock, mock } from './mock.ts';
+import { draftChatMock, meetingMock, mock } from './mock.ts';
+import { DRAFT_CHAT_LIMITS, DraftChatAnswer, DraftChatTurnSchema, DraftItemsSchema, applyDraftChanges, draftOutline, plainNote } from '../shared/draft-chat.ts';
 import { InvalidDraft, checkDraft, filterConflict, withPassages } from './meeting/draft.ts';
 import { MEETING_MAX_CHARS, MeetingInputError, segment, type Segment } from './meeting/segment.ts';
 import { MeetingDraftLoose, MeetingReviewSchema, type MeetingDraft, type ShortenedSource } from '../shared/meeting-schema.ts';
@@ -26,7 +27,7 @@ import { KIND_CHECK_CHARS } from '../shared/context-kind.ts';
 import { rankPeople, type KeyPerson } from '../shared/key-people.ts';
 import { SESSION_NAME_MAX, cleanSessionName, fallbackSessionName, fitSessionName } from '../shared/session-name.ts';
 import { TASKS } from './models.config.ts';
-import { OPINION_ASKS, RULES, meetingPrompts, prompts, snapshotBlock, dropSearchDenials, fitSummary, searchReminder, type BoardContext, type DecisionCtx, type WebTurn } from './prompts.ts';
+import { DRAFT_CHAT_SYSTEM, draftChatUser, OPINION_ASKS, RULES, meetingPrompts, prompts, snapshotBlock, dropSearchDenials, fitSummary, searchReminder, type BoardContext, type DecisionCtx, type WebTurn } from './prompts.ts';
 import { inForce, writeDecision } from '../shared/decision-schema.ts';
 import { agentRouter } from './agent/router.ts';
 import { AGENT_LIMITS } from '../shared/agent-schema.ts';
@@ -808,7 +809,7 @@ app.post(
     if (e.status !== 'open') return res.status(409).json({ error: 'This session is closed.' });
     const body = z.union([
       // name: the file the text came from, kept as its title (a PDF or text file picked with +).
-      z.object({ type: z.enum(['link', 'text']), value: z.string().min(1).max(20000), name: z.string().max(200).optional() }),
+      z.object({ type: z.enum(['link', 'text']), value: z.string().min(1).max(20000), name: z.string().max(200).optional(), sourceTextLength: z.number().int().positive().optional() }),
       // An image already read by /api/boards/:id/images; the AI gets its description and the image.
       z.object({ type: z.literal('image'), imageId: z.string().min(1).max(64), title: z.string().max(200), summary: z.string().max(8000) }),
     ]).parse(req.body);
@@ -816,11 +817,14 @@ app.post(
     if (body.type === 'image') {
       chip = { id: newId(), type: 'image', imageId: body.imageId, title: body.title || 'Image', summary: body.summary, source: body.title || 'Image', private: true };
     } else {
-      const { type, value, name } = body;
+      const { type, value, name, sourceTextLength } = body;
       const r = await summarise(req, e.board_id, type, value.trim());
       chip =
         r.status === 'ready'
-          ? { id: newId(), type, title: name?.trim() || r.title, summary: r.summary, source: type === 'text' ? value.trim().slice(0, 20000) : value.trim(), private: true }
+          ? {
+              id: newId(), type, title: name?.trim() || r.title, summary: r.summary, source: value.trim(), private: true,
+              ...('fullText' in r ? { fullText: r.fullText, sourceTextLength: r.sourceTextLength } : { sourceTextLength }),
+            }
           : // A link that cannot be read stays as a reference label, so a dead link never blocks the person.
             { id: newId(), type, title: value.trim(), summary: '', source: value.trim(), private: true, unread: true };
     }
@@ -866,6 +870,8 @@ app.post(
         title: z.string().max(400),
         summary: z.string().max(8000),
         source: z.string().max(20000),
+        fullText: z.string().max(LINK_TEXT_LIMIT).optional(),
+        sourceTextLength: z.number().int().positive().optional(),
         unread: z.boolean().optional(),
       }),
       index: z.number().int().min(0),
@@ -1291,10 +1297,20 @@ app.post('/api/boards/:id/research-source', requireUser, h(async (req, res) => {
   const boardId = String(req.params.id);
   const doc = boardDoc(boardId);
   if (!doc) return notFound(res);
-  const { chipIds } = z.object({ chipIds: z.array(z.string()).min(1).max(6) }).parse(req.body);
-  const chips = readBoard(doc).chips;
-  const sources = [...new Set(chipIds)].map(id => chips.find(c => c.id === id && c.status === 'ready'));
-  if (sources.some(c => !c)) return res.status(409).json({error:'One of these sources is no longer available.'});
+  const { chipIds, explorationId } = z.object({
+    chipIds: z.array(z.string()).min(1).max(6),
+    explorationId: z.string().optional(),
+  }).parse(req.body);
+  let chips: Snapshot['chips'];
+  if (explorationId !== undefined) {
+    const exploration = q.get<ExRow>("SELECT * FROM explorations WHERE id = ? AND board_id = ? AND user_id = ? AND status = 'open'", explorationId, boardId, req.user!.id);
+    if (!exploration) return notFound(res);
+    chips = (JSON.parse(exploration.snapshot_json) as Snapshot).chips.filter((chip) => chip.private);
+  } else {
+    chips = readBoard(doc).chips.filter((chip) => chip.status === 'ready');
+  }
+  const sources = [...new Set(chipIds)].map((id) => chips.find((chip) => chip.id === id));
+  if (sources.some((chip) => !chip)) return res.status(409).json({ error: 'One of these sources is no longer available.' });
   const segments: Segment[] = [];
   const shortenedSources: ShortenedSource[] = [];
   for (const chip of sources) {
@@ -1447,6 +1463,77 @@ app.patch(
     const review = MeetingReviewSchema.parse(req.body);
     q.run('UPDATE meeting_drafts SET review_json = ? WHERE id = ?', JSON.stringify(review), draft.id);
     res.json({ ok: true });
+  }),
+);
+
+/*
+  Draft chat (10 Dec): talk to the Agent about a board draft under review. The client sends the draft
+  as it stands now (with its hand edits and ticks), the chat so far and the new message. The answer is
+  a reply plus changes (untick, tick back, rename), checked against the draft here; the client applies
+  them and saves the chat with the review. Nothing reaches the board.
+*/
+const DRAFT_CHAT_SOURCE_CHARS = 12_000;
+/** The board behind the draft, kept short, so a board request can name real sections. */
+function boardForDraftChat(boardId: string) {
+  const doc = boardDoc(boardId);
+  if (!doc) return undefined;
+  const b = readBoard(doc);
+  return {
+    problem: b.problem ?? '',
+    sections: b.sections.map((x) => x.title).filter(Boolean).slice(0, 30),
+    notes: b.notes.map((n) => n.text.trim()).filter(Boolean).slice(0, 40),
+  };
+}
+app.post(
+  '/api/meeting-drafts/:draftId/chat',
+  requireUser,
+  h(async (req, res) => {
+    const d = ownDraft(req);
+    const src = d ? ownSource(req, d.source_id) : undefined;
+    if (!d || !src) return meetingErr(res, 404, 'not_found', 'This draft could not be found.');
+    if (d.status !== 'draft') return meetingErr(res, 409, 'closed', 'This draft is already closed.');
+    const body = z.object({
+      message: z.string().trim().min(1).max(DRAFT_CHAT_LIMITS.message),
+      items: DraftItemsSchema,
+      history: z.array(DraftChatTurnSchema).max(DRAFT_CHAT_LIMITS.saved).default([]),
+    }).parse(req.body);
+    const ctx = ctxOf(req, src.board_id);
+    checkLimit(ctx);
+    const draft = JSON.parse(d.draft_json) as MeetingDraft;
+    const passages: string[] = [];
+    let used = 0;
+    for (const s of segmentsOf(src)) {
+      const line = `${s.sourceTitle ? `[${s.sourceTitle}] ` : ''}${s.speaker ? `${s.speaker}: ` : ''}${s.text}`;
+      if (used + line.length > DRAFT_CHAT_SOURCE_CHARS) break;
+      passages.push(line);
+      used += line.length;
+    }
+    const { data } = await json(
+      'draftChat',
+      [
+        { role: 'system', content: DRAFT_CHAT_SYSTEM },
+        {
+          role: 'user',
+          content: draftChatUser({
+            title: draft.title,
+            outline: draftOutline(body.items),
+            passages,
+            history: body.history.slice(-DRAFT_CHAT_LIMITS.history).map((m) => ({ role: m.role, text: m.applied ? `${m.text}\n(${m.applied})` : m.text })),
+            message: body.message,
+            board: boardForDraftChat(src.board_id),
+          }),
+        },
+      ],
+      DraftChatAnswer,
+      ctx,
+      () => draftChatMock(body.items, body.message),
+    );
+    // Only changes that point at something in the draft, so a wrong id never changes the wrong note.
+    const changes = data.changes.filter((c) => applyDraftChanges(body.items, [c], plainNote).ignored === 0).slice(0, 200);
+    if (changes.length !== data.changes.length) console.warn(`[draft-chat] dropped ${data.changes.length - changes.length} changes with unknown ids`);
+    // A board change goes to the board planner on the client, as the usual "Change the board?" card.
+    const board = data.board.replace(/\s+/g, ' ').trim().slice(0, AGENT_LIMITS.instruction);
+    res.json({ reply: data.reply.trim() || 'Done.', changes, board });
   }),
 );
 

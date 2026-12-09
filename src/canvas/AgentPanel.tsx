@@ -16,6 +16,7 @@ import { Button } from '../ui/Button.tsx';
 import { AttentionCard } from '../ui/AttentionCard.tsx';
 import { SelectedCardsBar } from './SelectedCardsBar.tsx';
 import { AgentChat, useAgentTranscript } from './AgentChat.tsx';
+import { useChatContext } from './ChatContext.tsx';
 import { LockGlyph, UnlockGlyph } from './LockPanel.tsx';
 import { cx } from '../ui/cx.ts';
 
@@ -35,7 +36,7 @@ function SelectedNotePreview({ notes }: { notes: Card[] }) {
   );
 }
 
-export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s: { id: string; text: string }) => void }) {
+export function AgentPanel({ boardId, onPlace, active }: { boardId: string; onPlace: (s: { id: string; text: string }) => void; active: boolean }) {
   const workspace = useAgent((s) => s.workspace);
   const run = useAgent((s) => s.run);
   const focusTick = useAgent((s) => s.focusTick);
@@ -62,6 +63,9 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
     selectedIds.length && `${selectedIds.length} selected ${selectedIds.length === 1 ? 'note' : 'notes'}`,
   ].filter(Boolean).join(' and ') || 'the whole board';
   const transcript = useAgentTranscript(current, setEx, replying);
+  // Same message box as the full-screen chat: + picks files, long pastes and links become context (user, 10 Dec).
+  const context = useChatContext(boardId, current, setEx, () => resolve(selectedIds));
+  const ownContext = current?.snapshot.chips.filter((c) => c.private).length ?? 0;
 
   useEffect(() => {
     if (!conversationId || current) return;
@@ -122,6 +126,8 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
           if (current) go({ name: 'canvas', boardId, explorationId: current.id, reviewReport: true });
         }}
         focusTick={focusTick}
+        context={context}
+        fileDropActive={active}
         loading={!synced || Boolean(conversationId && !current && !loadError)}
         busy={openingCanvas || transcript.busy || currentRun?.status === 'running'}
         run={currentRun}
@@ -131,7 +137,15 @@ export function AgentPanel({ boardId, onPlace }: { boardId: string; onPlace: (s:
             {current?.kind === 'explore' && <SelectedCardsBar explorationId={current.id} cards={current.snapshot.reservedNoteIds ? sessionCards : null} />}
             <div className="shrink-0 px-4 pt-4">
               {selectedNotes.length > 0 && <SelectedNotePreview notes={selectedNotes} />}
-              <p role="status" className="text-[12px] text-ink-3">Working on: {scope}</p>
+              <p className="flex flex-wrap items-baseline gap-x-2 text-[12px] text-ink-3">
+                <span role="status">Working on: {scope}</span>
+                {/* The list itself is in the full-screen chat, where there is room for it. */}
+                {current && ownContext > 0 && (
+                  <button type="button" onClick={() => go({ name: 'canvas', boardId, explorationId: current.id })} className="font-medium text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink hover:decoration-ink">
+                    Your context ({ownContext})
+                  </button>
+                )}
+              </p>
             </div>
           </>
         )}

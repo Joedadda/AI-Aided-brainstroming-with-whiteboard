@@ -115,7 +115,7 @@ test('report decision sessions stay private to their owner', async ({ page, brow
   await page.getByRole('button', { name: 'Lock decision', exact: true }).click();
   await expect(page).toHaveURL(/\/decision\//);
   await page.goto(boardUrl);
-  const rail = page.getByRole('button', { name: /Problem, 1 item/ });
+  const rail = page.getByRole('button', { name: 'Overview, 1 item', exact: true });
   await expect(rail).toBeVisible();
   if ((await rail.getAttribute('aria-expanded')) === 'false') await rail.click();
   const sessions = page.getByRole('region', { name: 'Your sessions' });

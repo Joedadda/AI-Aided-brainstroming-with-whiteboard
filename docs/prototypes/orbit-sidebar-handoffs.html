@@ -1,0 +1,414 @@
+<div id="orbit-handoffs">
+  <div class="viz-carousel" aria-label="Orbit sidebar animation options">
+    <section data-variant="Sparkle flight" aria-label="Sparkle flight"></section>
+    <section data-variant="Note transfer" aria-label="Note transfer" hidden></section>
+    <section data-variant="Light the route" aria-label="Light the route" hidden></section>
+    <section data-variant="Panel reveal" aria-label="Panel reveal" hidden></section>
+  </div>
+</div>
+
+<style>
+  #orbit-handoffs .experiment { display: grid; gap: 10px; }
+  #orbit-handoffs .experiment-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+  #orbit-handoffs .flow-picker { flex: 1 1 260px; }
+  #orbit-handoffs .flow-picker select { width: 100%; }
+  #orbit-handoffs .orbit {
+    --orbit-surface: light-dark(#fff, #21232d);
+    --orbit-board: light-dark(#fafafa, #181a22);
+    --orbit-border: light-dark(#e1e3e8, #414451);
+    --orbit-ink: light-dark(#151a29, #f3f4fa);
+    --orbit-muted: light-dark(#555e70, #b9c0d2);
+    --orbit-ai: light-dark(#4758e0, #a5afff);
+    --orbit-soft: light-dark(#edeffe, #30365c);
+    --orbit-paper: light-dark(#ffe2a3, #645020);
+    --orbit-action: light-dark(#171c29, #e3e7fa);
+    --orbit-action-ink: light-dark(#fff, #141723);
+    --orbit-shadow: light-dark(#12172815, #090b1660);
+    container: orbit-preview / inline-size;
+    overflow: hidden;
+    border: 1px solid var(--orbit-border);
+    border-radius: 14px;
+    background: var(--orbit-surface);
+    color: var(--orbit-ink);
+    font: 400 14px/1.45 Inter, system-ui, sans-serif;
+  }
+  #orbit-handoffs .orbit button, #orbit-handoffs .orbit textarea { font: inherit; }
+  #orbit-handoffs .window-header {
+    display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+    border-bottom: 1px solid var(--orbit-border);
+  }
+  #orbit-handoffs .brand-mark {
+    inline-size: 17px; block-size: 17px;
+    background: var(--orbit-paper); clip-path: polygon(0 0, 68% 0, 100% 32%, 100% 100%, 0 100%);
+  }
+  #orbit-handoffs .window-header strong { font-weight: 650; }
+  #orbit-handoffs .board-name { color: var(--orbit-muted); }
+  #orbit-handoffs .stage {
+    position: relative; isolation: isolate; display: grid;
+    grid-template-columns: 42px minmax(200px, 31%) minmax(0, 1fr);
+    min-height: 294px;
+  }
+  #orbit-handoffs .rail {
+    display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding-block: 12px; border-inline-end: 1px solid var(--orbit-border); color: var(--orbit-muted);
+  }
+  #orbit-handoffs .rail span { display: grid; place-items: center; inline-size: 30px; block-size: 30px; border-radius: 8px; }
+  #orbit-handoffs .rail .rail-active { background: var(--orbit-soft); color: var(--orbit-ai); }
+  #orbit-handoffs .sidebar { display: grid; min-width: 0; border-inline-end: 1px solid var(--orbit-border); }
+  #orbit-handoffs .pane { display: flex; flex-direction: column; min-width: 0; padding: 13px; gap: 11px; }
+  #orbit-handoffs .pane[hidden] { display: none; }
+  #orbit-handoffs .pane h3 {
+    margin: 0; padding-bottom: 9px; border-bottom: 1px solid var(--orbit-border);
+    font: 650 14px/1.4 Inter, system-ui, sans-serif;
+  }
+  #orbit-handoffs .pane p, #orbit-handoffs .source p { margin: 0; }
+  #orbit-handoffs .hint, #orbit-handoffs .origin-print { color: var(--orbit-muted); }
+  #orbit-handoffs .pane label { display: grid; gap: 5px; font-weight: 600; }
+  #orbit-handoffs .pane textarea {
+    box-sizing: border-box; width: 100%; resize: vertical; min-height: 66px; padding: 8px;
+    border: 1px solid var(--orbit-border); border-radius: 8px; background: var(--orbit-surface);
+    color: var(--orbit-ink);
+  }
+  #orbit-handoffs .target { position: relative; border-radius: 8px; }
+  #orbit-handoffs .target-surface {
+    display: grid; gap: 6px; padding: 9px; border: 1px solid var(--orbit-border);
+  }
+  #orbit-handoffs .stage[data-arrived="true"] .target {
+    outline: 2px solid var(--orbit-ai); outline-offset: 2px;
+  }
+  #orbit-handoffs .board-area {
+    min-width: 0; min-height: 270px; display: grid; place-items: center; padding: 18px;
+    background-color: var(--orbit-board);
+    background-image: radial-gradient(var(--orbit-border) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+  #orbit-handoffs .source, #orbit-handoffs .note-scene { width: min(100%, 278px); min-width: 0; }
+  #orbit-handoffs .source {
+    display: grid; gap: 8px; padding: 13px;
+    border: 1px solid var(--orbit-border); border-radius: 10px;
+    background: var(--orbit-surface); box-shadow: 0 2px 5px var(--orbit-shadow);
+  }
+  #orbit-handoffs .setup-card { border-color: var(--orbit-ai); }
+  #orbit-handoffs .setup-card .source-heading { color: var(--orbit-ai); }
+  #orbit-handoffs .source-heading { display: flex; align-items: center; gap: 7px; font-weight: 650; }
+  #orbit-handoffs .source ul { display: grid; gap: 3px; margin: 0; padding-inline-start: 18px; color: var(--orbit-muted); }
+  #orbit-handoffs .action {
+    justify-self: start; display: inline-flex; align-items: center; gap: 7px; min-height: 36px;
+    padding: 6px 10px; border: 1px solid transparent; border-radius: 7px;
+    background: var(--orbit-action); color: var(--orbit-action-ink);
+  }
+  #orbit-handoffs .action:focus-visible, #orbit-handoffs textarea:focus-visible {
+    outline: 2px solid var(--orbit-ai); outline-offset: 2px;
+  }
+  #orbit-handoffs .note-scene { display: grid; justify-items: center; gap: 8px; }
+  #orbit-handoffs .note-scene .source { width: 100%; box-sizing: border-box; }
+  #orbit-handoffs .sticky {
+    width: min(100%, 156px); display: grid; gap: 9px; padding: 11px 13px;
+    border-radius: 4px; color: var(--orbit-ink); background: var(--orbit-paper);
+    box-shadow: 0 2px 4px var(--orbit-shadow);
+  }
+  #orbit-handoffs .sticky .origin-print { color: inherit; opacity: .8; }
+  #orbit-handoffs .selection-menu { padding: 8px; }
+  #orbit-handoffs .toast {
+    align-self: end; width: min(100%, 340px); display: flex; flex-wrap: wrap;
+    align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px; border-radius: 10px; box-sizing: border-box;
+    color: var(--orbit-action-ink); background: var(--orbit-action);
+  }
+  #orbit-handoffs .toast .action { background: var(--orbit-surface); color: var(--orbit-ink); }
+  #orbit-handoffs .effect-layer { position: absolute; inset: 0; z-index: 4; overflow: clip; pointer-events: none; }
+  #orbit-handoffs .mover, #orbit-handoffs .beam, #orbit-handoffs .pulse, #orbit-handoffs .launch {
+    position: absolute; opacity: 0; pointer-events: none;
+  }
+  #orbit-handoffs .mover { display: grid; place-items: center; }
+  #orbit-handoffs .sparkle {
+    width: 32px; height: 32px; border-radius: 50%;
+    color: var(--orbit-ai); background: var(--orbit-soft);
+    box-shadow: 0 0 0 3px var(--orbit-surface);
+    font: 23px/1 system-ui, sans-serif;
+  }
+  #orbit-handoffs .note-copy {
+    width: 76px; height: 52px; padding: 7px; box-sizing: border-box;
+    border: 1px solid var(--orbit-ai); border-radius: 6px; background: var(--orbit-paper);
+    color: var(--orbit-ink); box-shadow: 0 4px 10px var(--orbit-shadow);
+    font-size: 11px;
+  }
+  #orbit-handoffs .note-copy[data-paper="false"] { background: var(--orbit-soft); }
+  #orbit-handoffs .beam { height: 3px; border-radius: 2px; background: var(--orbit-ai); transform-origin: left center; }
+  #orbit-handoffs .pulse, #orbit-handoffs .launch {
+    box-sizing: border-box; border: 2px solid var(--orbit-ai); border-radius: 10px;
+  }
+  @container orbit-preview (max-width: 510px) {
+    #orbit-handoffs .stage { grid-template-columns: 1fr; }
+    #orbit-handoffs .rail { display: none; }
+    #orbit-handoffs .board-area { grid-row: 1; min-height: 212px; padding: 12px; }
+    #orbit-handoffs .sidebar { border-inline-end: 0; border-top: 1px solid var(--orbit-border); min-height: 175px; }
+    #orbit-handoffs .pane { padding: 10px 12px; }
+  }
+  @media (pointer: coarse) {
+    #orbit-handoffs .action { min-height: 44px; }
+    #orbit-handoffs .pane textarea { font-size: 16px; }
+  }
+</style>
+
+<template id="orbit-handoff-experiment">
+  <div class="experiment">
+    <div class="experiment-controls">
+      <label class="flow-picker form-label">Flow
+        <select class="form-select" data-flow aria-label="Flow"></select>
+      </label>
+      <label class="form-check">
+        <input class="form-check-input" type="checkbox" data-slow>
+        <span class="form-check-label">Slow playback</span>
+      </label>
+    </div>
+    <div class="orbit">
+      <div class="window-header">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <strong>Orbit</strong>
+        <span class="board-name">Onboarding research</span>
+      </div>
+      <div class="stage">
+        <div class="rail" aria-hidden="true">
+          <span data-rail="Overview"><i data-lucide="scan"></i></span>
+          <span data-rail="Context"><i data-lucide="paperclip"></i></span>
+          <span data-rail="Agent"><i data-lucide="sparkles"></i></span>
+          <span data-rail="Answer"><i data-lucide="message-square"></i></span>
+        </div>
+        <aside class="sidebar" aria-label="Sidebar">
+          <div class="pane" data-overview>
+            <h3>Overview</h3>
+            <p>Problem</p>
+            <p class="hint">Where do people get stuck during onboarding?</p>
+          </div>
+          <div class="pane" data-destination hidden></div>
+        </aside>
+        <div class="board-area" data-board></div>
+        <div class="effect-layer" aria-hidden="true">
+          <span class="launch"></span>
+          <span class="mover sparkle">✦</span>
+          <span class="mover note-copy"></span>
+          <span class="beam"></span>
+          <span class="pulse"></span>
+        </div>
+      </div>
+    </div>
+    <span class="sr-only" role="status" data-status></span>
+  </div>
+</template>
+
+<script>
+  (() => {
+    const root = document.getElementById('orbit-handoffs');
+    const template = document.getElementById('orbit-handoff-experiment');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const out = 'cubic-bezier(0.23, 1, 0.32, 1)';
+    const travel = 'cubic-bezier(0.77, 0, 0.175, 1)';
+    const flows = [
+      { id: 'setup', label: 'Board setup → Build a board', origin: 'setup', action: 'Build a board', pane: 'Context', target: 'Add context', kind: 'input', token: 'Sources' },
+      { id: 'hand', label: 'Selected note → Hand these to the agent', origin: 'note', action: 'Hand these to the agent', pane: 'Agent', target: 'Message the Agent', kind: 'input', token: 'People miss the skip link.' },
+      { id: 'ask', label: 'Selected note → Ask a custom question', origin: 'question', action: 'Ask', pane: 'Agent', target: 'Message the Agent', kind: 'input', token: 'Question' },
+      ...['What is strong here', 'What is missing', 'What could go wrong', 'How do these connect'].map(action => ({
+        id: action, label: 'Preset → ' + action, origin: 'preset', action, pane: 'Answer', target: 'Answer', kind: 'answer', token: 'Selected note',
+      })),
+      { id: 'plan', label: 'Plan-ready notification → Review', origin: 'toast', action: 'Review', pane: 'Agent', target: 'Change the board?', kind: 'plan', token: 'Plan' },
+      { id: 'agent', label: 'Agent → Send a board-build request', origin: 'agent', action: 'Send', pane: 'Context', target: 'Add context', kind: 'input', token: 'Request' },
+      { id: 'expanded', label: 'Expanded chat → Send a board-build request', origin: 'expanded', action: 'Send', pane: 'Context', target: 'Add context', kind: 'input', token: 'Request' },
+      { id: 'minimise', label: 'Expanded chat → Minimise Agent chat', origin: 'expanded', action: 'Minimise Agent chat', pane: 'Agent', target: 'Message the Agent', kind: 'input', token: 'Chat' },
+      { id: 'draft', label: 'Context → Draft board', origin: 'draft', action: 'Draft board', pane: 'Context', target: 'Review draft', kind: 'review', token: 'Board draft' },
+      { id: 'source', label: 'Saved source → Build Board', origin: 'source', action: 'Build Board', pane: 'Context', target: 'Review draft', kind: 'review', token: 'Source card' },
+    ];
+    const defaults = ['setup', 'hand', 'plan', 'source'];
+    const actions = (label, attribute = 'data-trigger') =>
+      '<button type="button" class="action cursor-interaction" ' + attribute + '>' + label + '</button>';
+    const icon = name => '<i data-lucide="' + name + '" aria-hidden="true"></i>';
+    const note = '<div class="sticky"><span>People miss the skip link.</span><span class="origin-print">Mira</span></div>';
+    const reply = {
+      'What is strong here': 'The note identifies a specific obstacle the team can test.',
+      'What is missing': 'Find out whether people saw the skip link and chose to ignore it.',
+      'What could go wrong': 'Moving the link may help discovery but make the primary action less clear.',
+      'How do these connect': 'Both the skip link and the progress label affect how people get through setup.',
+    };
+
+    function originMarkup(flow) {
+      const click = actions(flow.action);
+      switch (flow.origin) {
+        case 'setup':
+          return '<div class="source setup-card"><div class="source-heading">' + icon('layout-panel-left') +
+            'Board setup</div><p>Build a board with your context</p><ul><li>Meeting notes and transcripts</li><li>Links</li><li>Files</li></ul>' + click + '</div>';
+        case 'note':
+        case 'question':
+        case 'preset':
+          return '<div class="note-scene"><div class="source selection-menu"><div class="source-heading">' + icon('sparkles') +
+            'Ask the agent</div>' + (flow.origin === 'question' ? '<p>Where do people get stuck?</p>' : '') + click + '</div>' + note + '</div>';
+        case 'toast':
+          return '<div class="toast"><span>The agent’s plan is ready</span>' + click + '</div>';
+        case 'source':
+          return '<div class="source"><div class="source-heading">' + icon('file-text') +
+            'Onboarding interview notes</div><p class="origin-print">Added context</p>' + click + '</div>';
+        case 'draft':
+          return '<div class="source"><div class="source-heading">' + icon('paperclip') +
+            'Add context</div><p>Test whether a clearer skip link helps people finish setup.</p>' + click + '</div>';
+        default:
+          return '<div class="source"><div class="source-heading">' + icon('sparkles') +
+            (flow.origin === 'expanded' ? 'Private Agent chat' : 'Agent') + '</div><p>' +
+            (flow.id === 'minimise' ? 'Let’s keep working on the skip link.' : 'Can you build a board from my research?') + '</p>' + click + '</div>';
+      }
+    }
+
+    function destinationMarkup(flow) {
+      const title = '<h3>' + flow.pane + '</h3>';
+      if (flow.kind === 'input') {
+        const context = flow.pane === 'Context';
+        const supporting = context
+          ? '<p class="hint">Notes, links, or files</p>'
+          : flow.id === 'ask'
+            ? '<div class="target-surface"><p>Where do people get stuck?</p><p class="hint">The skip link is easy to miss during setup.</p></div>'
+            : '<p class="hint">' + (flow.id === 'hand' ? 'Working on one selected note' : 'Onboarding research') + '</p>';
+        return title + supporting + '<label>' + flow.target + '<textarea class="target" data-target rows="2" placeholder="' +
+          (context ? 'Add your sources' : 'Type a message') + '"></textarea></label>';
+      }
+      if (flow.kind === 'answer') {
+        return title + '<div class="target target-surface" data-target><strong>' + flow.action + '</strong><p>' + reply[flow.action] + '</p></div>';
+      }
+      if (flow.kind === 'plan') {
+        return title + '<div class="target target-surface" data-target><strong>Change the board?</strong><p>Group onboarding feedback into themes.</p>' +
+          actions('Apply plan', 'data-next') + '</div>';
+      }
+      return title + '<p class="hint">Onboarding research</p><div class="target" data-target>' + actions('Review draft', 'data-next') + '</div>';
+    }
+
+    function mount(variant, index) {
+      variant.append(template.content.cloneNode(true));
+      const stage = variant.querySelector('.stage');
+      const selector = variant.querySelector('[data-flow]');
+      const board = variant.querySelector('[data-board]');
+      const overview = variant.querySelector('[data-overview]');
+      const destination = variant.querySelector('[data-destination]');
+      const status = variant.querySelector('[data-status]');
+      const layer = variant.querySelector('.effect-layer');
+      const sparkle = layer.querySelector('.sparkle');
+      const noteCopy = layer.querySelector('.note-copy');
+      const beam = layer.querySelector('.beam');
+      const pulse = layer.querySelector('.pulse');
+      const launch = layer.querySelector('.launch');
+      let flow;
+      let animations = [];
+      const params = variant.querySelector('[data-slow]');
+      selector.replaceChildren(...flows.map(item => new Option(item.label, item.id)));
+      selector.value = defaults[index];
+
+      function cancel() {
+        for (const animation of animations) animation.cancel();
+        animations = [];
+      }
+
+      function setRail(panel) {
+        for (const tab of stage.querySelectorAll('[data-rail]')) {
+          tab.classList.toggle('rail-active', tab.dataset.rail === panel);
+        }
+      }
+
+      function reset() {
+        cancel();
+        flow = flows.find(item => item.id === selector.value);
+        stage.dataset.arrived = 'false';
+        overview.hidden = false;
+        destination.hidden = true;
+        destination.innerHTML = destinationMarkup(flow);
+        board.innerHTML = originMarkup(flow);
+        status.textContent = '';
+        setRail('Overview');
+        globalThis.lucide?.createIcons({ attrs: { width: 16, height: 16 } });
+      }
+
+      function play(trigger, pointer) {
+        const target = destination.querySelector('[data-target]');
+        const mover = index === 0 ? sparkle : index === 1 ? noteCopy : null;
+        const activeMover = mover?.getAnimations().some(animation => animation.playState === 'running');
+        const fromRect = (activeMover ? mover : trigger).getBoundingClientRect();
+        cancel();
+        overview.hidden = true;
+        destination.hidden = false;
+        setRail(flow.pane);
+        stage.dataset.arrived = 'true';
+        status.textContent = flow.pane + ' sidebar. ' + flow.target + ' ready.';
+        if (target.matches('textarea')) target.focus({ preventScroll: true });
+        else if (!pointer) target.querySelector('button')?.focus({ preventScroll: true });
+        if (!pointer || reduced.matches) return;
+
+        const bounds = layer.getBoundingClientRect();
+        const toRect = target.getBoundingClientRect();
+        const start = { x: fromRect.left + fromRect.width / 2 - bounds.left, y: fromRect.top + fromRect.height / 2 - bounds.top };
+        const end = { x: toRect.left + toRect.width / 2 - bounds.left, y: toRect.top + toRect.height / 2 - bounds.top };
+        const pace = params.checked ? 3 : 1;
+        const animate = (element, keyframes, duration, easing = out, delay = 0) => {
+          animations.push(element.animate(keyframes, { duration: duration * pace, delay: delay * pace, easing }));
+        };
+        const placeRing = (element, rect) => {
+          Object.assign(element.style, {
+            left: (rect.left - bounds.left - 3) + 'px', top: (rect.top - bounds.top - 3) + 'px',
+            width: (rect.width + 6) + 'px', height: (rect.height + 6) + 'px',
+          });
+        };
+        placeRing(launch, trigger.getBoundingClientRect());
+        animate(launch, [{ opacity: .85, transform: 'scale(.97)' }, { opacity: 0, transform: 'scale(1.08)' }], 150);
+        placeRing(pulse, toRect);
+        let impact = 0;
+
+        if (mover) {
+          const isNote = mover === noteCopy;
+          noteCopy.textContent = flow.token;
+          noteCopy.dataset.paper = String(['note', 'question', 'preset'].includes(flow.origin));
+          const frame = (point, size, rotation) =>
+            'translate(' + point.x + 'px,' + point.y + 'px) translate(-50%,-50%) rotate(' + rotation + 'deg) scale(' + size + ')';
+          const apex = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 - (isNote ? 20 : 40) };
+          animate(mover, [
+            { transform: frame(start, isNote ? .82 : .9, 0), opacity: 0, offset: 0 },
+            { transform: frame(apex, 1, isNote ? -8 : 15), opacity: 1, offset: .55 },
+            { transform: frame(end, isNote ? .55 : .72, 0), opacity: .94, offset: .88 },
+            { transform: frame(end, isNote ? .45 : .68, 0), opacity: 0, offset: 1 },
+          ], 285, travel);
+          impact = 210;
+        } else if (index === 2) {
+          const dx = end.x - start.x;
+          const dy = end.y - start.y;
+          const rotate = 'rotate(' + Math.atan2(dy, dx) + 'rad) ';
+          Object.assign(beam.style, { left: start.x + 'px', top: start.y + 'px', width: Math.hypot(dx, dy) + 'px' });
+          animate(beam, [
+            { transform: rotate + 'scaleX(.02)', opacity: .75 },
+            { transform: rotate + 'scaleX(1)', opacity: .85, offset: .75 },
+            { transform: rotate + 'scaleX(1)', opacity: 0 },
+          ], 255);
+          impact = 135;
+        } else {
+          const distance = Math.hypot(start.x - end.x, start.y - end.y) || 1;
+          const shift = 12 / distance;
+          animate(destination, [
+            { transform: 'translate(' + (start.x - end.x) * shift + 'px,' + (start.y - end.y) * shift + 'px)', opacity: .7 },
+            { transform: 'translate(0,0)', opacity: 1 },
+          ], 205);
+          impact = 45;
+        }
+        animate(pulse, [
+          { transform: 'scale(.98)', opacity: 0 }, { transform: 'scale(1.025)', opacity: .9, offset: .28 },
+          { transform: 'scale(1.07)', opacity: 0 },
+        ], 175, out, impact);
+      }
+
+      selector.addEventListener('change', reset);
+      stage.addEventListener('click', event => {
+        const trigger = event.target.closest('[data-trigger]');
+        if (trigger) play(trigger, event.detail > 0);
+        if (event.target.closest('[data-next]')) {
+          const followup = destination.querySelector('[data-next]');
+          followup.textContent = flow.kind === 'plan' ? 'Plan applied' : 'Draft opened';
+          status.textContent = followup.textContent;
+        }
+      });
+      reset();
+    }
+
+    root.querySelectorAll('[data-variant]').forEach(mount);
+  })();
+</script>

@@ -2,7 +2,148 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated Tue 8 Dec 2026 (private chat: context goes in through the message box, + picks files, remove with Undo; entry below).
+Last updated Thu 10 Dec 2026 (Full-screen board draft review).
+
+## Full-screen board draft review, Thu 10 Dec
+
+- The user asked for the Build Board from Context review to fill the screen. Reproduced the 1100 px-wide side sheet in Chrome at 1440 × 900.
+- **Board draft** now fills the viewport when opened from Context or Agent chat. The draft and its Agent sit side by side on desktop and stack on narrow screens. The title and action bar stay visible while the review and chat panes scroll.
+- Opening moves focus to the modal title. Close and Escape return focus to the Review draft button. The modal uses a short opacity transition with a reduced-motion preference.
+- Chrome verified viewport coverage, scrolling, keyboard dismissal, and focus return from 1440 × 900 down to 320 × 568, including a 700 × 420 landscape viewport. TypeScript and nine focused browser tests passed. Desktop and narrow captures are in `test-results/board-draft-full-screen.png` and `test-results/board-draft-full-screen-narrow.png`.
+
+## Board draft loading and recovery, Thu 10 Dec
+
+- The user asked for an animation on “Drafting board…” and reported a draft that appeared stuck. The latest local live run saved a private draft with 63 notes in 81.4 seconds.
+- The shared drafting row in Agent and Context now spins the existing loading icon, respects reduced motion, and adds a note after 12 seconds for longer waits.
+- The browser accepts the server's completion event immediately, even if the connection stays open. A request that reaches its deadline displays an error and offers Retry with the same source.
+- Verified the spinner, reduced motion, the longer-wait message, completion with a held-open stream, and timeout followed by a successful retry in Chrome. TypeScript and five focused Playwright checks passed. The loading capture is in `test-results/board-drafting-progress.png`.
+
+## Codex instruction discovery, Thu 10 Dec
+
+- Confirmed Prototype is a Git repository root and contains `AGENTS.md`. Codex loads project instructions at startup along the path from the repository root to its working directory. A run started in Prototype loads the file before task work. A run started in the parent R3 folder would need to open the Prototype file explicitly. [OpenAI's AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md)
+
+## Build a board from Agent chat context, Thu 10 Dec
+
+- Reproduced the failure in Chrome. Dropping a file and sending “Build a board from this” saved the file privately, then opened the shared Context input without requesting a draft.
+- The request now drafts from up to six attachments or links sent with that message. If the message supplies no sources, it uses up to six recent private sources from that chat. With no source available, the composer explains how to add one in chat. Explicit Context panel actions still use their own input.
+- Drafting, Retry and Review draft appear in the Agent sidebar and full-screen chat. Retry reuses the draft source if saving succeeded. The review uses the existing board draft sheet and adds its selected content to the shared board only when the user chooses Add to board.
+- The draft endpoint resolves private source IDs from the owner's open conversation on the current board. Files and links remain private in the session. Draft coverage keeps the original text length when a source is shortened.
+- Verified in Chrome with mock AI. The sidebar used the newly attached file in place of an older source, and the full-screen chat drafted from a source already sent there. Both stayed in chat through review, reopened the draft after closing, and placed the notes after Add to board. Also verified Retry after a failed connection and that another profile could not use the private sources. TypeScript and all 144 unit tests passed. All 28 focused browser checks passed across the main run and targeted rerun. The two review captures are under `test-results/agent-chat-board-drafts/`.
+
+## Agent chat empty state, Thu 10 Dec
+
+- Added the folded yellow Orbit note to the empty Agent sidebar and full-screen chat. The first version reused the original Figma ring. Feedback led to a smaller, softer grey ring, a bottom fade, a higher placement, and a note as wide as the prompt. The prompt below the note was 16 px with a 20 px gap.
+- Made a standalone preview with the prompt inside the folded note and the circle removed. The user chose that version for the app and asked for larger text. The app now centers “Add context or Start chatting.” on two lines at 18 px inside the 220 px note and keeps the bottom fade. Verified both chat views, sending a message, and starting a fresh session in Chrome. The preview and captures are in `test-results/agent-note-text-preview.png`, `test-results/agent-note-text-sidebar.png`, and `test-results/agent-note-text-full-screen.png`.
+- Built the previous grey-ring version as an editable Figma frame beside the Orbit Logo section on AI aided brainstorming. It keeps the 220 px folded note, the softened original ring, the bottom fade, and the 16 px prompt below the note. Verified the Figma render. [Grey-ring empty state](https://www.figma.com/design/yLbYnYA5fEQu6VH0fCGK53/Final-Sprint?node-id=171-2)
+
+## Window-wide file drop, Thu 10 Dec
+
+- The user asked for feedback while dragging files into Orbit, using Claude's window-wide drop state as a reference and Orbit's design system colours. The overlay uses Board Indigo, a light blurred background and Orbit's attachment icon. Its message names the drop destination.
+- A drop on the board opens the Context panel and queues the files there. When the Agent sidebar or a full private session is open, files queue in that private chat. Context and chat still use their existing file validation, removable attachment chips and Send action. The overlay clears on drop, window exit or cancellation. Regular canvas drags keep their existing behaviour. Busy composers and open modal dialogs pause file drops.
+- Added `src/canvas/FileDrop.tsx`, wired the three composer views through `ContextComposer.tsx`, `Dock.tsx`, `AgentPanel.tsx` and `AgentChat.tsx`, and added the overlay styling in `src/styles.css`.
+- In headless Chrome, reproduced the missing overlay before the change. Then dragged a local file across the header, canvas and sidebar, verified it queued in Context, inspected the capture, and checked cancelled drags and reduced motion. No console messages appeared during the drag. The page already returned a 404 for `favicon.ico` on load. Capture: `test-results/file-drop-state.png`.
+- The focused Context and private-chat run passed all 14 tests. Both new regressions in `e2e/file-drop.spec.ts` also passed after the final cancellation change. All 144 unit tests passed. The final TypeScript check passed after two transient `server/index.ts` errors during concurrent edits.
+- The full Chrome run passed 65 of 74 tests. All eight still-present failed cases passed on a single-worker rerun. The ninth case was revised during the run into tests for the current board-draft flow. The new full-screen draft test recorded the board URL before the private session navigation finished. It now waits for the private route before recording the URL. All three updated integration cases passed, including drafting from a dropped file in both private chat views.
+
+## Prototype agent instructions, Thu 10 Dec
+
+- Added `AGENTS.md` to require agents to read `PROGRESS.md` first, read all other project Markdown before starting a task, and update `PROGRESS.md` after every turn.
+
+## Handoff for the 9 Dec changes, Thu 10 Dec
+
+- **Join the whiteboard.** Removed the introduction, the explanation of where the name and colour appear, and the footer beginning “No sign-in” from both first visits and shared-board links. Then hid “Your name on the board” visually while keeping it as the field’s accessible name. The heading, prefilled name, colour swatch and Start button remain. See `src/App.tsx` and `src/screens/ProfileCard.tsx`.
+- **Codex skills.** Installed all 22 skills from `emilkowalski/skills` for this Prototype project and verified the `SKILL.md` files in `.agents/skills` against `skills-lock.json`. The installer reported medium-risk Snyk flags for `animate`, `emil-design-eng` and `fix-layout-shift`.
+- **Overview.** Renamed the sidebar tab and panel to Overview and added a Problem section. The question stays visible and editable in the sidebar regardless of the board viewport. Both fields edit the same shared text, and Find Problem card still brings the board card into view. See `src/canvas/Dock.tsx`, `src/canvas/BoardCanvas.tsx` and `src/store.ts`.
+- **Add context.** Moved queued attachment tags beside the plus button in the board’s Context composer. Tags fill the space between plus and Send, then wrap onto more rows. See `src/canvas/ContextComposer.tsx`.
+- **Verification.** Typecheck passed. Chrome verified both join paths and the accessible field name. After the join label change, 64 of 65 Playwright tests passed in the full run and the remaining chat test passed on rerun. After the Overview and attachment changes, 62 of 67 passed in the full run and the other five passed on targeted reruns. Browser checks covered editing the question from either surface, panning the board card out of view, and tag wrapping at different sidebar widths and in right-to-left layout.
+- **Evidence and next steps.** Overview and attachment previews are in `backups/visual-checks/`. The two join screenshots from the original checks are no longer present in `test-results/`. This handoff is documentation only. No follow-up is pending for these four changes.
+
+## Board setup to Context handoff, Thu 10 Dec
+
+- Clicking **Build a board** opens Context and focuses **Add context** immediately. An inert copy of the entire Board setup card travels to the input, shrinking and fading over 370 ms. The original card stays in place. The copy uses the card's current canvas zoom and clears when the user switches panels or leaves the board. Keyboard activation and reduced motion open the focused input immediately.
+- Compared four motion options in `docs/prototypes/orbit-sidebar-handoffs.html`, then explored the whole-card flight in `docs/prototypes/orbit-container-flight.html` and the approved stationary-card variant in `docs/prototypes/orbit-card-echo.html`. The implementation is scoped to the Board setup CTA.
+- Browser checks covered the 370 ms timing and easing, original card position, typing during flight, fast replay, cancellation on panel change, keyboard activation, and reduced motion. TypeScript and five focused Playwright regressions passed. Browser capture: `test-results/orbit-board-setup-flight.png`.
+
+## Board setup and Context onboarding, 9–10 Dec
+
+- Removed the floating getting-started hint. Removed the empty Context prompt that began “Paste a link…” and added a dismissible tip anchored to Send, shown once per profile in that browser. It reads “Add it as context, or use it to draft the board.” The 12 focused Context browser tests passed.
+- Board setup now asks “What are you working on?” in the Problem field. The section heading reads “Build a board with your context” and lists **Meeting notes and transcripts**, **Links**, and **Files** with icons and thin rounded connectors. The info button describes how Orbit groups key points into notes and sections for review before adding them to the board.
+- Audited eight board-to-sidebar controls across five flows. One Answer handoff can leave Agent visible if Agent was opened over an existing Answer. The new preset result is available by opening Answer manually.
+
+## Overview Problem typing cue, Thu 10 Dec
+
+- The user asked to remove the hover state from **Overview → Problem** and add a blinking caret to show where to type. Chrome reproduced the border appearing on hover before the change.
+- `src/canvas/ProblemField.tsx` removes the hover border and shows a typing cue when the shared field is ready, empty, and unfocused. Focusing the field shows the native caret and the focus border. Clearing the field and leaving it brings the cue back.
+- `src/styles.css` reuses the existing caret animation. The cue blinks once per second for four seconds, then stays visible. With reduced motion enabled, it stays steady from the start.
+- Headless Chrome verified hover on empty and filled fields, the blink timing, focus, typing, clearing, reduced motion, and updates to the board card. Chrome also reported a 404 for `/favicon.ico`. TypeScript passed. The screenshot is in `test-results/problem-typing-cue.png`.
+- Playwright passed 69 of 72 tests in the full run, including the Overview and board Problem tests. The meeting Undo, named session, and shift-select tests timed out in that run. All three passed on rerun with one worker.
+
+## Why the draft chat and sidebar Agent share one board run, Thu 10 Dec (no change)
+
+- **Asked (side chat):** why not parallel board runs, how hard, and would it cost more credits.
+- **Answered:** one run by design: `src/lib/agent.ts` keeps a single `run` and one `controller`, and `server/agent/router.ts` allows one run per person per board (`busy` key `user:board`, else 429). Parallel runs mean keying runs by where they started (sidebar, draft chat, private session) on both client and server, separate Apply and Undo per run, and checking that a second plan is still valid after the first one changes the board (the stale check exists for notes only). About half a day plus tests. Cost: credits are per model call, not per open run, so parallel runs cost nothing extra unless both are actually used; each board request is one planner call (about 3,000 to 3,500 input tokens on DeepSeek Flash). Recommended leaving it as is for the prototype.
+- **Not done:** no code changed.
+
+## Draft review chat built (Agent beside a board draft), Thu 10 Dec
+
+- **Asked:** bring "chat with the Agent while reviewing a board draft" back into scope (it was out of scope in the fix list, section 5). Short PRD in chat first, then build. Mid-build the user widened it: the draft chat should have all the Agent's abilities, in a fresh conversation, including changing the board directly from there.
+- **PRD:** `Adithya added docs/PRD - Draft Review Chat.md` (the final version, with the wider scope). Fix list section 5 line struck through and pointed at it.
+- **Behaviour:** "Ask the Agent" column in the draft review sheet (`MeetingSheet.tsx`, used for meeting and research drafts). Sheet width is now `min(1100px, 96vw)`; under 768px the chat sits under the draft (340px tall). The Agent answers questions; changes the draft at once (untick, tick back, rename, add, reword, move) with a plain line and Undo; sends board changes to the board planner (`startRun`, whole board in scope) and shows the normal `RunArea` card inside the chat, labelled "On the board, not in this draft". Draft Undo restores the rows from before that turn and disappears once the person edits by hand (reference check). The chat is saved in `review.chat` with the other edits on close. The board's "plan ready" toast is cleared while the card is shown in the draft chat.
+- **Files:** new `shared/draft-chat.ts` (ids T/S/D, `draftOutline`, `applyDraftChanges` resolving ids against the pre-turn draft, `appliedLine`, schemas), `src/screens/DraftChat.tsx`, `shared/draft-chat.test.ts` (8 tests, added to `npm test`), `e2e/draft-chat.spec.ts` (3 tests). Changed: `shared/meeting-schema.ts` (`MeetingReviewSchema.chat`), `server/index.ts` (`POST /api/meeting-drafts/:draftId/chat`, `boardForDraftChat`), `server/prompts.ts` (`DRAFT_CHAT_SYSTEM`, own rules instead of `RULES`, `draftChatUser`), `server/mock.ts` (`draftChatMock`), `server/models.config.ts` (`draftChat`: glm5.3-flash, fallback gemma4), `src/lib/api.ts` (`draftChat`), `src/screens/MeetingSheet.tsx`, `package.json` test list.
+- **Model choice:** DeepSeek Flash first broke its JSON in 5 of 7 live turns (runaway output) and, with the shared `RULES` ("You draft. A person decides"), refused changes it can make. glm5.3-flash with the draft chat's own rules got all 7 live turns right, under 1 s each: describe and flag an off-topic section; untick on "yes"; ask first on "remove the weak ones"; tick back plus rename; add plus move; reword; a board request ("Add a note in Risks: Roadshows may not reach enterprise buyers"). Temporary live scripts deleted (in-memory DB, synthetic draft).
+- **Checked:** `tsc --noEmit` clean; `npm test` 144/144; Playwright `draft-chat`, `meeting-source`, `meeting-steps`, `research-context` 10/10 headless, one worker, real clicks: question changes nothing; remove a section, Undo, remove again, close and reopen keeps chat and ticks; Add to board leaves the section out; vague ask changes nothing; add a note to the draft (footer count up); board request shows Change the board?, board unchanged until Apply plan, then the note is on the board and the draft untouched; Add to board places the Agent's note. Screenshots looked at (wide with a board card, narrow 700px).
+- **Not checked:** the full e2e suite; the live planner turning the draft chat's board request into a plan in the running app (the planner itself is unchanged); a draft chat while the sidebar Agent also has a run (they share one run; starting one replaces the other). Undo buttons do not survive closing the sheet, by design. Nothing committed.
+
+## Is chatting with the Agent during board draft review built? Thu 10 Dec (no change)
+
+- **Asked:** whether a person can chat with the Agent while reviewing a board draft (the review before "Add to board").
+- **Found:** no. The review is `src/screens/MeetingSheet.tsx`, used for drafts built from a meeting and from Context sources (research drafts). It only allows hand edits: edit section titles, note text, the problem statement and decisions, tick notes, sections and decisions in or out, see source passages, add left-out topics, then Add to board or Discard. Its server routes are `GET /api/meeting-drafts/:draftId`, `PATCH .../review` (saves the hand edits), `POST .../approve` and `POST .../discard`. There is no composer, no chat route and no AI re-draft. The Agent chat (`AgentChat.tsx`) is a separate panel and cannot see or change an unapproved draft.
+- **Why:** `Adithya added docs/Fix list - Usability tests 1 and 2.md` section 5 (decided by the owner on 7 Dec) lists "A chat with the draft before it reaches the board step on the meeting import (being done elsewhere)" as out of scope. `Meeting_Session_Build_PRD_.md` has no such step either.
+- **Not checked:** whether "being done elsewhere" means another project or branch. No code changed.
+
+## Agent sidebar: + and long paste add context too, Thu 10 Dec
+
+- **Asked (user):** yes, give the compact Agent sidebar the same + and paste handling as the full-screen private chat. Before starting, the user asked to check whether another session had already done it.
+- **Checked first:** the 8 Dec private chat work is committed as `23065eb`. Other sessions since then (9 Dec: Overview tab, attachment tags beside + in the board Context box, join screen, skills installs) left uncommitted changes in other files (`ContextComposer.tsx`, `Dock.tsx`, `BoardCanvas.tsx`, `App.tsx` and others). None had touched the sidebar Agent's composer. The exports this work reuses from `ContextComposer.tsx` were unchanged.
+- **Done:**
+  - `useChatContext` (`src/canvas/ChatContext.tsx`) now takes a nullable session and an `open()` callback. If the sidebar has no session yet, the first Send that carries files, a paste or a link opens one, the same way a first message does.
+  - `AgentPanel.tsx` passes `context` to `AgentChat`, so the sidebar has + (file picker), long paste as "Pasted text", drop, links read on Send and the rotating hints. Under "Working on", a "Your context (n)" link opens the full-screen chat, where the list and remove buttons are.
+  - To match the 9 Dec board Context box, the chat composer (sidebar and full screen) now puts the waiting attachment tags in the bottom row between + and Send. They wrap as the box narrows.
+  - `e2e/research-context.spec.ts`: the PDF test now finds the board's file input by its label ("Context attachments"), since the sidebar now holds two file inputs.
+- **Tests:** new e2e "the Agent sidebar takes files and long pastes too, and opens a session for them". Typecheck passes, 136/136 unit tests. Full e2e: 64 of 69 in the first run. On rerun with 2 workers the PDF locator was the only real failure, now fixed (4/4 in research-context). The rest were flaky and passed when rerun (fix-list 1.1, named sessions, taking cards, shift-select). Screenshots: `docs/screenshots/private-chat-sidebar-queued.png`, `private-chat-sidebar-sent.png`, and the refreshed `private-chat-composer-queued.png`. Test images created by these runs were deleted from `images/`; the 3 folders from other sessions were left. Mock AI only. Nothing committed.
+- **Next steps:** user to review. Open questions from 8 Dec still stand: whether links in messages should always be read, and image thumbnails in the context list.
+
+## Overview question and attachment tag layout, Wed 9 Dec
+
+- Renamed the sidebar tab and panel to Overview and added a Problem section. The shared question stays editable while the board card is in or out of view. Removed the viewport state used to substitute the old message. The Find Problem card control still frames the card.
+- Moved the Add context attachment tags into the row beside the plus button. They wrap between the plus and Send controls as the sidebar narrows, with the existing filename truncation and remove buttons.
+- In Chrome, checked the question in both views and verified attachment layout at 260–640 px sidebar widths, at narrow viewport widths down to 320 px, and in right-to-left layout. Screenshots are in `backups/visual-checks/overview-problem.png` and `backups/visual-checks/context-attachment-tags.png`.
+- Typecheck passed. The full Playwright run passed 62 of 67 tests. Four tests lost trace files and the new attachment layout test needed a wider starting sidebar for its two-tag row. After correcting the test setup, all nine sidebar and composer tests and both remaining Agent tests passed on rerun. No follow-up needed for these changes.
+
+## Emil Kowalski's skills linked for Claude Code, Wed 9 Dec
+
+- **Asked (user):** run `npx skills@latest add emilkowalski/skills`.
+- Ran it non-interactively. It refreshed all 22 skills in `.agents/skills` and this time also symlinked each one into `.claude/skills`, so Claude Code sees them (22 symlinks confirmed). It overwrote the existing `.claude/skills/pick-ui-library/SKILL.md` (a 1-line change) and updated `skills-lock.json`.
+- Same Snyk medium flags as before: `animate`, `emil-design-eng`, `fix-layout-shift`. No skill was invoked, no app code changed, no tests run. Nothing committed.
+
+## Emil Kowalski’s Codex skills installed, Wed 9 Dec
+
+- Installed all 22 skills from `emilkowalski/skills` for Codex in Prototype’s `.agents/skills` using the requested `npx skills` installer. Verified all 22 `SKILL.md` files against the entries in `skills-lock.json`.
+- The installer reported medium-risk Snyk flags for `animate`, `emil-design-eng`, and `fix-layout-shift`. No skill was invoked during installation.
+- The skills are ready for use in a subsequent Codex turn from the Prototype project. No app regression tests were run for this installation.
+
+## Join screen name label hidden, Wed 9 Dec
+
+- Removed the visible “Your name on the board” label and kept it as the input's accessible name in `src/screens/ProfileCard.tsx`.
+- Typecheck passed. In headless Chrome, the label was visually hidden and the field kept its accessible name on both the first visit and a shared-board link. Start worked in both flows. The screenshot is in `test-results/join-the-whiteboard-without-label.png`.
+- Playwright ran 65 tests. A chat context check timed out in the full run and passed on its own. The other 64 passed in the full run.
+- No follow-up needed for the label change.
+
+## Join screen copy removed, Wed 9 Dec
+
+- Removed the introduction, the note about where the name and colour appear, and the footer starting with “No sign-in” from the join card. The shared-board entry uses the same shorter card. The heading, labelled name field, assigned colour and Start button remain (`src/App.tsx`, `src/screens/ProfileCard.tsx`).
+- Typecheck and all 65 Playwright tests passed. In headless Chrome, the first visit and a shared-board link showed the shorter form. Start was disabled for a blank name, and submitting a name worked in both flows. The browser logged a missing favicon. The screenshot is in `test-results/join-the-whiteboard.png`.
+- No follow-up needed for the copy change.
 
 ## Private chat: context through the message box, + opens files, remove with Undo, Tue 8 Dec
 

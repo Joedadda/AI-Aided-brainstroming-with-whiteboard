@@ -31,7 +31,7 @@ test('many next steps split into sections by theme', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Steps Owner');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
-  await page.getByRole('button', { name: 'Draft board', exact: true }).click();
+  await page.getByRole('button', { name: 'Build a board', exact: true }).click();
   await page.getByRole('textbox', { name: 'Add context' }).fill([
     'Marketing is moving to enterprise first.',
     'The website needs industry pages by early January.',
@@ -60,7 +60,7 @@ test('Undo in the toast after adding a meeting takes the whole session back', as
   await page.getByRole('textbox', { name: 'Your name on the board' }).fill('Undo Owner');
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('button', { name: 'Start a new board' }).click();
-  await page.getByRole('button', { name: 'Draft board', exact: true }).click();
+  await page.getByRole('button', { name: 'Build a board', exact: true }).click();
   await page.getByRole('textbox', { name: 'Add context' }).fill([
     'The marketing team is moving to an enterprise first plan for the new year.',
     'The website needs ten industry pages live by the first week of January.',

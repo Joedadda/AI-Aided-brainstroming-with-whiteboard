@@ -75,13 +75,7 @@ export function App() {
     return (
       <TooltipProvider delay={400}>
         <div className="flex h-dvh flex-col">
-          <ProfileCard
-            intro={
-              boardId
-                ? 'Someone shared a whiteboard with you. Pick the name others will see, and you are in.'
-                : 'Pick the name others will see on the board. No account, no email.'
-            }
-          />
+          <ProfileCard />
         </div>
       </TooltipProvider>
     );

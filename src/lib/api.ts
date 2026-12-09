@@ -1,4 +1,5 @@
 import type { KeyPerson } from '../../shared/key-people.ts';
+import type { DraftChange, DraftChatTurn, DraftItems } from '../../shared/draft-chat.ts';
 import type { BoardKind, DraftReport, Exploration, OpinionAsk, ReportBody, Snapshot, SnapshotChip, Suggestion } from '../../shared/types.ts';
 import type { Coverage, MeetingDraftView, MeetingReview, Passage } from '../../shared/meeting-schema.ts';
 import { getProfile } from './profile.ts';
@@ -61,9 +62,11 @@ async function stream<D>(path: string, body: unknown, onDelta: (t: string) => vo
     window.clearTimeout(silence);
     silence = window.setTimeout(() => idle.abort(), STREAM_IDLE);
   };
+  const deadline = AbortSignal.timeout(timeout);
+  const signal = AbortSignal.any([deadline, idle.signal]);
   let res: Response;
   try {
-    res = await fetch(path, { method: 'POST', headers: headers(), body: JSON.stringify(body), signal: AbortSignal.any([AbortSignal.timeout(timeout), idle.signal]) });
+    res = await fetch(path, { method: 'POST', headers: headers(), body: JSON.stringify(body), signal });
   } catch (err) {
     window.clearTimeout(silence);
     if (idle.signal.aborted) throw new ApiError(DROPPED);
@@ -71,51 +74,56 @@ async function stream<D>(path: string, body: unknown, onDelta: (t: string) => vo
     throw new ApiError('Could not connect. Check your internet connection and try again.');
   }
   try {
-    return await readStream<D>(res, onDelta, onEvent, heard, idle.signal);
+    return await readStream<D>(res, onDelta, onEvent, heard, signal);
   } catch (err) {
     if (idle.signal.aborted) throw new ApiError(DROPPED);
+    if (deadline.aborted) throw new ApiError('The AI took too long to answer. Try again.');
     throw err;
   } finally {
     window.clearTimeout(silence);
   }
 }
 
-async function readStream<D>(res: Response, onDelta: (t: string) => void, onEvent: ((event: string, payload: unknown) => void) | undefined, heard: () => void, quiet: AbortSignal): Promise<D> {
+async function readStream<D>(res: Response, onDelta: (t: string) => void, onEvent: ((event: string, payload: unknown) => void) | undefined, heard: () => void, signal: AbortSignal): Promise<D> {
   if (!res.ok || !res.body) {
     const data = await res.json().catch(() => ({}));
     throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status, data.code);
   }
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  // Stop the read itself on silence, so a stuck read ends even if the body ignores the fetch's signal.
-  quiet.addEventListener('abort', () => void reader.cancel().catch(() => {}), { once: true });
+  // Stop the read itself even if the body ignores the fetch signal.
+  const stop = () => void reader.cancel().catch(() => {});
+  signal.addEventListener('abort', stop, { once: true });
+  if (signal.aborted) stop();
   let buf = '';
-  let done: D | undefined;
-  for (;;) {
-    let chunk;
-    try {
-      chunk = await reader.read();
-    } catch {
-      throw new ApiError('The connection dropped while the AI was answering. Try again.');
+  try {
+    for (;;) {
+      let chunk;
+      try {
+        chunk = await reader.read();
+      } catch {
+        throw new ApiError('The connection dropped while the AI was answering. Try again.');
+      }
+      if (chunk.done) throw new ApiError('The answer stopped before it finished. Try again.');
+      heard();
+      buf += chunk.value;
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const raw = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const event = /^event: (.+)$/m.exec(raw)?.[1];
+        const data = /^data: (.+)$/m.exec(raw)?.[1];
+        if (!event || !data) continue;
+        const payload = JSON.parse(data);
+        if (event === 'delta') onDelta(payload.text);
+        else if (event === 'done') return payload as D;
+        else if (event === 'error') throw new ApiError(payload.error, 0, payload.code);
+        else onEvent?.(event, payload);
+      }
     }
-    if (chunk.done) break;
-    heard();
-    buf += chunk.value;
-    let i;
-    while ((i = buf.indexOf('\n\n')) >= 0) {
-      const raw = buf.slice(0, i);
-      buf = buf.slice(i + 2);
-      const event = /^event: (.+)$/m.exec(raw)?.[1];
-      const data = /^data: (.+)$/m.exec(raw)?.[1];
-      if (!event || !data) continue;
-      const payload = JSON.parse(data);
-      if (event === 'delta') onDelta(payload.text);
-      else if (event === 'done') done = payload;
-      else if (event === 'error') throw new ApiError(payload.error, 0, payload.code);
-      else onEvent?.(event, payload);
-    }
+  } finally {
+    signal.removeEventListener('abort', stop);
+    stop();
   }
-  if (!done) throw new ApiError('The answer stopped before it finished. Try again.');
-  return done;
 }
 
 export const api = {
@@ -160,7 +168,7 @@ export const api = {
   autoNameSession: (id: string) => call<{ name: string | null }>('POST', `/api/explorations/${id}/auto-name`, {}, TIMEOUT.ai),
   saveAgentMessages: (id: string, messages: Exploration['messages']) =>
     call<{ messages: Exploration['messages'] }>('POST', `/api/explorations/${id}/agent-messages`, messages),
-  addPrivateContext: (id: string, body: { type: 'link' | 'text'; value: string; name?: string } | { type: 'image'; imageId: string; title: string; summary: string }) =>
+  addPrivateContext: (id: string, body: { type: 'link' | 'text'; value: string; name?: string; sourceTextLength?: number } | { type: 'image'; imageId: string; title: string; summary: string }) =>
     call<{ chip: SnapshotChip; snapshot: Snapshot }>('POST', `/api/explorations/${id}/context`, body, TIMEOUT.ai),
   removePrivateContext: (id: string, chipId: string) =>
     call<{ chip: SnapshotChip; index: number; snapshot: Snapshot }>('DELETE', `/api/explorations/${id}/context/${encodeURIComponent(chipId)}`),
@@ -195,7 +203,8 @@ export const api = {
   deleteImage: (id: string) => call('DELETE', `/api/images/${id}`),
   pdfText: (id: string, file: Blob) => upload<{text:string}>(`/api/boards/${id}/pdf`, file),
   researchDrafts: (id:string) => call<{sourceId:string;draftId:string;title:string}[]>('GET', `/api/boards/${id}/research-drafts`),
-  researchSource: (id: string, chipIds: string[]) => call<{sourceId:string; title:string} >('POST', `/api/boards/${id}/research-source`, {chipIds}, TIMEOUT.ai),
+  researchSource: (id: string, chipIds: string[], explorationId?: string) =>
+    call<{ sourceId: string; title: string }>('POST', `/api/boards/${id}/research-source`, { chipIds, explorationId }, TIMEOUT.ai),
   buildSession: (sourceId: string, onStage: (stage: MeetingStage) => void) =>
     stream<{ draftId: string; draft: MeetingDraftView; coverage: Coverage; review?: MeetingReview }>(
       `/api/meetings/${sourceId}/session`,
@@ -213,6 +222,8 @@ export const api = {
     call<{ ok: true }>('PATCH', `/api/meeting-drafts/${draftId}/review`, review),
   approveMeetingDraft: (draftId: string, body: { noteCount: number; sectionCount: number; titleUsed: boolean; problemUsed: boolean }) =>
     call<{ ok: true }>('POST', `/api/meeting-drafts/${draftId}/approve`, body),
+  draftChat: (draftId: string, body: { message: string; items: DraftItems; history: DraftChatTurn[] }) =>
+    call<{ reply: string; changes: DraftChange[]; board: string }>('POST', `/api/meeting-drafts/${draftId}/chat`, body, TIMEOUT.ai),
   discardMeetingDraft: (draftId: string) => call<{ ok: true }>('POST', `/api/meeting-drafts/${draftId}/discard`, {}),
   passages: (sourceId: string, ids: string[]) => call<{ passages: Passage[] }>('GET', `/api/meetings/${sourceId}/passages?ids=${encodeURIComponent(ids.join(','))}`),
   deleteMeeting: (sourceId: string) => call<{ ok: true }>('DELETE', `/api/meetings/${sourceId}`),

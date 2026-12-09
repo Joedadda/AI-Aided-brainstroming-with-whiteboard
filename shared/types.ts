@@ -163,6 +163,8 @@ export interface SnapshotChip {
   title: string;
   summary: string;
   source: string;
+  fullText?: string;
+  sourceTextLength?: number;
   /** Added inside the private canvas: only this exploration sees it. */
   private?: boolean;
   /** A private link whose page could not be read. Kept as a reference label only. */

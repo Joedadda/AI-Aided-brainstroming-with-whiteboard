@@ -45,7 +45,6 @@ import { PrivateSessionChoice } from './PrivateSessionChoice.tsx';
 import { useCanvasLaunchBusy } from '../lib/private-canvas.ts';
 import { readBoardView, saveBoardView } from '../lib/board-view.ts';
 import { useAgent } from '../lib/agent.ts';
-import { FirstUseHint } from './FirstUseHint.tsx';
 
 
 const MIN_ZOOM = 0.1;
@@ -331,38 +330,17 @@ function CanvasInner({ boardId }: { boardId: string }) {
   // ---- Presence: my selection is visible to others (WB-10). ----
   useEffect(() => setSelectionPresence(selected), [selected]);
 
-  /*
-    Design review, 5 Dec: the sidebar repeats the question only when the Problem card cannot be
-    read on the board: scrolled away, or zoomed out too far to read.
-  */
-  const trackProblem = useCallback(
-    (vp: { x: number; y: number; zoom: number }) => {
-      const el = wrapRef.current;
-      const p = flow.getNode(PROBLEM_NODE_ID);
-      if (!el || !p) return;
-      const w = (p.measured?.width ?? PROBLEM_CARD_WIDTH) * vp.zoom;
-      const h = (p.measured?.height ?? 120) * vp.zoom;
-      const left = p.position.x * vp.zoom + vp.x;
-      const top = p.position.y * vp.zoom + vp.y;
-      const shownW = Math.min(left + w, el.clientWidth) - Math.max(left, sidebarInset());
-      const shownH = Math.min(top + h, el.clientHeight) - Math.max(top, 0);
-      const inView = vp.zoom >= 0.5 && shownW >= w * 0.5 && shownH >= Math.min(h * 0.5, 80);
-      if (useStore.getState().problemInView !== inView) useStore.setState({ problemInView: inView });
-    },
-    [flow, sidebarInset],
-  );
   useEffect(() => {
     if (!synced) return;
     const update = () => {
       wrapRef.current?.style.setProperty('--board-sidebar-inset', `${sidebarInset()}px`);
-      trackProblem(flow.getViewport());
     };
     const observer = new ResizeObserver(update);
     if (wrapRef.current) observer.observe(wrapRef.current);
     if (sidebarPanelRef.current) observer.observe(sidebarPanelRef.current);
     const t = window.setTimeout(update, 300);
     return () => { observer.disconnect(); window.clearTimeout(t); };
-  }, [synced, trackProblem, flow, sidebarInset]);
+  }, [synced, sidebarInset]);
 
   /** Frame given nodes. When the problem is the starting point, keep its text readable. */
   const frameNodes = useCallback(
@@ -568,7 +546,6 @@ function CanvasInner({ boardId }: { boardId: string }) {
         // Selection outlines and handles keep a constant on-screen size.
         onMove={(_, vp) => {
           wrapRef.current?.style.setProperty('--rf-zoom', String(vp.zoom));
-          trackProblem(vp);
         }}
         onMoveEnd={(_, vp) => {
           if (framed.current) saveBoardView(boardId, { x: vp.x, y: vp.y, zoom: vp.zoom });
@@ -687,10 +664,6 @@ function CanvasInner({ boardId }: { boardId: string }) {
 
         <Panel position="bottom-right" className="!m-5">
           <ZoomControls onFit={() => flow.fitView({ duration: 300, padding: { ...FIT_PADDING, left: `${FIT_SIDE_PADDING + sidebarInset()}px` }, maxZoom: 1 })} />
-        </Panel>
-
-        <Panel position="top-center" className="board-first-use !mt-4">
-          <FirstUseHint />
         </Panel>
 
         {!synced && (

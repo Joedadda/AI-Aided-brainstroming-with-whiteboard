@@ -5,10 +5,11 @@ import { AGENT_LIMITS } from '../../shared/agent-schema.ts';
 import { replyBlocks, type ReplyLine } from '../../shared/reply-blocks.ts';
 import { isBuildBoardAsk } from '../../shared/chat-intent.ts';
 import type { ChatMessage, Exploration, Suggestion, WebSource } from '../../shared/types.ts';
+import orbitNoteFade from '../assets/orbit-note-fade.svg';
 import { setCanvasDraft, startRun, useAgent, type AgentRun } from '../lib/agent.ts';
 import { isBoardInstruction, isIdeasAsk, isReportAsk, placeChatIdea, sendConversationTurn, useConversation } from '../lib/conversation.ts';
 import { saveCanvasAgentMessages } from '../lib/private-canvas.ts';
-import { openBoardDraft } from '../lib/meeting.ts';
+import { buildChatBoard, openSheet } from '../lib/meeting.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { ScrollArea } from '../ui/ScrollArea.tsx';
@@ -16,6 +17,8 @@ import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
 import { TypingHint, type Phrase } from './TypingHint.tsx';
 import { AttachButton, LONG_PASTE, QueuedContextList, type ChatContextState } from './ChatContext.tsx';
+import { BoardDraftFeedback } from './BuildFromContext.tsx';
+import { FileDrop } from './FileDrop.tsx';
 
 /** Fix list 1.2: where each conversation was scrolled, so returning to it keeps the place. This page only. */
 const chatScroll = new Map<string, number>();
@@ -183,7 +186,7 @@ export function ChatTurn({ message, onPlace, author = 'You', canDragIdeas = fals
 }
 
 export function AgentChat({
-  boardId, ex, setEx, resolve, scopeNoteIds, scopeSectionIds, header, intro, footer, run, runReply, busy, loading, compact, onPlace, focusTick, onRequestReport, context,
+  boardId, ex, setEx, resolve, scopeNoteIds, scopeSectionIds, header, intro, footer, run, runReply, busy, loading, compact, onPlace, focusTick, onRequestReport, context, fileDropActive = true,
 }: {
   boardId: string;
   ex: Exploration | null;
@@ -204,6 +207,7 @@ export function AgentChat({
   onRequestReport?: () => void;
   /** Context added through the message box: files with +, long pastes and links (user, 8 Dec). */
   context?: ChatContextState;
+  fileDropActive?: boolean;
 }) {
   const workspace = useAgent((s) => s.workspace);
   const sidebarPrompt = useAgent((s) => s.sidebarPrompt);
@@ -232,7 +236,10 @@ export function AgentChat({
   const pending = belongs(request) ? request : null;
   const result = belongs(outcome) ? outcome : null;
   const clarified = Boolean(run?.plan?.clarify);
-  const disabled = busy || loading || planning || Boolean(pending) || Boolean(context?.adding);
+  const draftAttempt = useStore((s) => ex ? s.chatBoardDrafts[ex.id] : undefined);
+  const draftSourceId = draftAttempt?.sourceId;
+  const boardDraftReady = useStore((s) => Boolean(draftSourceId && s.meetingBuilds[draftSourceId]?.status === 'ready'));
+  const disabled = busy || loading || planning || Boolean(pending) || Boolean(context?.adding) || Boolean(draftAttempt?.pending);
   const queuedCount = context?.queued.length ?? 0;
   const hinting = !draft && !clarified && !disabled && !(context?.queued.length);
   const place = onPlace ?? ((idea) => placeChatIdea(boardId, idea));
@@ -294,17 +301,37 @@ export function AgentChat({
     const top = (tail as HTMLElement).getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 16;
     el.scrollTop = Math.min(bottom, top);
     if (top < bottom) stickToBottom.current = false;
-  }, [messages.length, pending?.partial, pending?.text, run?.status, run?.ideas.length]);
+  }, [messages.length, pending?.partial, pending?.text, run?.status, run?.ideas.length, draftAttempt]);
 
   const submit = async (value = draft, handedOffNoteIds?: string[]) => {
     const text = value.trim();
     if ((!text && !queuedCount) || disabled) return;
     // Files, pastes and links go in first, so the AI can read them when it answers.
-    if (context && !handedOffNoteIds && !(await context.flush(text))) return;
-    if (!text) return;
-    if (ex?.kind !== 'decide' && isBuildBoardAsk(text)) {
+    const turn = context && !handedOffNoteIds ? await context.flush(text) : { exploration: ex, chipIds: [] };
+    if (!turn) {
+      // Uploading the first file can open a session even if another file in the batch fails.
+      const active = useAgent.getState();
+      if (!ex && draft && active.workspace === workspace && active.activeCanvasId) setCanvasDraft(active.activeCanvasId, draft);
+      return;
+    }
+    if (!text) {
+      setLocalError('');
+      return;
+    }
+    if (turn.exploration?.kind !== 'decide' && isBuildBoardAsk(text)) {
+      const target = turn.exploration;
+      const chipIds = turn.chipIds.length
+        ? turn.chipIds.slice(0, 6)
+        : target?.snapshot.chips.filter((chip) => chip.private).slice(-6).map((chip) => chip.id) ?? [];
+      if (!target || !chipIds.length) {
+        setLocalError('Attach a file, paste a longer excerpt, or include a link here to draft a board.');
+        input.current?.focus({ preventScroll: true });
+        return;
+      }
       if (!handedOffNoteIds) setDraft('');
-      openBoardDraft(boardId);
+      setLocalError('');
+      stickToBottom.current = true;
+      await buildChatBoard(boardId, target.id, chipIds);
       return;
     }
     const selectedNoteIds = handedOffNoteIds ?? scopeNoteIds;
@@ -326,7 +353,7 @@ export function AgentChat({
       return;
     }
     const target = async () => {
-      if (ex) return ex;
+      if (turn.exploration) return turn.exploration;
       if (!resolve) throw new Error('Could not open this conversation.');
       // A board edit uses its own selection without taking cards into the session.
       return resolve(plan ? [] : selectedNoteIds ?? []);
@@ -354,11 +381,11 @@ export function AgentChat({
       await runPlan();
     } else {
       let resolved: Exploration | undefined;
-      const routed = await sendConversationTurn(boardId, ex, async () => (resolved = await target()), text, {
+      const routed = await sendConversationTurn(boardId, turn.exploration, async () => (resolved = await target()), text, {
         ideas, noteIds: selectedNoteIds, sectionIds: selectedSectionIds,
       });
       // The server read it as a board change ("No, that's fine. Can you add it as notes?"): plan it instead.
-      if (routed === 'board' && text.length <= AGENT_LIMITS.instruction) await runPlan(ex ?? resolved);
+      if (routed === 'board' && text.length <= AGENT_LIMITS.instruction) await runPlan(turn.exploration ?? resolved);
     }
     input.current?.focus({ preventScroll: true });
   };
@@ -376,6 +403,7 @@ export function AgentChat({
   const hasPlanReply = run?.status === 'ready' && run.plan && !run.plan.clarify && !run.plan.answer && run.plan.steps.length > 0;
   const replyId = hasPlanReply || run?.status === 'applied' ? run?.replyId : undefined;
   const runMessage = replyId && messages.find((message) => message.id === replyId || message.id === `${ex?.id}-agent-${replyId}`);
+  const showEmptyState = !messages.length && !intro && !run && !disabled && !boardDraftReady && !draftAttempt?.error && result?.status !== 'error';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -394,8 +422,16 @@ export function AgentChat({
           }
         }}
       >
-        <div className={cx('mx-auto flex max-w-[720px] flex-col gap-5 px-4 py-4', compact ? 'text-[13px] leading-relaxed' : 'text-[15px] leading-relaxed')}>
+        <div className={cx('mx-auto flex max-w-[720px] flex-col px-4 py-4', showEmptyState ? 'min-h-full' : 'gap-5', compact ? 'text-[13px] leading-relaxed' : 'text-[15px] leading-relaxed')}>
           {intro}
+          {showEmptyState && (
+            <div className="flex flex-1 flex-col items-center justify-center pb-20">
+              <div className="relative grid aspect-square w-[220px] max-w-full shrink-0 place-items-center px-4 text-center">
+                <img src={orbitNoteFade} alt="" className="absolute inset-0 size-full" />
+                <p className="relative max-w-40 text-[18px] leading-snug text-balance text-ink-2">Add context or Start chatting.</p>
+              </div>
+            </div>
+          )}
           <div ref={logRef} role="log" aria-label="Chat messages" className="flex flex-col gap-5">
             {messages.map((m) => m === runMessage ? (
               <article key={replyId} aria-label="Agent" data-agent-reply={replyId} className="min-w-0">{runReply}</article>
@@ -422,6 +458,19 @@ export function AgentChat({
                 )}
               </>
             )}
+            {draftAttempt?.pending && <BoardDraftFeedback state={{ status: 'building' }} />}
+            {draftAttempt?.error && ex && (
+              <BoardDraftFeedback state={{
+                status: 'error', message: draftAttempt.error,
+                sourceAvailable: Boolean(draftSourceId) || draftAttempt.chipIds.every((id) => ex.snapshot.chips.some((chip) => chip.private && chip.id === id)),
+                retry: () => void buildChatBoard(boardId, ex.id, draftAttempt.chipIds, draftSourceId),
+              }} />
+            )}
+            {boardDraftReady && draftSourceId && (
+              <Button size="sm" className="self-start" onClick={(event) => openSheet(draftSourceId, `research:${draftSourceId}`, event.currentTarget)}>
+                Review draft
+              </Button>
+            )}
           </div>
           {footer}
           {result?.status === 'error' && (
@@ -439,17 +488,15 @@ export function AgentChat({
         onSubmit={(e) => { e.preventDefault(); void submit(); }}
         className="shrink-0 px-4 pt-2 pb-4"
       >
+        {context && fileDropActive && <FileDrop destination="Attach to this private chat" disabled={disabled} onFiles={context.queue} />}
         <div className="mx-auto max-w-[720px]">
           {localError && <p role="alert" className="mb-2 text-[13px] text-danger">{localError}</p>}
           {context?.error && <p role="alert" className="mb-2 text-[13px] text-danger">{context.error}</p>}
           {context?.adding && <p role="status" className="mb-2 text-[13px] text-ink-3">Reading what you added…</p>}
           <div
             data-composer
-            onDragOver={context ? (e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); } : undefined}
-            onDrop={context ? (e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); context.queue(Array.from(e.dataTransfer.files)); } : undefined}
             className="relative rounded-md border border-line-strong bg-surface keys:focus-within:outline-2 keys:focus-within:outline-offset-2 keys:focus-within:outline-accent">
             <label htmlFor={fieldId} className="sr-only">Message the Agent</label>
-            {context && <QueuedContextList items={context.queued} onRemove={context.unqueue} disabled={disabled} />}
             <textarea
               id={fieldId}
               ref={input}
@@ -480,13 +527,15 @@ export function AgentChat({
                   void submit();
                 }
               }}
-              className={cx('block w-full resize-none bg-transparent px-2.5 pt-2 pb-9 text-[13px] leading-snug outline-none focus-visible:outline-none', hinting ? 'placeholder:text-transparent' : 'placeholder:text-ink-3')}
+              className={cx('block w-full resize-none bg-transparent px-2.5 pt-2 text-[13px] leading-snug outline-none focus-visible:outline-none', context ? 'pb-1' : 'pb-9', hinting ? 'placeholder:text-transparent' : 'placeholder:text-ink-3')}
             />
             {hinting && <TypingHint phrases={context ? withContextHints(talked ? AFTER_TALK : SUGGESTIONS) : talked ? AFTER_TALK : SUGGESTIONS} onPhrase={onPhrase} />}
-            {context && <div className="absolute start-1.5 bottom-1.5 flex items-center gap-1"><AttachButton onFiles={context.queue} disabled={disabled} /></div>}
-            <div className="absolute end-1.5 bottom-1.5 flex items-center gap-1">
+            {/* + then the waiting attachments then Send, in one row that wraps, as in the board's Context box (9 Dec). */}
+            <div className={context ? 'flex items-start gap-1.5 p-1.5' : 'absolute end-1.5 bottom-1.5 flex items-center gap-1'}>
+              {context && <AttachButton onFiles={context.queue} disabled={disabled} />}
+              {context && <QueuedContextList items={context.queued} onRemove={context.unqueue} disabled={disabled} />}
               <Tooltip label="Send (Enter)">
-                <button type="submit" aria-label="Send" disabled={(!draft.trim() && !queuedCount) || disabled} className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:bg-surface-2 disabled:text-ink-3">
+                <button type="submit" aria-label="Send" disabled={(!draft.trim() && !queuedCount) || disabled} className="pressable key-primary ms-auto flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:bg-surface-2 disabled:text-ink-3">
                   <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden size={16} strokeWidth={2} />
                 </button>
               </Tooltip>

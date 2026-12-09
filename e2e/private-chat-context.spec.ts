@@ -304,3 +304,32 @@ test('context goes in through the message box: + picks files, long pastes and li
   await expect(list.getByRole('heading', { name: 'Your context (4)' })).toBeVisible();
   await expect.poll(saved).toEqual(before);
 });
+
+test('the Agent sidebar takes files and long pastes too, and opens a session for them', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await sample(page);
+  await agent(page).click();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add files', exact: true }).click();
+  await (await chooser).setFiles([{ name: 'interviews.txt', mimeType: 'text/plain', buffer: Buffer.from('Three of five flatmates gave up at the bank step.') }]);
+  const message = page.getByRole('textbox', { name: 'Message the Agent' });
+  await message.focus();
+  await page.evaluate((text) => {
+    const data = new DataTransfer();
+    data.setData('text/plain', text);
+    document.activeElement!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, 'Survey line. '.repeat(150));
+  const queued = page.getByRole('list', { name: 'Context to add when you send' });
+  await expect(queued.getByText('interviews.txt')).toBeVisible();
+  await expect(queued.getByText('Pasted text')).toBeVisible();
+  await message.fill('What are the strongest objections?');
+  await page.screenshot({ path: testInfo.outputPath('sidebar-queued.png') });
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByRole('log').getByText(/The strongest objections:/)).toBeVisible({ timeout: 20_000 });
+  const link = page.getByRole('button', { name: 'Your context (2)', exact: true });
+  await expect(link).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('sidebar-sent.png') });
+  await link.click();
+  await expect(page).toHaveURL(/\/b\/[\w-]+\/[\w-]+/);
+  await expect(page.getByRole('region', { name: /Your context/ }).getByText('interviews.txt')).toBeVisible();
+});

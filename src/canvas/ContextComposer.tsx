@@ -1,4 +1,4 @@
-import { Add01Icon, ArrowDown01Icon, ArrowUp02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { Add01Icon, ArrowDown01Icon, ArrowUp02Icon, Cancel01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Menu } from '@base-ui/react/menu';
 import { AnimatePresence } from 'motion/react';
@@ -9,12 +9,14 @@ import { board } from '../lib/board.ts';
 import { prepareImage } from '../lib/context-image.ts';
 import { readChipPeople } from '../lib/key-people.ts';
 import { buildSession } from '../lib/meeting.ts';
+import { useProfile } from '../lib/profile.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
 import { ContextAttachmentChip } from './ContextAttachmentChip.tsx';
 import { KIND_ICON, KIND_INK } from './ContextIcon.tsx';
+import { FileDrop } from './FileDrop.tsx';
 
 /*
   The one Context box (user, 6 Dec). It takes a link, pasted text or a meeting. A label above the
@@ -57,11 +59,13 @@ export function attachmentError(kind: AttachmentKind, file: File) {
   return '';
 }
 
-export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
+export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onFileDrop }: {
   boardId: string;
+  active: boolean;
   onAdd: () => void;
   onDraft: (chipId: string) => void;
   drafting: boolean;
+  onFileDrop?: () => void;
 }) {
   const [text, setText] = useState('');
   const [name, setName] = useState('');
@@ -76,6 +80,7 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const nextAttachmentId = useRef(0);
   const submitting = useRef(false);
+  const profileId = useProfile((s) => s.profile?.userId);
   const draftRequested = useStore((s) => s.boardDraftRequested);
 
   useEffect(() => {
@@ -307,7 +312,7 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
   const help = hasAttachments
     ? 'Send to add these files to shared context. You can build from them once added.'
     : !value
-      ? 'Paste a link, notes or a meeting transcript. Everyone on the board can read it, and the AI uses it.'
+      ? ''
       : kind === 'meeting'
         ? 'The AI drafts notes and decisions for you to review. Nothing goes on the board until you add it. Everyone on the board can read the meeting text.'
         : kind === 'link'
@@ -318,14 +323,6 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
 
   return (
     <form
-      onDragOver={(event) => {
-        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
-      }}
-      onDrop={(event) => {
-        if (!event.dataTransfer.files.length) return;
-        event.preventDefault();
-        queueFiles(Array.from(event.dataTransfer.files));
-      }}
       onPaste={(event) => {
         if (!event.clipboardData.files.length) return;
         event.preventDefault();
@@ -335,6 +332,12 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
       className="flex flex-col gap-2"
       aria-busy={busy}
     >
+      {onFileDrop && (
+        <FileDrop destination="Add to board context" disabled={busy} onFiles={(files) => {
+          onFileDrop();
+          queueFiles(files);
+        }} />
+      )}
       {/* User, 6 Dec: the title is the kind. Empty box: "Add context". With text: the kind's icon, name and
           a chevron, in its colour, which opens the menu to change it. The box keeps "Add context" as its name. */}
       <div className="flex min-h-7 items-center">
@@ -344,7 +347,7 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
         {value && <KindLabel kind={kind} picked={Boolean(picked)} disabled={busy} canLink={isLink(value)} onPick={pick} onImage={() => fileRef.current?.click()} />}
       </div>
       <div className="relative">
-        <div className="rounded-md border border-line-strong bg-surface focus-within:border-ink-3 keys:focus-within:outline-2 keys:focus-within:outline-offset-2 keys:focus-within:outline-accent">
+        <div data-context-input className="rounded-md border border-line-strong bg-surface focus-within:border-ink-3 keys:focus-within:outline-2 keys:focus-within:outline-offset-2 keys:focus-within:outline-accent">
           <textarea
             ref={inputRef}
             id="add-context"
@@ -364,20 +367,10 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
             }}
             rows={2}
             maxLength={MEETING_MAX}
-            placeholder="Paste a link, notes or a meeting transcript"
-            aria-describedby="context-help"
+            aria-describedby={busy || help ? 'context-help' : undefined}
             className="block max-h-[140px] min-h-[46px] w-full resize-none overflow-y-auto [field-sizing:content] bg-transparent px-2.5 pt-2 text-[13px] leading-snug outline-none placeholder:text-ink-3 focus-visible:outline-none"
           />
-          {hasAttachments && (
-            <ul aria-label="Attachments to send" className="nowheel flex max-h-24 flex-wrap gap-1.5 overflow-y-auto px-2.5 py-1.5">
-              <AnimatePresence>
-                {attachments.map(({ id, file, kind }) => (
-                  <ContextAttachmentChip key={id} file={file} image={kind === 'image'} disabled={busy} onRemove={() => removeAttachment(id)} />
-                ))}
-              </AnimatePresence>
-            </ul>
-          )}
-          <div className="flex items-center justify-between p-1.5">
+          <div className="flex items-start gap-1.5 p-1.5">
             <input
               ref={fileRef}
               type="file"
@@ -397,17 +390,26 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
                 aria-label="Attach a file"
                 disabled={busy}
                 onClick={() => fileRef.current?.click()}
-                className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink disabled:opacity-45"
+                className="pressable key-quiet flex size-8 shrink-0 items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink disabled:opacity-45"
               >
                 <HugeiconsIcon icon={Add01Icon} aria-hidden size={16} strokeWidth={2} />
               </button>
             </Tooltip>
+            {hasAttachments && (
+              <ul aria-label="Attachments to send" className="flex min-w-0 flex-1 flex-wrap gap-1.5 py-0.5">
+                <AnimatePresence>
+                  {attachments.map(({ id, file, kind }) => (
+                    <ContextAttachmentChip key={id} file={file} image={kind === 'image'} disabled={busy} onRemove={() => removeAttachment(id)} />
+                  ))}
+                </AnimatePresence>
+              </ul>
+            )}
             <Tooltip label={hasAttachments ? 'Send (Ctrl+Enter)' : kind === 'meeting' && picked ? 'Add and build notes (Ctrl+Enter)' : 'Add (Ctrl+Enter)'}>
               <button
                 type="submit"
                 aria-label={hasAttachments ? 'Send' : kind === 'meeting' && picked ? 'Add and build notes' : 'Add'}
                 disabled={(!value && !hasAttachments) || busy || Boolean(pending)}
-                className="pressable key-primary flex size-8 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
+                className="pressable key-primary ms-auto flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-action text-white hover:bg-action-hover disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
               >
                 <HugeiconsIcon icon={ArrowUp02Icon} aria-hidden size={16} strokeWidth={2} />
               </button>
@@ -450,6 +452,9 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
           </div>
         )}
       </div>
+      {active && profileId && !asking && !busy && (
+        <ContextSendHint key={profileId} profileId={profileId} onDismiss={() => inputRef.current?.focus({ preventScroll: true })} />
+      )}
       {kind === 'meeting' && value && (
         <>
           <label htmlFor="meeting-name" className="sr-only">
@@ -469,9 +474,11 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
           />
         </>
       )}
-      <p id="context-help" role="status" className="text-[12px] leading-relaxed text-ink-3">
-        {busy ? 'Adding context…' : help}
-      </p>
+      {(busy || help) && (
+        <p id="context-help" role="status" className="text-[12px] leading-relaxed text-ink-3">
+          {busy ? 'Adding context…' : help}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-[12px] leading-relaxed text-danger">
           {error}
@@ -483,6 +490,50 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting }: {
         Draft board
       </Button>
     </form>
+  );
+}
+
+const seenContextHints = new Set<string>();
+
+function ContextSendHint({ profileId, onDismiss }: { profileId: string; onDismiss: () => void }) {
+  const storageKey = `orbit:context-send-hint:${profileId}`;
+  const [visible, setVisible] = useState(() => {
+    if (seenContextHints.has(profileId)) return false;
+    try {
+      return localStorage.getItem(storageKey) !== '1';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    if (!visible) return;
+    seenContextHints.add(profileId);
+    try {
+      localStorage.setItem(storageKey, '1');
+    } catch {
+      // Keep the hint one-time for this page if local storage is unavailable.
+    }
+  }, [profileId, storageKey, visible]);
+
+  if (!visible) return null;
+
+  return (
+    <div role="note" aria-label="Context tip" className="relative mt-0.5 flex w-full max-w-64 items-start gap-1 self-end rounded-md border border-accent/30 bg-accent-soft ps-3 pe-1 text-ink motion-safe:transition-opacity motion-safe:duration-150 motion-safe:starting:opacity-0">
+      <span aria-hidden className="pointer-events-none absolute -top-[5px] end-[17px] size-2 rotate-45 border-s border-t border-accent/30 bg-accent-soft" />
+      <p className="flex-1 py-2 text-[12px] leading-snug">Add it as context, or use it to draft the board.</p>
+      <button
+        type="button"
+        aria-label="Dismiss context tip"
+        onClick={() => {
+          setVisible(false);
+          onDismiss();
+        }}
+        className="pressable key-quiet mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[6px] text-ink-2 hover:bg-accent/10 hover:text-ink"
+      >
+        <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
+      </button>
+    </div>
   );
 }
 

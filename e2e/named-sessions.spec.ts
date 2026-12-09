@@ -138,7 +138,7 @@ test('New session starts an empty context window and keeps the old one', async (
   const all = await sessions();
   const fresh = all.find((s) => s.id !== first.id)!;
   // The list shows both without a reload.
-  await page.getByRole('button', { name: /^Problem/ }).first().click();
+  await page.getByRole('button', { name: /^Overview(?:,|$)/ }).click();
   await expect(page.getByText('About What are the')).toBeVisible();
 
   // The new session has none of the old cards, context or messages.
@@ -162,7 +162,7 @@ test('New session starts an empty context window and keeps the old one', async (
   expect((await sessions()).length).toBe(3);
 
   // Back to the first session: its unsent text is still there.
-  await page.getByRole('button', { name: /^Problem/ }).first().click();
+  await page.getByRole('button', { name: /^Overview(?:,|$)/ }).click();
   await page.getByText('About What are the').click();
   await expect(composer(page)).toHaveValue('Half a thought');
 });

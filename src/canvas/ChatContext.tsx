@@ -142,11 +142,13 @@ const LINKS = /https?:\/\/[^\s<>"')\]]+/gi;
  * paste becomes an attachment, and links in a message are read too. Everything is added to the
  * session when the message is sent.
  */
-export function useChatContext(boardId: string, ex: Exploration, setEx: UpdateConversation) {
+export function useChatContext(boardId: string, ex: Exploration | null, setEx: UpdateConversation, open?: () => Promise<Exploration>) {
   const [queued, setQueued] = useState<QueuedContext[]>([]);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const next = useRef(1);
+  const flushing = useRef(false);
+  const partial = useRef<{ explorationId: string; chipIds: string[] } | null>(null);
 
   const queue = (files: File[], pasted = false) => {
     if (!files.length) return;
@@ -177,46 +179,74 @@ export function useChatContext(boardId: string, ex: Exploration, setEx: UpdateCo
     setError('');
   };
 
-  const save = (body: Parameters<typeof api.addPrivateContext>[1]) =>
-    api.addPrivateContext(ex.id, body).then((r) => setEx((x) => (x?.id === ex.id ? { ...x, snapshot: r.snapshot } : x)));
+  const save = async (target: Exploration, body: Parameters<typeof api.addPrivateContext>[1]) => {
+    const result = await api.addPrivateContext(target.id, body);
+    setEx((x) => (x?.id === target.id ? { ...x, snapshot: result.snapshot } : x));
+    return result;
+  };
 
-  const saveFile = async ({ file, kind, pasted }: QueuedContext) => {
+  const saveFile = async (target: Exploration, { file, kind, pasted }: QueuedContext) => {
     const name = pasted ? undefined : file.name;
     if (kind === 'image') {
       const r = await api.uploadImage(boardId, await prepareImage(file));
-      return save({ type: 'image', imageId: r.imageId, title: name ?? r.title, summary: r.summary });
+      return save(target, { type: 'image', imageId: r.imageId, title: name ?? r.title, summary: r.summary });
     }
-    const text = kind === 'pdf' ? (await api.pdfText(boardId, file.slice(0, file.size, 'application/pdf'))).text : await file.text();
-    if (!text.trim()) throw new Error(`${file.name} has no text to read.`);
-    return save({ type: 'text', value: text.trim().slice(0, TEXT_LIMIT), name });
+    const text = (kind === 'pdf' ? (await api.pdfText(boardId, file.slice(0, file.size, 'application/pdf'))).text : await file.text()).trim();
+    if (!text) throw new Error(`${file.name} has no text to read.`);
+    return save(target, { type: 'text', value: text.slice(0, TEXT_LIMIT), name, sourceTextLength: text.length });
   };
 
-  /** Adds what is queued, and the links in the message, before the message goes. False if any failed. */
+  /** Save the sources for this turn and return their IDs, including any saved before a retry. */
   const flush = async (message: string) => {
-    const known = new Set(ex.snapshot.chips.filter((c) => c.private).map((c) => c.source));
-    const links = [...new Set(message.match(LINKS) ?? [])].filter((url) => !known.has(url));
-    if (!queued.length && !links.length) return true;
+    const linksIn = [...new Set(message.match(LINKS) ?? [])];
+    if (flushing.current) return null;
+    if (!queued.length && !linksIn.length && !partial.current) return { exploration: ex, chipIds: [] };
+    flushing.current = true;
     setAdding(true);
     setError('');
-    const failed: string[] = [];
-    for (const item of queued) {
-      try {
-        await saveFile(item);
-        setQueued((q) => q.filter((x) => x.id !== item.id));
-      } catch (e) {
-        failed.push(`${item.pasted ? 'Pasted text' : item.file.name}: ${e instanceof Error ? e.message : 'could not be added.'}`);
+    try {
+      // The first attachment can open a session in the sidebar.
+      const target = ex ?? await open?.();
+      if (!target) throw new Error('Could not open this conversation.');
+      let snapshot = target.snapshot;
+      const chipIds = new Set(partial.current?.explorationId === target.id ? partial.current.chipIds : []);
+      const known = new Map(snapshot.chips.filter((c) => c.private && c.type === 'link').map((c) => [c.source, c.id]));
+      const record = (result: Awaited<ReturnType<typeof save>>) => {
+        snapshot = result.snapshot;
+        chipIds.add(result.chip.id);
+      };
+      const failed: string[] = [];
+      for (const item of queued) {
+        try {
+          record(await saveFile(target, item));
+          setQueued((q) => q.filter((x) => x.id !== item.id));
+        } catch (e) {
+          failed.push(`${item.pasted ? 'Pasted text' : item.file.name}: ${e instanceof Error ? e.message : 'could not be added.'}`);
+        }
       }
-    }
-    for (const url of links) {
-      try {
-        await save({ type: 'link', value: url });
-      } catch (e) {
-        failed.push(`${url}: ${e instanceof Error ? e.message : 'could not be read.'}`);
+      for (const url of linksIn) {
+        try {
+          const knownId = known.get(url);
+          if (knownId) chipIds.add(knownId);
+          else record(await save(target, { type: 'link', value: url }));
+        } catch (e) {
+          failed.push(`${url}: ${e instanceof Error ? e.message : 'could not be read.'}`);
+        }
       }
+      const ids = [...chipIds];
+      partial.current = failed.length ? { explorationId: target.id, chipIds: ids } : null;
+      if (failed.length) {
+        setError(`${failed.join(' ')} Your message was not sent. Remove it or try again.`);
+        return null;
+      }
+      return { exploration: { ...target, snapshot }, chipIds: ids };
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not open this conversation.');
+      return null;
+    } finally {
+      flushing.current = false;
+      setAdding(false);
     }
-    setAdding(false);
-    if (failed.length) setError(`${failed.join(' ')} Your message was not sent. Remove it or try again.`);
-    return !failed.length;
   };
 
   return { queued, queue, queuePaste, unqueue, flush, adding, error };
@@ -247,7 +277,7 @@ export function AttachButton({ onFiles, disabled }: { onFiles: (files: File[]) =
           aria-label="Add files"
           disabled={disabled}
           onClick={() => input.current?.click()}
-          className="pressable key-quiet flex size-8 items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink disabled:opacity-45"
+          className="pressable key-quiet flex size-8 shrink-0 items-center justify-center rounded-[8px] text-ink-2 hover:bg-surface-2 hover:text-ink disabled:opacity-45"
         >
           <HugeiconsIcon icon={Add01Icon} aria-hidden size={16} strokeWidth={2} />
         </button>
@@ -260,7 +290,7 @@ export function AttachButton({ onFiles, disabled }: { onFiles: (files: File[]) =
 export function QueuedContextList({ items, onRemove, disabled }: { items: QueuedContext[]; onRemove: (id: number) => void; disabled?: boolean }) {
   if (!items.length) return null;
   return (
-    <ul aria-label="Context to add when you send" className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto px-2.5 pt-2">
+    <ul aria-label="Context to add when you send" className="flex min-w-0 flex-1 flex-wrap gap-1.5 py-0.5">
       <AnimatePresence>
         {items.map((item) => (
           <ContextAttachmentChip key={item.id} file={item.file} image={item.kind === 'image'} disabled={Boolean(disabled)} onRemove={() => onRemove(item.id)} />

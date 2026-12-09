@@ -1,0 +1,216 @@
+<div id="orbit-card-echo">
+  <div class="flight-controls">
+    <label class="form-check">
+      <input class="form-check-input" type="checkbox" data-slow>
+      <span class="form-check-label">Slow playback</span>
+    </label>
+    <button type="button" class="btn" data-replay disabled>Replay</button>
+  </div>
+  <div class="orbit-window">
+    <header class="orbit-header">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <strong>Orbit</strong>
+      <span>Onboarding research</span>
+    </header>
+    <div class="flight-stage">
+      <div class="orbit-rail" aria-hidden="true">
+        <span data-overview-icon><i data-lucide="scan"></i></span>
+        <span data-context-icon><i data-lucide="paperclip"></i></span>
+        <span><i data-lucide="sparkles"></i></span>
+      </div>
+      <aside class="orbit-sidebar" aria-label="Sidebar">
+        <div data-overview>
+          <h3>Overview</h3>
+          <strong>Problem</strong>
+          <p>Where do people get stuck during onboarding?</p>
+        </div>
+        <div data-context hidden>
+          <h3>Context</h3>
+          <label for="container-flight-input">Add context</label>
+          <textarea id="container-flight-input" rows="2" placeholder="Add your sources"></textarea>
+        </div>
+      </aside>
+      <div class="orbit-board">
+        <section class="setup-card" data-source aria-label="Board setup">
+          <h3><i data-lucide="layout-panel-left" aria-hidden="true"></i>Board setup</h3>
+          <div class="setup-body">
+            <strong><i data-lucide="paperclip" aria-hidden="true"></i>Build a board with your context</strong>
+            <ul>
+              <li><i data-lucide="users" aria-hidden="true"></i>Meeting notes and transcripts</li>
+              <li><i data-lucide="link" aria-hidden="true"></i>Links</li>
+              <li><i data-lucide="file-text" aria-hidden="true"></i>Files</li>
+            </ul>
+            <button type="button" class="build-action cursor-interaction" data-build>
+              Build a board <i data-lucide="chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+        </section>
+      </div>
+      <div class="flight-layer" aria-hidden="true" inert></div>
+    </div>
+  </div>
+</div>
+
+<style>
+  #orbit-card-echo { display: grid; gap: 10px; }
+  #orbit-card-echo .flight-controls { display: flex; align-items: center; gap: 12px; }
+  #orbit-card-echo .orbit-window {
+    --surface: light-dark(#fff, #22242e);
+    --board: light-dark(#fafbfc, #181a22);
+    --border: light-dark(#e2e4eb, #454859);
+    --ink: light-dark(#151a29, #f5f6fa);
+    --muted: light-dark(#545d70, #bcc3d5);
+    --accent: light-dark(#4758e0, #a8b0ff);
+    --tint: light-dark(#edeffe, #30365c);
+    --paper: light-dark(#ffe2a3, #bd9a4f);
+    --action: light-dark(#171c29, #e4e7fa);
+    --action-ink: light-dark(#fff, #171c29);
+    --shadow: light-dark(#12172819, #08091470);
+    container: flight-preview / inline-size;
+    overflow: hidden;
+    border: 1px solid var(--border); border-radius: 14px;
+    background: var(--surface); color: var(--ink);
+    font: 400 14px/1.45 Inter, system-ui, sans-serif;
+  }
+  #orbit-card-echo .orbit-header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    padding: 10px 14px; border-bottom: 1px solid var(--border);
+  }
+  #orbit-card-echo .orbit-header strong { font-weight: 650; }
+  #orbit-card-echo .orbit-header span:last-child { color: var(--muted); }
+  #orbit-card-echo .brand-mark {
+    width: 16px; height: 16px; background: var(--paper);
+    clip-path: polygon(0 0, 68% 0, 100% 32%, 100% 100%, 0 100%);
+  }
+  #orbit-card-echo .flight-stage {
+    position: relative; isolation: isolate; display: grid; min-height: 285px;
+    grid-template-columns: 42px minmax(200px, 31%) minmax(0, 1fr);
+  }
+  #orbit-card-echo .orbit-rail {
+    display: grid; align-content: start; justify-items: center; gap: 7px;
+    padding-block: 12px; color: var(--muted); border-inline-end: 1px solid var(--border);
+  }
+  #orbit-card-echo .orbit-rail span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; }
+  #orbit-card-echo .flight-stage:not([data-arrived]) [data-overview-icon],
+  #orbit-card-echo .flight-stage[data-arrived] [data-context-icon] { color: var(--accent); background: var(--tint); }
+  #orbit-card-echo .orbit-sidebar { min-width: 0; padding: 14px; border-inline-end: 1px solid var(--border); }
+  #orbit-card-echo .orbit-sidebar h3 {
+    margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    font: 650 14px/1.4 Inter, system-ui, sans-serif;
+  }
+  #orbit-card-echo .orbit-sidebar p { margin: 5px 0 0; color: var(--muted); }
+  #orbit-card-echo .orbit-sidebar label { display: block; margin-bottom: 6px; font-weight: 600; }
+  #orbit-card-echo .orbit-sidebar textarea {
+    box-sizing: border-box; width: 100%; min-height: 72px; resize: vertical; padding: 9px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface); color: var(--ink); font: inherit;
+  }
+  #orbit-card-echo .flight-stage[data-arrived] textarea,
+  #orbit-card-echo .build-action:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  #orbit-card-echo .orbit-board {
+    display: grid; place-items: center; min-width: 0; min-height: 245px; padding: 16px;
+    background: radial-gradient(var(--border) 1px, transparent 1px) 0 0 / 16px 16px var(--board);
+  }
+  #orbit-card-echo .setup-card {
+    box-sizing: border-box; width: min(100%, 312px); overflow: hidden;
+    border: 1px solid var(--accent); border-radius: 12px; background: var(--surface);
+    color: var(--ink); box-shadow: 0 3px 10px var(--shadow);
+  }
+  #orbit-card-echo .setup-card h3 {
+    display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 13px;
+    background: var(--tint); color: var(--ink); font: 650 14px/1.4 Inter, system-ui, sans-serif;
+  }
+  #orbit-card-echo .setup-body { padding: 12px 13px; }
+  #orbit-card-echo .setup-body strong,
+  #orbit-card-echo .setup-body li { display: flex; align-items: center; gap: 8px; }
+  #orbit-card-echo .setup-body ul { display: grid; gap: 5px; padding: 0 0 0 22px; margin: 8px 0 11px; list-style: none; color: var(--muted); }
+  #orbit-card-echo .setup-body svg { flex: none; color: var(--accent); }
+  #orbit-card-echo .build-action {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 34px;
+    padding: 6px 10px; border: 0; border-radius: 7px;
+    background: var(--action); color: var(--action-ink); font: inherit;
+  }
+  #orbit-card-echo .build-action svg { color: inherit; }
+  #orbit-card-echo .flight-layer { position: absolute; inset: 0; z-index: 3; overflow: clip; pointer-events: none; }
+  #orbit-card-echo .flying-card { position: absolute; margin: 0; transform-origin: center; }
+  @container flight-preview (max-width: 510px) {
+    #orbit-card-echo .flight-stage { grid-template-columns: minmax(0, 1fr); }
+    #orbit-card-echo .orbit-rail { display: none; }
+    #orbit-card-echo .orbit-board { grid-row: 1; min-height: 225px; padding: 12px; }
+    #orbit-card-echo .orbit-sidebar { min-height: 150px; border-inline-end: 0; border-top: 1px solid var(--border); }
+  }
+  @media (pointer: coarse) {
+    #orbit-card-echo .build-action { min-height: 44px; }
+    #orbit-card-echo .orbit-sidebar textarea { font-size: 16px; }
+  }
+</style>
+
+<script>
+  (() => {
+    const preview = document.getElementById('orbit-card-echo');
+    const stage = preview.querySelector('.flight-stage');
+    const source = preview.querySelector('[data-source]');
+    const overview = preview.querySelector('[data-overview]');
+    const context = preview.querySelector('[data-context]');
+    const destination = preview.querySelector('textarea');
+    const layer = preview.querySelector('.flight-layer');
+    const replay = preview.querySelector('[data-replay]');
+    const slow = preview.querySelector('[data-slow]');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let animation;
+
+    function clearFlight() {
+      animation?.cancel();
+      animation = undefined;
+      layer.replaceChildren();
+    }
+
+    function fly(event) {
+      const start = source.getBoundingClientRect();
+      clearFlight();
+      overview.hidden = true;
+      context.hidden = false;
+      stage.dataset.arrived = '';
+      replay.disabled = false;
+      destination.focus({ preventScroll: true });
+      if (reduced.matches || event.detail === 0) return;
+
+      const finish = destination.getBoundingClientRect();
+      const bounds = layer.getBoundingClientRect();
+      const dx = finish.left + finish.width / 2 - start.left - start.width / 2;
+      const dy = finish.top + finish.height / 2 - start.top - start.height / 2;
+      const card = source.cloneNode(true);
+      card.removeAttribute('data-source');
+      card.classList.add('flying-card');
+      Object.assign(card.style, {
+        left: (start.left - bounds.left) + 'px', top: (start.top - bounds.top) + 'px',
+        width: start.width + 'px', height: start.height + 'px',
+      });
+      layer.append(card);
+      const frame = (portion, lift, scale, opacity, offset) => ({
+        transform: 'translate(' + dx * portion + 'px, ' + (dy * portion - lift) + 'px) scale(' + scale + ')',
+        opacity, offset,
+      });
+      const current = card.animate([
+        frame(0, 0, 1, 1, 0),
+        frame(.47, 13, .69, .83, .47),
+        frame(.83, 6, .34, .34, .83),
+        frame(1, 0, .12, .01, 1),
+      ], { duration: 370, easing: 'cubic-bezier(.20, .28, .42, 1)', fill: 'forwards' });
+      animation = current;
+      current.playbackRate = slow.checked ? 1 / 3 : 1;
+      current.onfinish = () => {
+        if (animation !== current) return;
+        animation = undefined;
+        card.remove();
+      };
+    }
+
+    preview.querySelector('[data-build]').addEventListener('click', fly);
+    replay.addEventListener('click', fly);
+    slow.addEventListener('change', () => animation?.updatePlaybackRate(slow.checked ? 1 / 3 : 1));
+    reduced.addEventListener('change', () => { if (reduced.matches) clearFlight(); });
+  })();
+</script>

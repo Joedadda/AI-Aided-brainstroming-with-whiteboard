@@ -13,6 +13,8 @@ import { Button } from '../ui/Button.tsx';
 import { AttentionCard } from '../ui/AttentionCard.tsx';
 import { ScrollArea } from '../ui/ScrollArea.tsx';
 import { cx } from '../ui/cx.ts';
+import { appliedLine, applyDraftChanges, type DraftChange, type DraftChatTurn, type DraftItems } from '../../shared/draft-chat.ts';
+import { DraftChat, type DraftApplied } from './DraftChat.tsx';
 
 /*
   Meeting addendum 3.4: review the session the AI drafted from a meeting. Modelled on DraftSheet:
@@ -46,11 +48,20 @@ function withoutPassages<T extends { passages: Passage[] }>({ passages, ...item 
 
 function reviewFor(
   sections: EditSection[], steps: EditSection[], decisions: EditDecision[],
-  problem: string, useProblem: boolean, extraAdded: boolean,
+  problem: string, useProblem: boolean, extraAdded: boolean, chat: DraftChatTurn[],
 ): MeetingReview {
   const strip = (groups: EditSection[]) => groups.map((group) => ({ title: group.title, notes: group.notes.map(withoutPassages) }));
-  return { sections: strip(sections), steps: strip(steps), decisions: decisions.map(withoutPassages), problem, useProblem, extraAdded };
+  return { sections: strip(sections), steps: strip(steps), decisions: decisions.map(withoutPassages), problem, useProblem, extraAdded, ...(chat.length ? { chat } : {}) };
 }
+
+/** What the draft chat sees and changes: titles, note text and ticks, in the order the sheet shows them. */
+function itemsOf(steps: EditSection[], sections: EditSection[], decisions: EditDecision[]): DraftItems {
+  const group = (g: EditSection) => ({ title: g.title, notes: g.notes.map((n) => ({ text: n.text, on: n.on, kind: n.kind })) });
+  return { steps: steps.map(group), sections: sections.map(group), decisions: decisions.map((d) => ({ text: d.text, on: d.on })) };
+}
+
+/** A note the Agent added in the draft chat: no source passage behind it. */
+const agentNote = (text: string, kind: 'idea' | 'question'): EditNote => ({ text, kind, sourceIds: [], conflictsWith: null, on: true, passages: [] });
 
 function initialReview(draft: MeetingDraftView, saved?: MeetingReview) {
   if (!saved) return {
@@ -60,6 +71,7 @@ function initialReview(draft: MeetingDraftView, saved?: MeetingReview) {
     problem: meetingProblem(draft),
     useProblem: true,
     extraAdded: false,
+    chat: [] as DraftChatTurn[],
   };
   const notes = [...draft.sections, ...(draft.moreTopics ?? [])].flatMap((group) => group.notes);
   const passages = new Map([...notes, ...(draft.decisions ?? []), ...(draft.nextSteps ?? [])]
@@ -69,7 +81,7 @@ function initialReview(draft: MeetingDraftView, saved?: MeetingReview) {
     passages: item.sourceIds.flatMap((id) => passages.get(id) ?? []),
   });
   const groups = (items: MeetingReview['sections']) => items.map((group) => ({ ...group, notes: group.notes.map(attach) }));
-  return { ...saved, sections: groups(saved.sections), steps: groups(saved.steps), decisions: saved.decisions.map(attach) };
+  return { ...saved, sections: groups(saved.sections), steps: groups(saved.steps), decisions: saved.decisions.map(attach), chat: saved.chat ?? [] };
 }
 
 export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: number; y: number }; onPlaced: (ids: string[]) => void }) {
@@ -80,7 +92,12 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
   const boardProblem = useStore((s) => s.problem);
   const ready = build?.status === 'ready' ? build : null;
   const open = Boolean(sheet && ready);
-  const research = Boolean(sheet?.chipId.startsWith('research:'));
+  // Base UI retains the popup during exit. Keep its layout and focus target through that transition.
+  const [lastSheet, setLastSheet] = useState(sheet);
+  if (sheet && sheet !== lastSheet) setLastSheet(sheet);
+  const presentation = sheet ?? lastSheet;
+  const research = Boolean(presentation?.chipId.startsWith('research:'));
+  const trigger = presentation?.trigger;
 
   const [sections, setSections] = useState<EditSection[]>([]);
   const [useProblem, setUseProblem] = useState(true);
@@ -91,8 +108,34 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
   const [extraAdded, setExtraAdded] = useState(false);
   const [pending, setPending] = useState<'save' | 'discard' | null>(null);
   const [saveError, setSaveError] = useState('');
+  const [chat, setChat] = useState<DraftChatTurn[]>([]);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const baseline = useRef('');
+  // The draft chat reads and changes the rows as they are when its answer lands, not when it asked.
+  const rows = useRef({ steps, sections, decisions });
+  rows.current = { steps, sections, decisions };
   const inForce = useStore((s) => s.decisions);
+  const boardId = useStore((s) => s.boardId);
+  // The draft chat's changes, applied to the rows as they are when its answer lands. Undo puts the
+  // rows back while nothing else has changed since; a hand edit after the answer ends its Undo.
+  const applyChanges = (changes: DraftChange[]): DraftApplied => {
+    const before = rows.current;
+    const r = applyDraftChanges(before, changes, agentNote);
+    const line = appliedLine(r);
+    if (!line) return { line: '' };
+    setSteps(r.items.steps);
+    setSections(r.items.sections);
+    setDecisions(r.items.decisions);
+    return {
+      line,
+      stale: () => rows.current.steps !== r.items.steps || rows.current.sections !== r.items.sections || rows.current.decisions !== r.items.decisions,
+      undo: () => {
+        setSteps(before.steps);
+        setSections(before.sections);
+        setDecisions(before.decisions);
+      },
+    };
+  };
   useEffect(() => {
     if (!ready) return;
     const initial = initialReview(ready.draft, ready.review);
@@ -102,8 +145,9 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
     setDecisions(initial.decisions);
     setProblem(initial.problem);
     setUseProblem(initial.useProblem);
+    setChat(initial.chat);
     setSaveError('');
-    baseline.current = JSON.stringify(reviewFor(initial.sections, initial.steps, initial.decisions, initial.problem, initial.useProblem, initial.extraAdded));
+    baseline.current = JSON.stringify(reviewFor(initial.sections, initial.steps, initial.decisions, initial.problem, initial.useProblem, initial.extraAdded, initial.chat));
   }, [ready?.draftId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const tickedNotes = useMemo(() => sections.reduce((a, s) => a + s.notes.filter((n) => n.on && n.text.trim()).length, 0), [sections]);
@@ -134,7 +178,7 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
 
   const close = async () => {
     if (pending || !sheet || !ready) return;
-    const review = reviewFor(sections, steps, decisions, problem, useProblem, extraAdded);
+    const review = reviewFor(sections, steps, decisions, problem, useProblem, extraAdded, chat);
     if (JSON.stringify(review) === baseline.current) {
       useStore.setState({ meetingSheet: undefined });
       return;
@@ -194,16 +238,28 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) void close(); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-ink/25 transition-opacity duration-200 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
-        <Dialog.Popup className="sheet fixed inset-y-0 right-0 z-50 flex w-[min(760px,92vw)] flex-col border-l border-line bg-bg shadow-raised outline-none">
-          <div className="flex items-center justify-between gap-4 border-b border-line px-8 py-4">
-            <Dialog.Title className="min-w-0 truncate text-[15px] font-semibold">{title}</Dialog.Title>
+        <Dialog.Popup
+          initialFocus={research ? titleRef : undefined}
+          finalFocus={() => (trigger?.isConnected ? trigger : true)}
+          className={cx(
+            'fixed z-50 flex flex-col bg-bg outline-none',
+            research
+              ? 'inset-0 transition-opacity duration-200 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 motion-reduce:transition-none'
+              : 'sheet inset-y-0 right-0 w-[min(1100px,96vw)] border-l border-line shadow-raised',
+          )}
+        >
+          <div className={cx('flex items-center justify-between gap-4 border-b border-line py-4', research ? 'shrink-0 px-4 sm:px-8' : 'px-8')}>
+            <Dialog.Title ref={titleRef} tabIndex={research ? -1 : undefined} className="min-w-0 truncate text-[15px] font-semibold outline-none">
+              {title}
+            </Dialog.Title>
             <Dialog.Close render={<Button variant="ghost" size="sm" disabled={Boolean(pending)} />}>{pending === 'save' ? 'Saving…' : 'Close'}</Dialog.Close>
           </div>
           <Dialog.Description className="sr-only">Review the notes and sections the AI drafted from your sources. Untick or edit anything, then add it to the board.</Dialog.Description>
 
-          <ScrollArea className="flex-1" label="Session draft">
+          <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          <ScrollArea className="min-w-0 flex-1" label="Session draft">
             {ready && (
-              <div inert={Boolean(pending)} className="mx-auto flex max-w-[680px] flex-col gap-8 px-8 py-6">
+              <div inert={Boolean(pending)} className={cx('mx-auto flex max-w-[680px] flex-col gap-8 py-6', research ? 'px-4 sm:px-8' : 'px-8')}>
                 {/* Design review, 5 Dec: one screen to decide on. Groups are folded; open one to check it.
                     Order set by the user, 6 Dec: Problem, Notes, Decisions, points that did not fit, then the AI note.
                     Warnings stay at the top so they are seen before adding. */}
@@ -325,15 +381,28 @@ export function MeetingSheet({ viewCentre, onPlaced }: { viewCentre: () => { x: 
               </div>
             )}
           </ScrollArea>
+          {ready && boardId && (
+            <DraftChat
+              draftId={ready.draftId}
+              boardId={boardId}
+              turns={chat}
+              onTurns={setChat}
+              disabled={Boolean(pending)}
+              className={research ? 'max-md:max-h-[50%]' : undefined}
+              items={() => itemsOf(rows.current.steps, rows.current.sections, rows.current.decisions)}
+              applyChanges={applyChanges}
+            />
+          )}
+          </div>
 
           {saveError && <p role="alert" className="px-8 pb-3 text-[13px] text-danger">{saveError}</p>}
-          <footer className="flex items-center justify-between gap-4 border-t border-line bg-surface px-8 py-4">
+          <footer className={cx('flex items-center justify-between border-t border-line bg-surface py-4', research ? 'shrink-0 gap-x-4 gap-y-2 px-4 max-sm:flex-wrap sm:px-8' : 'gap-4 px-8')}>
             <p className="text-[13px] text-ink-2" aria-live="polite">
               {ticked || tickedDecisions
                 ? `Adds ${ticked} ${ticked === 1 ? 'note' : 'notes'}${tickedDecisions ? ` and locks ${tickedDecisions} ${tickedDecisions === 1 ? 'decision' : 'decisions'}` : ''}. Undo takes it all back.`
                 : 'Tick at least one note to add.'}
             </p>
-            <div className="flex gap-2">
+            <div className={cx('flex gap-2', research && 'ms-auto shrink-0')}>
               <Button disabled={!ready || Boolean(pending)} onClick={() => void discard()}>
                 {pending === 'discard' ? 'Discarding…' : 'Discard'}
               </Button>
