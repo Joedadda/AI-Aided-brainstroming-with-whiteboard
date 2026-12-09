@@ -219,6 +219,9 @@ test('the Agent rewords a selected note, shows before and after, and one undo pu
   await page.getByRole('button', { name: 'Apply plan' }).click();
   await expect(page.getByText(shorter, { exact: true }).first()).toBeVisible();
   await expect(page.getByText(original, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'View Changes', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'View Changes', exact: true }).click();
+  await expect(page.locator('.changed-flash').filter({ hasText: shorter })).toHaveCount(1);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText(original, { exact: true }).first()).toBeVisible();
 });

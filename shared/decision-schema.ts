@@ -53,6 +53,8 @@ export interface Decision {
   reopenedAt: string | null;
   history: DecisionHistoryEntry[]; // capped at 50
   rich?: DecisionRich;
+  /** A note locked from the selection bar. Listed under Locked notes, not with the decisions (user, 10 Dec). */
+  note?: boolean;
 }
 
 export const DECISION_TEXT_MAX = 300;
@@ -106,6 +108,7 @@ export function readDecision(id: string, m: Y.Map<unknown>): Decision {
     reopenedAt: sn(m, 'reopenedAt'),
     history: arr<DecisionHistoryEntry>(m, 'history'),
     rich: rich && typeof rich === 'object' ? (rich as DecisionRich) : undefined,
+    ...(m.has('note') ? { note: m.get('note') === true } : {}),
   };
 }
 
@@ -118,6 +121,14 @@ export function readDecisions(doc: Y.Doc): Decision[] {
 }
 
 export const inForce = (ds: Decision[]) => ds.filter((d) => d.status === 'locked');
+
+/**
+  A locked note rather than a decision (user, 10 Dec: "locked notes and decisions are different").
+  Decisions written since 10 Dec carry note: true or false. Older ones, are a person's lock with one source
+  note, no reports, no section and no written-up content.
+*/
+export const isNoteLock = (d: Decision) => d.note
+  ?? (d.via === 'person' && d.sourceNoteIds.length === 1 && !d.reportIds.length && d.scope === 'board' && !d.rich);
 
 /** The decision in force that covers a section, if any. Earlier lockedAt wins, tie: lower id. */
 export function coverOf(ds: Decision[], sectionId: string): Decision | null {
@@ -136,7 +147,7 @@ export function writeDecision(
   doc: Y.Doc,
   input: DecisionInput,
   actor: DecisionActor,
-  opts: { via?: DecisionVia; meetingChipId?: string | null; id?: string; lockedAt?: string; rich?: DecisionRich; history?: DecisionHistoryEntry[]; status?: DecisionStatus; reopened?: { by: string; byName: string; at: string } } = {},
+  opts: { via?: DecisionVia; note?: boolean; meetingChipId?: string | null; id?: string; lockedAt?: string; rich?: DecisionRich; history?: DecisionHistoryEntry[]; status?: DecisionStatus; reopened?: { by: string; byName: string; at: string } } = {},
 ): { id: string; downgraded: boolean } {
   const v = DecisionInputSchema.parse(input);
   const id = opts.id ?? newDecisionId();
@@ -168,6 +179,7 @@ export function writeDecision(
   m.set('reopenedAt', opts.reopened?.at ?? null);
   m.set('history', (opts.history ?? [{ action: 'lock', by: actor.id, byName: actor.name, at }]).slice(-DECISION_HISTORY_MAX));
   if (opts.rich) m.set('rich', opts.rich);
+  m.set('note', Boolean(opts.note));
   decisionsMap(doc).set(id, m);
   return { id, downgraded };
 }

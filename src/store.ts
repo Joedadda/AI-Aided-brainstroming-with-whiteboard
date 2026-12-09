@@ -57,6 +57,8 @@ interface State {
   highlight: string[];
   /** Notes to select and frame when the board next renders (from a report's "Notes used"). */
   reveal?: string[];
+  /** Notes and sections the Agent just changed: they flash for a moment once the board frames them. */
+  flash?: string[];
   justLanded?: string;
   /** "Deleted 2 notes. Undo" toast. */
   deletedLabel?: string;
@@ -109,6 +111,7 @@ export const initialBoardState = {
   editingFromClick: false,
   highlight: [] as string[],
   reveal: undefined,
+  flash: undefined,
   justLanded: undefined,
   deletedLabel: undefined,
   titleToast: undefined,

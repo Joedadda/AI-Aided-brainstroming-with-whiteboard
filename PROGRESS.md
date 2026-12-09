@@ -2,9 +2,62 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated Thu 10 Dec 2026 (Draft board from any source).
+Last updated Thu 10 Dec 2026 (Brief layout: Summary beside the tags).
 
 
+
+
+
+## Agent applied step: View Changes and Undo, Thu 10 Dec
+
+- **Asked:** after the Agent changes the board, show View Changes (primary, tactile) and Undo (plain text, secondary) instead of Undo and Done.
+- **Changed:** `src/canvas/AgentPanel.tsx` (applied state in `RunArea`: View Changes is the primary button, disabled when there are no changed notes; Undo is ghost style; Done removed). `src/lib/agent.ts` (new `viewApplied()`: selects and frames the changed notes and sections, then after about 0.5s sets `flash` so they show a 1.6s accent ring that fades). `src/store.ts` (new `flash` field). `src/canvas/nodes.tsx` (StickyNode and SectionNode add `changed-flash` while flashing). `src/styles.css` (`.changed-flash` keyframes, box-shadow only, no movement). `e2e/agent-chat.spec.ts` (the "Shorten" test clicks View Changes, checks the note flashes, then Undo).
+- **Decisions:** View Changes sits first, Undo second. Done was removed as asked, so the applied line stays until the next run or Cancel/Dismiss clears it. The flash is a ring, not a fill, so it does not fight the locked or selected outlines.
+- **Checked:** `tsc --noEmit` passes. `npx playwright test e2e/agent-chat.spec.ts`: 13 of 13 passed. Not checked: a flash on a section (the code path is the same, but no test covers it), and the look of the button and ring in the live pane.
+- **Next steps:** user to look at the button look and the flash in the pane. Add an e2e check for a section flash if the user wants one covered.
+
+## Can the Agent chat add notes to the board? Thu 10 Dec (no change)
+
+- Asked: can notes be added to the board agentically through the agent chat?
+- Answer from code: yes, but only as a plan the person applies. `src/lib/agent.ts` sends the instruction to `/api/boards/:id/agent` (SSE). The server returns a plan (`shared/agent-schema.ts`) with an `addNotes` step (new notes, optional section target) and `moveNotes`, `createSection`, `editNote`, `proposeIdeas`, `lockDecision` and others. The person ticks and edits the plan, then Apply. `src/lib/agent-apply.ts` writes the ticked steps in one local transaction (one undo step). New notes are credited to the person who pressed Apply, with `origin: 'ai'` and `source: 'agent'`. Nothing reaches the shared board before Apply, which matches PRD section 2 ("The AI proposes. A person places or approves.").
+- Not checked in the browser or by running the app. Read only.
+- Not changed. No code or PRD edits.
+
+## Brief layout: Summary beside the tags, Thu 10 Dec
+
+- Asked (three messages): move Summary away from the locked decisions toggle and into the row of card tags, right after them; move "N locked decisions" to the right; its right edge lines up with the last card tag, not with Summary.
+- `src/canvas/SelectedCardsBar.tsx`: the label row and the tags now share the first column of a two-column grid (`minmax(0,max-content) auto`). "N locked decisions" sits at the right of that row, so it ends where the tags end (its chevron lines up; the button box runs 6px past for the hover). Summary is a button in the second column beside the tags, outside the card list so it is not read as a card. It fades in a beat after the tags (`.brief-in-late` in `styles.css`).
+- Panels: the summary panel now opens above the locked list. Both are wrapped so closed panels take no room under the tags.
+- Sidebar (narrow): the label row spans the panel, the toggle reads "2 locked" (screen readers still hear "2 locked decisions"), and "4 more" reads "+4" (accessible name unchanged), so the one tag is still readable.
+- Checked: typecheck; measured in the browser at 1440px with 3 and 5 cards (toggle right edge 838, tags right edge 833, the 6px overhang above); screenshots of wide and sidebar. Full browser suite 70 of 83 at default workers, the 13 failures passed on one-worker reruns (two needed a second rerun). Another session was editing `AgentPanel.tsx` and `agent.ts` during the run. Not committed.
+
+## Locked decisions in the private chat brief, Thu 10 Dec
+
+- Asked: locked cards no longer showed in the private chat; wanted a section reading "N locked decisions" that shows all of them when clicked.
+- Found another session had already, uncommitted, added a lock icon to locked card tags and the lock corner in the Selected cards view (entry below). Built on that, did not redo it.
+- `src/canvas/SelectedCardsBar.tsx`: a "N locked decisions" toggle (lock icon, chevron) beside Summary, shown when the board has any decision in force. It folds open a list of every locked decision on the board, the ones on the selected cards first. Each row: the text, "Locked note" or "Decision", ", on your cards" when it covers a selected card, and "Locked by X, date". The list scrolls past 256px. Same toggle in the sidebar brief.
+- Counts note locks too, since the user calls them lock decisions. Scrapped decisions are left out.
+- Test: `e2e/locked-notes.spec.ts` private chat test now opens the toggle, checks the count matches the rows, the locked card is first, and closes it.
+- Checked: typecheck, 144 unit tests, full browser suite 75 of 83 at default workers; the 8 failures all passed on a one-worker rerun. Screenshot checked. Not checked: a board with many decisions, a second user's view. Not committed.
+
+## Red Scrap button, Thu 10 Dec
+
+- Asked: give the Scrap text a red colour.
+- `ScrapButton` in `src/screens/DecisionCard.tsx`: Scrap text is `--color-danger` (#a9302d) with a light red hover tint (`danger-bg`), on the sidebar rows, the board's Decisions card and the decision page. Uses Tailwind's important modifier because the ghost button sets its own text colour. Restore keeps the grey ghost style. Contrast 6.7:1 on white, 5.8:1 on the hover tint.
+- `e2e/locked-notes.spec.ts` now checks the colour. TypeScript passed, and locked-notes plus reports-panel specs passed (5 of 5). Not committed.
+
+## Locked notes apart from decisions, Scrap for decisions, Thu 10 Dec
+
+- Asked (one message, four items): (1) remove "The AI names it after its first reply. Click the title to name it yourself." under an unnamed session title. (2) Locked notes no longer show in private chats. (3) Overview should list all locked notes. "Locked notes and decisions are different. Decisions are decisions." (4) In Reports and decisions and on the board's Decisions card, replace lock/unlock with a Scrap button. Scrapped decisions go into a "Scrapped" dropdown where they can be restored.
+- Cause behind 2 and 3: locking a note from the selection bar has always written a decision (one per note). So locked notes showed up as decisions, and nothing marked them as notes.
+- Data: decisions now carry `note: true` (locked from the selection bar) or `note: false` (everything else written since today). `isNoteLock(d)` in `shared/decision-schema.ts` uses the flag, or for older decisions without it: a person's lock with one source note, no reports, no section, no rich content. The seeded examples do not match that fallback. Locking and unlocking a note works as before.
+- (1) `src/canvas/SessionName.tsx`: the line is gone. The title still says "Untitled session" and is still clickable to rename.
+- (2) `src/canvas/SelectedCardsBar.tsx`: in the private chat brief, a locked card's tag shows a lock (screen readers hear ", locked"), and the "Selected cards" view draws it with the board's lock corner and popover. The lock popover and title now say "Locked note" for note locks and "Locked decision" otherwise (`LockPanel.tsx`).
+- (3) `src/canvas/Dock.tsx`: new "Locked notes N" section in Overview between Problem and Your sessions, hidden when none. Each row shows the note's current text and who locked it, and clicking it shows the note on the board.
+- (4) `src/screens/DecisionCard.tsx`: Decisions lists (sidebar and board card) leave out note locks. Each decision in force has a ghost Scrap button. Scrapped decisions fold under "Scrapped N" (closed by default) and each has Restore. The count beside Decisions counts only the ones in force. Scrap and Restore are the old reopen and lock again underneath, so history and what the AI is told are unchanged. "Reopened" wording became "Scrapped" (badge, "Scrapped by X" line). The decision page uses the same buttons.
+- Tests: new `e2e/locked-notes.spec.ts` (Overview list and not in decisions; Scrap, Scrapped and Restore in the sidebar and on the board card; lock shown in the private chat). `e2e/reports-panel.spec.ts` now expects Scrap or Restore.
+- Checked: TypeScript, unit tests, the new spec 12 of 12 with four workers. In the full browser suite, 77 of 83 passed. The six failures (board cursor, named sessions, private chat cards, shift-select, two locked-notes tests) all passed on a one-worker rerun. Screenshots of Overview, the sidebar Scrapped list and the board card looked right (kept in the session scratchpad, not the repo). Not checked: the real AI, a second user's view, the decision page in the browser. Not committed.
+- Open: the "Lock a decision" button keeps its name. Scrapped decisions are still sent to the AI as reopened ones, as before.
 
 ## Draft board from any source, Thu 10 Dec
 
@@ -2569,6 +2622,9 @@ TypeScript and the diff check passed. Browser interaction is pending.
 TypeScript, the production bundle, and the diff check passed. Browser interaction, live model replies, and clipboard behaviour still need a click-through.
 
 ## Next steps
+
+- Locked decisions toggle and brief layout (10 Dec): user to review in the expanded chat with real locked cards. Not committed.
+- Locked notes and Scrap (10 Dec): user to try locking notes, the Overview list, a private chat with a locked card, and Scrap and Restore. Not committed.
 
 - Draft board (10 Dec): opens its review by itself, works from files as well as text, and the Context tip is gone. User to try it in their own browser with a real PDF. Not committed.
 

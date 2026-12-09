@@ -65,11 +65,11 @@ test('the sidebar tab shows Reports and Decisions and finds them on the board', 
   await expect(panel.getByText('Approved report')).toHaveCount(0);
   const headings = await panel.getByRole('heading', { level: 3 }).allTextContents();
   expect(headings.findIndex((h) => h.startsWith('Decisions'))).toBeLessThan(headings.findIndex((h) => h.startsWith('Reports')));
-  // Sidebar rows show only the title, who made it, and (decisions) Unlock or Lock again (user, 7 Dec).
+  // Sidebar rows show only the title, who made it, and (decisions) Scrap or Restore (user, 7 and 10 Dec).
   await expect(panel.getByRole('button', { name: 'Lock a decision', exact: true })).toHaveCount(0);
   const decision = panel.getByRole('article').first();
   await expect(decision.getByRole('link')).toHaveCount(1);
-  await expect(decision.getByRole('button', { name: /^(Unlock|Lock again)$/ })).toBeVisible();
+  await expect(decision.getByRole('button', { name: /^(Scrap|Restore)$/ })).toBeVisible();
   await expect(decision.getByText(/^Locked by |^From .+ call$|notes behind it|^Section: /)).toHaveCount(0);
   const report = panel.getByTestId('report-card').first();
   await expect(report.getByRole('checkbox')).toHaveCount(0);

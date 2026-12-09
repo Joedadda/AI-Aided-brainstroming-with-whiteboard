@@ -1,9 +1,9 @@
-import { ArrowLeft01Icon, LockKeyholeIcon, UserIcon } from '@hugeicons/core-free-icons';
+import { ArrowDown01Icon, ArrowLeft01Icon, LockKeyholeIcon, UserIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
-import { useEffect, useId, useRef, type ReactNode } from 'react';
-import { inForce, type Decision } from '../../shared/decision-schema.ts';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { isNoteLock, type Decision } from '../../shared/decision-schema.ts';
 import type { BoardDecision } from '../../shared/types.ts';
-import { LockDecision, LockGlyph, UnlockGlyph, MeetingLine, ReportLinkList, lockedLine, reopenedLine, scopeOf } from '../canvas/LockPanel.tsx';
+import { LockDecision, LockGlyph, MeetingLine, ReportLinkList, lockedLine, reopenedLine, scopeOf } from '../canvas/LockPanel.tsx';
 import { board } from '../lib/board.ts';
 import { useProfile } from '../lib/profile.ts';
 import { go, pathOf } from '../lib/router.ts';
@@ -25,7 +25,8 @@ import { cx } from '../ui/cx.ts';
  */
 export function DecisionCard({ heading: H = 'h2', plain = false }: { heading?: 'h2' | 'h3'; plain?: boolean }) {
   const headingId = useId();
-  const decisions = useStore((s) => s.decisions);
+  // Locked notes are listed in Overview, not here (user, 10 Dec).
+  const decisions = useStore((s) => s.decisions).filter((d) => !isNoteLock(d));
   const legacy = useStore((s) => s.meta.decision);
   const boardId = useStore((s) => s.boardId)!;
 
@@ -41,7 +42,14 @@ export function DecisionCard({ heading: H = 'h2', plain = false }: { heading?: '
     );
   }
 
-  const count = inForce(decisions).length;
+  const active = decisions.filter((d) => d.status === 'locked');
+  const scrapped = decisions.filter((d) => d.status !== 'locked');
+  const count = active.length;
+  const row = (d: Decision) => (
+    <li key={d.id}>
+      {plain ? <ListDecisionRow d={d} boardId={boardId} /> : <DecisionRow d={d} boardId={boardId} />}
+    </li>
+  );
   return (
     <section aria-labelledby={headingId}>
       {/* Wraps in the narrow sidebar so Lock a decision never runs past the edge. */}
@@ -54,22 +62,46 @@ export function DecisionCard({ heading: H = 'h2', plain = false }: { heading?: '
         {/* Not in the sidebar heading (user, 7 Dec). The board's Decisions block keeps it. */}
         {decisions.length > 0 && !plain && <LockButton />}
       </div>
-      {!decisions.length ? (
+      {!active.length ? (
         <div className="flex flex-col items-start gap-3 rounded-md border border-dashed border-line-strong px-4 py-5 text-[13px] leading-relaxed text-ink-2">
-          <p>Nothing locked yet. Lock a decision to make the AI check its answers against it.</p>
-          <LockButton />
+          <p>{scrapped.length ? 'No decisions in force.' : 'No decisions yet.'} Lock a decision to make the AI check its answers against it.</p>
+          {!plain || !decisions.length ? <LockButton /> : null}
         </div>
       ) : (
         // More than 8 rows scroll inside the area, so the node does not run down the board.
-        <ul className={cx('nowheel flex flex-col', plain ? 'divide-y divide-line' : 'gap-3', decisions.length > 8 && 'max-h-[1200px] overflow-y-auto pr-1')}>
-          {decisions.map((d) => (
-            <li key={d.id}>
-              {plain ? <ListDecisionRow d={d} boardId={boardId} /> : <DecisionRow d={d} boardId={boardId} />}
-            </li>
-          ))}
+        <ul className={cx('nowheel flex flex-col', plain ? 'divide-y divide-line' : 'gap-3', active.length > 8 && 'max-h-[1200px] overflow-y-auto pr-1')}>
+          {active.map(row)}
         </ul>
       )}
+      {scrapped.length > 0 && (
+        <Scrapped count={scrapped.length} plain={plain}>
+          <ul className={cx('nowheel flex flex-col', plain ? 'divide-y divide-line' : 'gap-3', scrapped.length > 8 && 'max-h-[800px] overflow-y-auto pr-1')}>
+            {scrapped.map(row)}
+          </ul>
+        </Scrapped>
+      )}
     </section>
+  );
+}
+
+/** Scrapped decisions fold away under the list, closed by default, and each can be restored (user, 10 Dec). */
+function Scrapped({ count, plain, children }: { count: number; plain: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className={cx('flex flex-col', plain ? 'mt-2 border-t border-line pt-2' : 'mt-3')}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((v) => !v)}
+        className="nodrag pressable key-quiet -mx-1 flex h-8 items-center gap-1 self-start rounded-sm px-1 text-[13px] font-medium text-ink-2 hover:text-ink"
+      >
+        Scrapped <span className="font-normal text-ink-3 tabular-nums">{count}</span>
+        <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden size={14} strokeWidth={1.75} className={cx('transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} />
+      </button>
+      <div id={id} hidden={!open} className={plain ? '' : 'pt-2'}>{children}</div>
+    </div>
   );
 }
 
@@ -155,7 +187,7 @@ function ListDecisionRow({ d, boardId }: { d: Decision; boardId: string }) {
   const who = d.lockedBy === me ? 'You' : d.lockedByName || 'Someone';
   return (
     <article
-      aria-label={`${open ? 'Locked decision' : 'Reopened decision'}: ${d.text}`}
+      aria-label={`${open ? 'Decision' : 'Scrapped decision'}: ${d.text}`}
       className="relative isolate flex flex-col gap-1.5 px-1 py-3 [&_button]:relative [&_button]:z-10"
     >
       <p className={cx('line-clamp-3 text-[14px] leading-snug font-semibold text-balance [overflow-wrap:anywhere]', open ? 'text-ink' : 'text-ink-3')}>
@@ -163,21 +195,26 @@ function ListDecisionRow({ d, boardId }: { d: Decision; boardId: string }) {
       </p>
       <div className="flex items-center justify-between gap-2">
         <ListByline name={who} color={d.lockedByColor} />
-        {/* Both plain (ghost) buttons. The icon shows the current state, not the action: a locked
-            decision shows a closed lock beside Unlock, a reopened one an open lock beside Lock again (user, 7 Dec). */}
-        {open ? (
-          <Button size="sm" variant="ghost" className="nodrag shrink-0" onClick={() => board.reopenDecision(d.id)}>
-            <LockGlyph className="size-4" />
-            Unlock
-          </Button>
-        ) : (
-          <Button size="sm" variant="ghost" className="nodrag shrink-0" onClick={() => board.relockDecision(d.id)}>
-            <UnlockGlyph className="size-4" />
-            Lock again
-          </Button>
-        )}
+        <ScrapButton d={d} className="shrink-0" />
       </div>
     </article>
+  );
+}
+
+/**
+ * Decisions are scrapped and restored, not unlocked and locked again (user, 10 Dec). Under the hood
+ * Scrap is the old reopen and Restore the old lock again, so the history and the AI's view stay the same.
+ */
+function ScrapButton({ d, className }: { d: Decision; className?: string }) {
+  return d.status === 'locked' ? (
+    // Red, as a removing action (user, 10 Dec). Danger is 6.7:1 on white, 5.8:1 on its hover tint. Important: the ghost variant sets its own ink.
+    <Button size="sm" variant="ghost" className={cx('nodrag text-danger! hover:bg-danger-bg! hover:text-danger!', className)} onClick={() => board.reopenDecision(d.id)}>
+      Scrap
+    </Button>
+  ) : (
+    <Button size="sm" variant="ghost" className={cx('nodrag', className)} onClick={() => board.relockDecision(d.id)}>
+      Restore
+    </Button>
   );
 }
 
@@ -203,20 +240,11 @@ function DecisionRow({ d, boardId, detail = false }: { d: Decision; boardId: str
       <MeetingLine d={d} />
     </div>
   );
-  const action = open ? (
-    <Button size="sm" variant="ghost" className="nodrag" onClick={() => board.reopenDecision(d.id)}>
-      Unlock
-    </Button>
-  ) : (
-    <Button size="sm" className="nodrag" onClick={() => board.relockDecision(d.id)}>
-      <LockGlyph className="size-4" />
-      Lock again
-    </Button>
-  );
+  const action = <ScrapButton d={d} />;
 
   return (
     <article
-      aria-label={`${open ? 'Locked decision' : 'Reopened decision'}: ${d.text}`}
+      aria-label={`${open ? 'Decision' : 'Scrapped decision'}: ${d.text}`}
       className={cx('flex flex-col bg-surface', detail
         ? 'gap-5'
         : cx(clickableCard, 'card-shell gap-2 p-3.5', open && 'shadow-card'))}
@@ -235,7 +263,7 @@ function DecisionRow({ d, boardId, detail = false }: { d: Decision; boardId: str
           )}
           {d.reasons && <p className={cx('mt-1 leading-relaxed [overflow-wrap:anywhere]', detail ? 'text-[15px]' : 'line-clamp-2 text-[13px]', open ? 'text-ink-2' : 'text-ink-3')}>{d.reasons}</p>}
         </div>
-        {!open && <Badge>Reopened</Badge>}
+        {!open && <Badge>Scrapped</Badge>}
       </div>
 
       {detail && meta}

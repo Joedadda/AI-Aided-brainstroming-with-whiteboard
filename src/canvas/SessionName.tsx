@@ -120,13 +120,8 @@ export function SessionHeading({ as: Tag = 'h2', boardId, explorationId, initial
       {error && <span role="alert" className="shrink-0 text-[12px] font-normal text-danger">{error}</span>}
     </Tag>
   );
-  if (!big) return heading;
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      {heading}
-      {!name && !editing && <p className="text-[13px] text-ink-3">The AI names it after its first reply. Click the title to name it yourself.</p>}
-    </div>
-  );
+  // The line under an unnamed title ("The AI names it after its first reply...") was removed (user, 10 Dec).
+  return heading;
 }
 
 /**

@@ -658,7 +658,7 @@ export const board = {
           relockDecisionIn(d, previous.id, me());
           ids.push(previous.id);
         } else {
-          ids.push(writeDecision(d, { text: statement, reasons: why || undefined, scope: 'board', sourceNoteIds: [id] }, me()).id);
+          ids.push(writeDecision(d, { text: statement, reasons: why || undefined, scope: 'board', sourceNoteIds: [id] }, me(), { note: true }).id);
         }
       }
     });

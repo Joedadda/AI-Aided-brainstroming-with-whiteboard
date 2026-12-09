@@ -735,6 +735,19 @@ html[data-keys] .react-flow__node:focus-visible:not(.react-flow__node-problem.se
   }
 }
 
+/* Changed by the Agent (View Changes): a ring that fades out over about 1.6s. No movement. */
+.changed-flash {
+  animation: changed-flash 1600ms ease-out both;
+}
+@keyframes changed-flash {
+  0%, 35% {
+    box-shadow: 0 0 0 4px var(--color-accent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
 /* A rare asynchronous result can arrive as a small sequence. The steps never reanimate on a tick. */
 @media (prefers-reduced-motion: no-preference) {
   .plan-ready > * {
@@ -1029,3 +1042,5 @@ body:has(> [data-board-setup-flight]) [data-context-input]:focus-within {
   .session-title-in, .card-tags > li { animation: none; }
   .brief-fold, .brief-fold[data-open] { transition: none; }
 }
+.brief-in-late { animation: brief-in 320ms cubic-bezier(0.16, 1, 0.3, 1) 160ms both; }
+@media (prefers-reduced-motion: reduce) { .brief-in-late { animation: none; } }

@@ -257,6 +257,16 @@ export function discardRun() {
   useAgent.setState((s) => ({ run: null, clarified: undefined, focusTick: s.focusTick + 1 }));
 }
 
+/** "View Changes": takes the board to the notes and sections the applied plan changed, and flashes them once framed. */
+export function viewApplied() {
+  const ids = useAgent.getState().run?.result?.ids;
+  if (!ids?.length) return;
+  useStore.setState({ reveal: ids });
+  // Framing takes about 500ms; the flash starts as the view settles and then clears.
+  window.setTimeout(() => useStore.setState({ flash: ids }), 520);
+  window.setTimeout(() => useStore.setState((s) => (s.flash === ids ? { flash: undefined } : {})), 520 + 1600);
+}
+
 export function undoApplied() {
   board.undo();
   useAgent.setState({ run: null });

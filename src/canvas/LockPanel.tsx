@@ -2,7 +2,7 @@ import { Popover } from '@base-ui/react/popover';
 import { LockKeyholeIcon, LockKeyholeOpenIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
-import { DECISION_REASONS_MAX, DECISION_TEXT_MAX, coverOf, inForce, type Decision } from '../../shared/decision-schema.ts';
+import { DECISION_REASONS_MAX, DECISION_TEXT_MAX, coverOf, inForce, isNoteLock, type Decision } from '../../shared/decision-schema.ts';
 import { board } from '../lib/board.ts';
 import { useProfile } from '../lib/profile.ts';
 import { go } from '../lib/router.ts';
@@ -47,7 +47,7 @@ export function lockedLine(d: Decision, me?: string, dateOnly = false) {
 }
 export function reopenedLine(d: Decision, me?: string, dateOnly = false) {
   const who = d.reopenedBy === me ? 'you' : d.reopenedByName || 'someone';
-  return `Reopened by ${who}, ${when(d.reopenedAt, dateOnly)}`;
+  return `Scrapped by ${who}, ${when(d.reopenedAt, dateOnly)}`;
 }
 
 /** What a decision covers, as people read it. */
@@ -396,8 +396,8 @@ export function LockedPill({ d, corner = false }: { d: Decision; corner?: boolea
         render={
           <button
             type="button"
-            title={`Locked decision: ${d.text}`}
-            aria-label={`Locked decision: ${d.text.trim().replace(/[.!?]+$/, '')}. Locked by ${d.lockedByName}.`}
+            title={`${isNoteLock(d) ? 'Locked note' : 'Locked decision'}: ${d.text}`}
+            aria-label={`${isNoteLock(d) ? 'Locked note' : 'Locked decision'}: ${d.text.trim().replace(/[.!?]+$/, '')}. Locked by ${d.lockedByName}.`}
             onDoubleClick={(e) => e.stopPropagation()}
             className={
               corner

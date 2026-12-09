@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { AGENT_LIMITS, type AgentIdea, type AgentPlan, type PlanStep } from '../../shared/agent-schema.ts';
 import type { Card, Exploration } from '../../shared/types.ts';
 import { countsLine, isOn, tickKey } from '../lib/agent-apply.ts';
-import { applyRun, cancelRun, discardRun, openAgent, setEdit, setTick, startRun, undoApplied, useAgent, type AgentRun } from '../lib/agent.ts';
+import { applyRun, cancelRun, discardRun, openAgent, setEdit, setTick, startRun, undoApplied, useAgent, viewApplied, type AgentRun } from '../lib/agent.ts';
 import { api } from '../lib/api.ts';
 import { refreshSessions, setSessionName, usePrivateSessions, useSessionCards } from '../lib/sessions.ts';
 import { useConversation } from '../lib/conversation.ts';
@@ -195,18 +195,18 @@ export function RunArea({ boardId, run }: { boardId: string; run: AgentRun }) {
   }
   if (run.status === 'applied') {
     return (
-      // Done is a plain line with Undo: the change is already on the board.
+      // The change is already on the board: View Changes frames it, Undo takes it back as plain text.
       <div role="status" className="flex flex-col gap-2">
         <p className="flex items-start gap-1.5 text-[13px] leading-relaxed text-ink">
           <HugeiconsIcon icon={CheckmarkCircle02Icon} aria-hidden size={16} className="mt-0.5 shrink-0 text-approved" />
           {run.resultText}
         </p>
-        <div className="flex gap-2">
-          <Button size="sm" onClick={undoApplied}>
-            Undo
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="primary" disabled={!run.result?.ids.length} onClick={viewApplied}>
+            View Changes
           </Button>
-          <Button size="sm" variant="ghost" onClick={discardRun}>
-            Done
+          <Button size="sm" variant="ghost" onClick={undoApplied}>
+            Undo
           </Button>
         </div>
       </div>

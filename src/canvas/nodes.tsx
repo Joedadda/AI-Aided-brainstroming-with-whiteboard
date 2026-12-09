@@ -50,6 +50,7 @@ export function StickyNode({ data, id, selected }: NodeProps<StickyNodeType>) {
   const me = useProfile((s) => s.profile?.userId);
   const editing = useStore((s) => s.editingId === id);
   const highlighted = useStore((s) => s.highlight.includes(id));
+  const flashing = useStore((s) => s.flash?.includes(id) ?? false);
   const peers = useStore((s) => s.peers);
   // A decision in force that came from this note (user request, 25 Nov): the note shows the Locked pill.
   const lockedBy = useStore((s) => s.decisions.find((d) => d.status === 'locked' && d.sourceNoteIds.includes(id)));
@@ -134,7 +135,7 @@ export function StickyNode({ data, id, selected }: NodeProps<StickyNodeType>) {
           {selectedBy.map((p) => p.name).join(', ')}
         </span>
       )}
-      <div className={cx('paper', lockedBy && 'is-locked')} style={{ ...(ring ? { outline: `2px solid ${ring}`, outlineOffset: 3 } : {}), paddingTop: card.reservedBy ? 6 : undefined }}>
+      <div className={cx('paper', lockedBy && 'is-locked', flashing && 'changed-flash')} style={{ ...(ring ? { outline: `2px solid ${ring}`, outlineOffset: 3 } : {}), paddingTop: card.reservedBy ? 6 : undefined }}>
         {card.reservedBy && (
           <div className="relative z-10 flex items-center gap-1.5">
             {card.reservedBy && (
@@ -371,6 +372,7 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
   const canvasLaunchBusy = useCanvasLaunchBusy();
   const { section, memberIds } = data;
   const cover = useStore((s) => coverOf(s.decisions, id));
+  const flashing = useStore((s) => s.flash?.includes(id) ?? false);
   const [renaming, setRenaming] = useState(false);
   const [title, setTitle] = useState(section.title);
   useEffect(() => {
@@ -393,7 +395,7 @@ export function SectionNode({ data, id, selected }: NodeProps<SectionNodeType>) 
         minHeight={MIN_SECTION_H}
         onResizeEnd={(_, p) => board.updateSection(id, { x: p.x, y: p.y, w: p.width, h: p.height }, { resized: true })}
       />
-      <div className="card-shell h-full w-full shadow-card">
+      <div className={cx('card-shell h-full w-full shadow-card', flashing && 'changed-flash')}>
         <div className="section-handle group/sec pointer-events-auto flex items-center justify-between gap-3 rounded-t-[4px] px-3 pb-1 pt-3">
           <span className="flex min-w-0 items-center gap-2">
             <HugeiconsIcon icon={DashboardSquare01Icon} aria-hidden size={17} className="card-title shrink-0" />

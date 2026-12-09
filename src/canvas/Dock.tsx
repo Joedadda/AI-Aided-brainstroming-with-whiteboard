@@ -17,7 +17,9 @@ import { BoardDraftFeedback, ReviewBoardDraft, useContextDrafts } from './BuildF
 import { MeetingChipOwner } from './MeetingContext.tsx';
 import { ContextComposer } from './ContextComposer.tsx';
 import { ReportsList, takeNotes } from './nodes.tsx';
-import { DecisionCard } from '../screens/DecisionCard.tsx';
+import { DecisionCard, ListByline } from '../screens/DecisionCard.tsx';
+import { isNoteLock } from '../../shared/decision-schema.ts';
+import { LockGlyph } from './LockPanel.tsx';
 import { ProblemField } from './ProblemField.tsx';
 import { AgentPanel } from './AgentPanel.tsx';
 import { NewSessionButton, SessionHeading, SessionHistoryMenu } from './SessionName.tsx';
@@ -322,6 +324,49 @@ export function Sidebar({ boardId, panelRef, onPlace, onShowProblem, onShowRepor
 
 // ---------- Overview: problem and your own sessions ----------
 
+/**
+ * Every locked note on the board (user, 10 Dec). Locked notes are not decisions, so they are listed
+ * here instead of under Reports and decisions. A row shows the note's current text and who locked it;
+ * clicking it shows the note on the board. Hidden when nothing is locked.
+ */
+function LockedNotes() {
+  const decisions = useStore((s) => s.decisions);
+  const cards = useStore((s) => s.cards);
+  const me = useProfile((s) => s.profile?.userId);
+  const textOf = new Map(cards.map((c) => [c.id, c.text]));
+  const locks = decisions.filter((d) => d.status === 'locked' && isNoteLock(d) && textOf.has(d.sourceNoteIds[0]));
+  if (!locks.length) return null;
+  return (
+    <section aria-labelledby="overview-locked" className="flex flex-col gap-1.5">
+      <h3 id="overview-locked" className="flex items-center gap-1.5 px-1 text-[13px] font-semibold text-ink">
+        Locked notes <span className="font-normal text-ink-3 tabular-nums">{locks.length}</span>
+      </h3>
+      <ul className="flex flex-col gap-0.5">
+        {locks.map((d) => {
+          const noteId = d.sourceNoteIds[0];
+          const text = textOf.get(noteId)?.trim() || d.text;
+          return (
+            <li key={d.id}>
+              <button
+                type="button"
+                onClick={() => useStore.setState({ reveal: [noteId] })}
+                title="Show this note on the board"
+                className="pressable press-flat flex w-full min-w-0 items-start gap-2 rounded-[8px] px-2 py-2 text-left hover:bg-surface-2"
+              >
+                <LockGlyph className="mt-0.5 size-4 shrink-0 text-ink-2" />
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="line-clamp-2 text-[13px] leading-snug font-medium text-ink [overflow-wrap:anywhere]">{text}</span>
+                  <ListByline name={d.lockedBy === me ? 'You' : d.lockedByName || 'Someone'} color={d.lockedByColor} />
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function BoardPanel({ boardId }: { boardId: string }) {
   const sessions = usePrivateSessions(boardId);
   const cards = useStore((s) => s.cards);
@@ -361,6 +406,8 @@ function BoardPanel({ boardId }: { boardId: string }) {
         <h3 id="overview-problem" className={heading}>Problem</h3>
         <ProblemField variant="sidebar" />
       </section>
+
+      <LockedNotes />
 
       <section aria-labelledby="side-notes" className="flex flex-col gap-1.5">
         <h3 id="side-notes" className={heading}>
