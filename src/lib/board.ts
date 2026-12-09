@@ -465,6 +465,11 @@ export const board = {
     });
   },
 
+  /** A person's own rename. Unlike updateChip it can be undone. */
+  renameChip(id: string, title: string) {
+    tx((d) => parts(d).context.get(id)?.set('title', title));
+  },
+
   /** Wait for the server to receive a chip before using its ID in a draft request. */
   async waitForSync(boardId: string) {
     const connection = provider;

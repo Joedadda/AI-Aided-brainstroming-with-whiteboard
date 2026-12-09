@@ -68,7 +68,6 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
   onFileDrop?: () => void;
 }) {
   const [text, setText] = useState('');
-  const [name, setName] = useState('');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,6 +76,7 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
   const [pending, setPending] = useState<Submission | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const yesRef = useRef<HTMLButtonElement>(null);
+  const questionRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const nextAttachmentId = useRef(0);
   const submitting = useRef(false);
@@ -101,7 +101,6 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
 
   const resetText = () => {
     setText('');
-    setName('');
     setPicked(null);
     setAskedFor('');
   };
@@ -110,6 +109,16 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
     setAskedFor(value);
     setPending(null);
   };
+
+  // Clicking anywhere else closes the question. Capture phase, because the canvas stops some events.
+  useEffect(() => {
+    if (!asking) return;
+    const away = (event: PointerEvent) => {
+      if (!questionRef.current?.contains(event.target as Node)) closeQuestion();
+    };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  }, [asking, value]);
 
   const pick = (next: ContextKind) => {
     setPicked(next);
@@ -159,7 +168,7 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
 
   const prepare = async (action: ContextAction): Promise<Submission> => {
     const sources: Source[] = [];
-    if (value) sources.push(await prepareText(value, name.trim(), picked));
+    if (value) sources.push(await prepareText(value, '', picked));
     for (const attachment of attachments) {
       if (!isCurrentBoard()) break;
       if (attachment.kind !== 'text') {
@@ -298,7 +307,7 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
       return;
     }
     pick(kind);
-    requestAnimationFrame(() => document.getElementById(meeting ? 'meeting-name' : 'add-context')?.focus());
+    requestAnimationFrame(() => inputRef.current?.focus());
   };
 
   const submit = (e: FormEvent, action: ContextAction = 'add') => {
@@ -418,6 +427,7 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
         </div>
         {asking && (
           <div
+            ref={questionRef}
             role="group"
             aria-labelledby="meeting-question"
             onKeyDown={(e) => {
@@ -429,7 +439,7 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
             className="menu-pop absolute top-full right-0 z-30 mt-1.5 flex w-[min(100%,260px)] flex-col gap-2 rounded-[11px] border border-line bg-surface p-3 shadow-raised"
           >
             <p id="meeting-question" className="text-[13px] font-semibold text-ink">
-              {meetingToConfirm?.attachment ? 'Is this file from a meeting?' : 'Is this from a meeting?'}
+              {pending?.action === 'draft' ? 'Is this from a meeting?' : 'Do you want to build a board?'}
             </p>
             {meetingToConfirm?.attachment && (
               <p className="truncate text-[12px] text-ink-2" title={meetingToConfirm.attachment.file.name}>
@@ -439,11 +449,11 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
             <p className="text-[12px] leading-relaxed text-ink-2">
               {pending?.action === 'draft'
                 ? 'Choose whether to review it as a meeting or as general context.'
-                : 'Yes turns it into notes and sections for you to review. No adds it as text.'}
+                : 'It sounds like this content is from a meeting.'}
             </p>
             <div className="flex gap-1.5">
               <Button ref={yesRef} type="button" size="sm" variant="primary" onClick={() => answer(true)}>
-                Yes, a meeting
+                Yes
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => answer(false)}>
                 No
@@ -454,25 +464,6 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
       </div>
       {active && profileId && !asking && !busy && (
         <ContextSendHint key={profileId} profileId={profileId} onDismiss={() => inputRef.current?.focus({ preventScroll: true })} />
-      )}
-      {kind === 'meeting' && value && (
-        <>
-          <label htmlFor="meeting-name" className="sr-only">
-            Meeting name (optional)
-          </label>
-          <input
-            id="meeting-name"
-            value={name}
-            readOnly={busy}
-            onChange={(e) => {
-              setName(e.target.value);
-              setPending(null);
-            }}
-            maxLength={80}
-            placeholder="Meeting name (optional)"
-            className="h-8 min-w-0 rounded-md border border-line-strong bg-surface px-2.5 text-[13px] placeholder:text-ink-3 focus-visible:border-ink-3"
-          />
-        </>
       )}
       {(busy || help) && (
         <p id="context-help" role="status" className="text-[12px] leading-relaxed text-ink-3">

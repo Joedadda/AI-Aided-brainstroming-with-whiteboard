@@ -2,7 +2,24 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated Thu 10 Dec 2026 (Full-screen board draft review).
+Last updated Thu 10 Dec 2026 (Renaming context items).
+
+## Renaming context items, Thu 10 Dec
+
+- Asked: add renaming, after the meeting name field was removed.
+- In **Context > Added context**, the person who added an item can click its name to edit it. Enter or clicking away saves, Escape cancels, an empty name keeps the old one. 80 characters. Same pattern as session names. Others on the board see the new name but cannot edit it. Items still being read or failed cannot be renamed.
+- The new name shows in "From <meeting>" on notes and locks. Renaming can be undone with Ctrl+Z (not checked in the browser). The server keeps the original meeting name it was sent, so a later rebuild of that meeting still reads the old one. Private chat context items cannot be renamed.
+- Changed `src/canvas/Dock.tsx` (`ChipName`), `src/lib/board.ts` (`renameChip`), `e2e/context-composer.spec.ts` (new rename test).
+- Checked: TypeScript, 144 unit tests, full browser suite 73 of 78; the five failures all passed on a one-worker rerun of their specs. Screenshot `test-results/context-rename-editing.png`. Not checked: a second user's view. Not committed.
+
+## Meeting question popup, Thu 10 Dec
+
+- Asked: new popup copy, close it on click away, and remove the optional meeting name field.
+- Popup now reads **Do you want to build a board?** / "It sounds like this content is from a meeting." with **Yes** and **No**. Files use the same copy and still show the file name. The popup that follows **Draft board** keeps "Is this from a meeting?" and its old line, because No there still drafts a board. Only its Yes button label changed.
+- Any pointer press outside the popup closes it, as Escape does. The text and attachments stay, and sending asks again.
+- Removed the meeting name field. Pasted meetings are named by the AI; meeting files still use the file name. There is no way to rename a context item afterwards. The user expected there to be; offered to add one, not built.
+- Changed `src/canvas/ContextComposer.tsx`, `e2e/context-composer.spec.ts` (new click-away test), `e2e/sticky-note.spec.ts`, `docs/demo-script.md`.
+- Checked: TypeScript, all 20 tests in those two specs, and a screenshot (`test-results/meeting-question.png`). Full e2e suite and unit tests not run. Deleted two image folders the test run left in `images/`. Not committed.
 
 ## Full-screen board draft review, Thu 10 Dec
 
@@ -2523,6 +2540,7 @@ TypeScript, the production bundle, and the diff check passed. Browser interactio
 
 ## Next steps
 
+- Context (10 Dec): the meeting popup and renaming changes are not committed.
 - Context (7 Dec): PDF and screenshot intake and single- and multi-source drafts are implemented. A follow-up user test can check how well the draft represents conflicting sources.
 - Browser suite (7 Dec): investigate the missing section position in the section-drag test. The previously failing private-report selector passed in the sidebar overlay run.
 - Key people (7 Dec): names from shared context now count (3+ mentions). Try it on a real meeting import in the UI with the live AI; decide whether the private canvas and reports should show the same styling, and whether 3 mentions is right for long transcripts.

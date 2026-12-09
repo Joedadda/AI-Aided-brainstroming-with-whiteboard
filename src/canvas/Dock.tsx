@@ -499,6 +499,55 @@ function ImagePreview({id,title}:{id:string;title:string}) {
   return url ? <img src={url} alt={title} className="max-h-32 w-full rounded-md object-contain"/> : null;
 }
 
+/** The name is the control, as with session names: click to edit, Enter or leaving saves, Escape cancels. */
+function ChipName({ chip }: { chip: ContextChip }) {
+  const [value, setValue] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const done = useRef(false);
+  const close = (save: boolean, refocus: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    const next = value?.trim();
+    if (save && next && next !== chip.title) board.renameChip(chip.id, next);
+    setValue(null);
+    if (refocus) requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
+  };
+
+  return value === null ? (
+    <button
+      ref={button}
+      type="button"
+      onClick={() => {
+        done.current = false;
+        setValue(chip.title);
+      }}
+      aria-label={`Rename ${chip.title}`}
+      title={chip.title}
+      className="card-title -mx-1 min-w-0 truncate rounded-sm px-1 text-start text-[13px] font-semibold hover:bg-surface-2"
+    >
+      {chip.title}
+    </button>
+  ) : (
+    <input
+      autoFocus
+      aria-label="Name"
+      value={value}
+      maxLength={80}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => close(true, false)}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== 'Escape') return;
+        if (e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        e.stopPropagation();
+        close(e.key === 'Enter', true);
+      }}
+      className="h-6 min-w-0 flex-1 rounded-sm border border-line-strong bg-surface px-1 text-[13px] font-semibold"
+    />
+  );
+}
+
 function ChipItem({ chip, mine, buildAction }: { chip: ContextChip; mine: boolean; buildAction: ReactNode }) {
   const [open, setOpen] = useState(false);
   // The full text: the meeting text, or the pasted text. A link opens its page instead.
@@ -507,12 +556,16 @@ function ChipItem({ chip, mine, buildAction }: { chip: ContextChip; mine: boolea
   return (
     <li className="card-shell flex flex-col gap-1.5 p-3" data-card-tone="info">
       <div className="flex items-start justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
           {/* The kind as an icon (user request, 25 Nov); hovering it says where the item came from. */}
           <ContextIcon type={chip.type} source={sourceLine(chip.type, mine ? 'you' : chip.addedByName, chip.source)} />
-          <span className="card-title truncate text-[13px] font-semibold" title={chip.title}>
-            {chip.status === 'pending' ? (chip.type === 'link' ? 'Reading the page…' : chip.type === 'meeting' ? 'Reading the meeting…' : 'Summarising…') : chip.title}
-          </span>
+          {mine && chip.status === 'ready' ? (
+            <ChipName chip={chip} />
+          ) : (
+            <span className="card-title truncate text-[13px] font-semibold" title={chip.title}>
+              {chip.status === 'pending' ? (chip.type === 'link' ? 'Reading the page…' : chip.type === 'meeting' ? 'Reading the meeting…' : 'Summarising…') : chip.title}
+            </span>
+          )}
         </span>
         {mine && (
           <button

@@ -42,9 +42,9 @@ test('a pasted transcript is guessed as a meeting, asked about, and built', asyn
   await box.fill(transcript);
   const label = page.getByRole('button', { name: /^Kind: Meeting/ });
   await expect(label).toBeVisible();
-  const question = page.getByRole('group', { name: 'Is this from a meeting?' });
+  const question = page.getByRole('group', { name: 'Do you want to build a board?' });
   await expect(question).toBeVisible();
-  await question.getByRole('button', { name: 'Yes, a meeting' }).click();
+  await question.getByRole('button', { name: 'Yes', exact: true }).click();
   await expect(question).toBeHidden();
   await expect(page.getByRole('button', { name: /^Kind: Meeting\. You chose/ })).toBeVisible();
   await page.getByRole('button', { name: 'Add and build notes' }).click();
@@ -55,7 +55,7 @@ test('a pasted transcript is guessed as a meeting, asked about, and built', asyn
 test('sending a guessed meeting asks first, and No adds it as text', async ({ page }) => {
   const box = await openContext(page);
   await box.fill(transcript);
-  const question = page.getByRole('group', { name: 'Is this from a meeting?' });
+  const question = page.getByRole('group', { name: 'Do you want to build a board?' });
   await expect(question).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(question).toBeHidden();
@@ -65,6 +65,59 @@ test('sending a guessed meeting asks first, and No adds it as text', async ({ pa
   await expect(box).toHaveValue('');
   await expect(page.getByRole('img', { name: 'Pasted text, added by you' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toHaveCount(0);
+});
+
+test('clicking away closes the meeting question and keeps the text', async ({ page }) => {
+  const box = await openContext(page);
+  await box.fill(transcript);
+  const question = page.getByRole('group', { name: 'Do you want to build a board?' });
+  await expect(question).toBeVisible();
+  await question.getByText('It sounds like this content is from a meeting.').click();
+  await expect(question).toBeVisible();
+  await page.mouse.click(700, 400);
+  await expect(question).toBeHidden();
+  await expect(box).toHaveValue(transcript);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(question).toBeVisible();
+  await box.click();
+  await expect(question).toBeHidden();
+});
+
+test('an added context item can be renamed, and Escape keeps the old name', async ({ page }) => {
+  const box = await openContext(page);
+  await box.fill('People skip the tooltip.');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  const panel = page.locator('#board-panel');
+  const rename = panel.getByRole('button', { name: /^Rename / });
+  const field = panel.getByRole('textbox', { name: 'Name', exact: true });
+  await rename.click();
+  await expect(field).toBeFocused();
+  await page.keyboard.type('Tooltip finding');
+  await page.keyboard.press('Enter');
+  const renamed = panel.getByRole('button', { name: 'Rename Tooltip finding' });
+  await expect(renamed).toBeFocused();
+
+  await renamed.click();
+  await page.keyboard.type('Thrown away');
+  await page.keyboard.press('Escape');
+  await expect(renamed).toBeFocused();
+
+  await renamed.click();
+  await page.keyboard.type('   ');
+  await box.click();
+  await expect(renamed).toBeVisible();
+  await expect(box).toBeFocused();
+
+  await renamed.click();
+  await page.keyboard.type('Saved by clicking away');
+  await box.click();
+  await expect(panel.getByRole('button', { name: 'Rename Saved by clicking away' })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('button', { name: /^Context(?:,|$)/ }).click();
+  const list = page.getByRole('button', { name: /^Added context/ });
+  if ((await list.getAttribute('aria-expanded')) !== 'true') await list.click();
+  await expect(page.getByRole('button', { name: 'Rename Saved by clicking away' })).toBeVisible();
 });
 
 test('the kind label follows a link and can be changed by hand', async ({ page }) => {
@@ -78,8 +131,8 @@ test('the kind label follows a link and can be changed by hand', async ({ page }
   await page.getByRole('button', { name: /^Kind: Text/ }).click();
   await page.getByRole('menuitem', { name: 'Meeting' }).click();
   await expect(page.getByRole('button', { name: /^Kind: Meeting\. You chose/ })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Is this from a meeting?' })).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Meeting name (optional)' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Do you want to build a board?' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Meeting name (optional)' })).toHaveCount(0);
 });
 
 test('a link that cannot be read offers to paste the text instead', async ({ page }) => {
@@ -192,10 +245,10 @@ test('a dropped transcript stays queued until Send and still asks whether it is 
   await expect(chip.getByText('Planning call.txt')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Added context/ })).toHaveCount(0);
   await page.locator('#board-panel').getByRole('button', { name: 'Send', exact: true }).click();
-  const question = page.getByRole('group', { name: 'Is this file from a meeting?' });
+  const question = page.getByRole('group', { name: 'Do you want to build a board?' });
   await expect(question.getByText('Planning call.txt')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Added context/ })).toHaveCount(0);
-  await question.getByRole('button', { name: 'Yes, a meeting' }).click();
+  await question.getByRole('button', { name: 'Yes', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeVisible();
   await expect(chip).toBeHidden();
 });

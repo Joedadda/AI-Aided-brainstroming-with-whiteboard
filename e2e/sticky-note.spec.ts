@@ -37,7 +37,7 @@ test('blank board adds general context and a meeting from the same field', async
     '00:12.000 --> 00:18.000\n<v Mira>We also noticed the primary action and the skip link are hard to distinguish at a glance.',
     '00:18.000 --> 00:24.000\n<v Dev>The welcome headline is clear. Mira will revise the skip link by Friday.',
   ].join('\n\n'));
-  await page.getByRole('button', { name: 'Yes, a meeting' }).click();
+  await page.getByRole('button', { name: 'Yes', exact: true }).click();
   await page.getByRole('button', { name: 'Add and build notes' }).click();
   await page.getByRole('button', { name: 'Review', exact: true }).click();
   const proposed = page.getByRole('textbox', { name: 'Problem statement' });
@@ -376,7 +376,7 @@ test('a name the shared context mentions often shows as a person on notes, a pas
   const box = page.getByRole('textbox', { name: 'Add context' });
   await box.fill('Asha: The invite step loses people.\nRavi: Agreed.\nAsha: We test a shorter one next week.\nAsha will share the numbers.');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  const question = page.getByRole('group', { name: 'Is this from a meeting?' });
+  const question = page.getByRole('group', { name: 'Do you want to build a board?' });
   if (await question.isVisible().catch(() => false)) await question.getByRole('button', { name: 'No', exact: true }).click();
   await expect(box).toHaveValue('');
 
