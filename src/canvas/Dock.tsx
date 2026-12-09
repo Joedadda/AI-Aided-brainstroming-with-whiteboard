@@ -446,9 +446,9 @@ function ContextPanel({ boardId, active, fileDropActive }: { boardId: string; ac
 
   return (
     <div className="flex flex-col gap-3 pt-1">
-      <ContextComposer key={boardId} boardId={boardId} active={active} onAdd={() => setListOpen(true)}
+      <ContextComposer key={boardId} boardId={boardId} onAdd={() => setListOpen(true)}
         onFileDrop={fileDropActive ? () => { if (!active) selectPanel('context', { toggle: false }); } : undefined}
-        drafting={inputDraft?.status === 'building'} onDraft={(chipId) => void build('input', chipId)}
+        drafting={inputDraft?.status === 'building'} onDraft={(chipIds) => void build('input', chipIds)}
       />
 
       <BoardDraftFeedback state={inputDraft} />

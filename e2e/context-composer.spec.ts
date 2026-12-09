@@ -14,27 +14,9 @@ async function openContext(page: Page) {
 
 const transcript = 'Asha: We need to decide how new users find the split feature.\nRavi: The onboarding tooltip tested badly.\nAsha: Let us drop it and show an example on the home screen.\nMeera: I will draft the example copy by Friday.';
 
-test('Context shows the Send tip on the first visit only', async ({ page }) => {
-  const box = await openContext(page);
-  const panel = page.locator('#board-panel');
-  const tip = panel.getByRole('note', { name: 'Context tip' });
-  await expect(tip).toHaveText('Add it as context, or use it to draft the board.');
-  await expect(panel.getByText(/Paste a link, notes or a meeting transcript/)).toHaveCount(0);
-  await expect(box).not.toHaveAttribute('placeholder');
-
-  await tip.getByRole('button', { name: 'Dismiss context tip' }).press('Enter');
-  await expect(tip).toHaveCount(0);
-  await expect(box).toBeFocused();
-
-  const contextTab = page.getByRole('button', { name: /^Context(?:,|$)/ });
-  await contextTab.click();
-  await contextTab.click();
-  await expect(box).toBeVisible();
-  await expect(tip).toHaveCount(0);
-  await page.reload();
-  if (!(await box.isVisible())) await contextTab.click();
-  await expect(box).toBeVisible();
-  await expect(tip).toHaveCount(0);
+test('Context shows no tip under the box', async ({ page }) => {
+  await openContext(page);
+  await expect(page.locator('#board-panel').getByRole('note', { name: 'Context tip' })).toHaveCount(0);
 });
 
 test('a pasted transcript is guessed as a meeting, asked about, and built', async ({ page }) => {
@@ -215,7 +197,7 @@ test('a pasted image stays local and a failed upload can be sent again without r
   await expect(box).toBeFocused();
   expect(await pasteImage()).toBe(false);
   await expect(remove).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Draft board', exact: true })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Draft board', exact: true })).toBeEnabled();
   await expect(panel.getByRole('button', { name: /^Added context/ })).toHaveCount(0);
   expect(requests).toEqual([]);
 
@@ -251,4 +233,24 @@ test('a dropped transcript stays queued until Send and still asks whether it is 
   await question.getByRole('button', { name: 'Yes', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Review', exact: true })).toBeVisible();
   await expect(chip).toBeHidden();
+});
+
+test('Draft board works while the meeting question is open', async ({ page }) => {
+  const box = await openContext(page);
+  const panel = page.locator('#board-panel');
+  await box.fill(transcript);
+  await expect(panel.getByRole('group', { name: 'Do you want to build a board?' })).toBeVisible();
+  const draftBoard = panel.getByRole('button', { name: 'Draft board', exact: true });
+  // Playwright's click is a real pointer press and fails if the question covers the button.
+  await draftBoard.click({ timeout: 3000 });
+  const question = panel.getByRole('group', { name: 'Is this from a meeting?' });
+  await expect(question).toBeVisible();
+  await expect(panel.getByRole('group', { name: 'Do you want to build a board?' })).toHaveCount(0);
+  await question.getByRole('button', { name: 'No', exact: true }).click();
+  // The review opens by itself when the draft is ready.
+  const draft = page.getByRole('dialog', { name: 'Board draft' });
+  await expect(draft).toBeVisible({ timeout: 25000 });
+  await draft.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(draft).toBeHidden();
+  await expect(panel.getByRole('button', { name: /^Review draft/ })).toBeVisible();
 });

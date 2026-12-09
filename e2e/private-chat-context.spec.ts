@@ -45,6 +45,7 @@ const launch = (page: Page) => page.getByRole('button', { name: 'Explore private
 const close = (page: Page) => page.getByRole('button', { name: 'Close session', exact: true }).click();
 const choice = (page: Page) => page.getByRole('dialog', { name: 'Continue your open session?' });
 const strip = (page: Page) => page.getByTestId('selected-cards-bar');
+const stripCount = (page: Page) => page.getByTestId('selected-cards-count');
 function agent(page: Page) {
   return page.getByRole('button', { name: 'Agent', exact: true });
 }
@@ -70,7 +71,7 @@ test('taking cards asks before changing a session and supports both choices', as
 
   const ids = await select(page, first);
   await launch(page).click();
-  await expect(strip(page)).toHaveText("You've selected 2 cards");
+  await expect(stripCount(page)).toHaveText('Working from 2 cards');
   await expect(choice(page)).toHaveCount(0);
   const originalUrl = page.url();
   const originalId = originalUrl.split('/').at(-1)!;
@@ -107,14 +108,23 @@ test('taking cards asks before changing a session and supports both choices', as
   expect(creations).toHaveLength(1);
   await page.screenshot({ path: testInfo.outputPath('private-session-choice.png'), animations: 'disabled' });
   await choice(page).getByRole('button', { name: 'Start a new session' }).click();
-  await expect(strip(page)).toHaveText("You've selected 3 cards");
+  await expect(stripCount(page)).toHaveText('Working from 3 cards');
   const newerUrl = page.url();
   expect(newerUrl).not.toBe(originalUrl);
   await expect(page.getByRole('log')).toBeEmpty();
   const closedImage = testInfo.outputPath('selected-cards-closed.png');
   const openImage = testInfo.outputPath('selected-cards-open.png');
   await page.screenshot({ path: closedImage, animations: 'disabled' });
-  const disclosure = strip(page).getByRole('button', { name: /You've selected/ });
+  // The brief (user, 10 Dec): the session title leads, then up to three cards as tags and "N more".
+  const tags = strip(page).getByRole('list', { name: 'Selected cards' }).getByRole('listitem');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Untitled session');
+  await expect(tags).toHaveCount(3);
+  for (const text of more) await expect(strip(page).getByRole('button', { name: text, exact: true })).toBeVisible();
+  // Tags are readable: 14px, on one row in the wide chat.
+  const tagBoxes = await Promise.all((await tags.all()).map((tag) => tag.boundingBox()));
+  expect(new Set(tagBoxes.map((box) => Math.round(box!.y))).size).toBe(1);
+  expect(await strip(page).getByRole('button', { name: more[0], exact: true }).evaluate((el) => getComputedStyle(el).fontSize)).toBe('14px');
+  const disclosure = strip(page).getByRole('button', { name: 'Summary', exact: true });
   const summaries: string[] = [];
   page.on('request', (request) => {
     if (request.url().endsWith('/cards-summary')) summaries.push(request.url());
@@ -122,23 +132,15 @@ test('taking cards asks before changing a session and supports both choices', as
   await disclosure.focus();
   await disclosure.press('Space');
   await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
-  // Open: a short AI summary instead of the card list (user request, 7 Dec). Offline it is the cards' opening words.
+  // Open: a short AI summary. Offline it is the cards' opening words.
   const summary = page.getByTestId('selected-cards-summary');
   await expect(summary).toContainText('Option C. Fix the "invite your flatmates" step');
   await expect(summary).toContainText('and 1 more.');
-  await expect(strip(page).getByRole('listitem')).toHaveCount(0);
   await expect(page).toHaveURL(newerUrl);
   await page.screenshot({ path: openImage, animations: 'disabled' });
 
-  // "View cards", a plain text button at the bottom right, opens every selected card as a card.
-  const viewCards = strip(page).getByRole('button', { name: 'View cards', exact: true });
-  // Right edge of the strip's content column (the full-width disclosure row) and below the summary.
-  const rowBox = (await disclosure.boundingBox())!;
-  const viewBox = (await viewCards.boundingBox())!;
-  expect(Math.abs(rowBox.x + rowBox.width - (viewBox.x + viewBox.width))).toBeLessThan(2);
-  expect(viewBox.y).toBeGreaterThan((await summary.boundingBox())!.y);
-  expect(await viewCards.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
-  await viewCards.click();
+  // Clicking a tag opens every selected card as a card.
+  await strip(page).getByRole('button', { name: more[1], exact: true }).click();
   const overlay = page.getByRole('dialog', { name: /Selected cards/ });
   await expect(overlay).toBeVisible();
   await expect(overlay.locator('.sticky-note')).toHaveCount(3);
@@ -146,15 +148,11 @@ test('taking cards asks before changing a session and supports both choices', as
   await page.screenshot({ path: testInfo.outputPath('selected-cards-overlay.png'), animations: 'disabled' });
   await page.keyboard.press('Escape');
   await expect(overlay).toBeHidden();
-  await expect(viewCards).toBeFocused();
-  await viewCards.click();
-  await overlay.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(overlay).toBeHidden();
+  await expect(strip(page).getByRole('button', { name: more[1], exact: true })).toBeFocused();
 
   await disclosure.click();
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
   await expect(disclosure).toBeInViewport();
-  await expect(viewCards).toHaveCount(0);
   // Reopening reuses the summary already written.
   await disclosure.click();
   await expect(summary).toContainText('and 1 more.');
@@ -166,7 +164,7 @@ test('taking cards asks before changing a session and supports both choices', as
   await page.getByRole('button', { name: 'Fit to content' }).click();
   await expect(page.locator('.react-flow__node-sticky[aria-label*="Being explored privately by you"]')).toHaveCount(5);
   await agent(page).click();
-  await expect(strip(page)).toHaveText("You've selected 3 cards");
+  await expect(stripCount(page)).toHaveText('Working from 3 cards');
   await page.getByRole('button', { name: 'Open private session', exact: true }).click();
   await expect(page).toHaveURL(newerUrl);
   expect(creations).toHaveLength(2);
@@ -178,7 +176,8 @@ test('taking cards asks before changing a session and supports both choices', as
   await launch(page).click();
   await choice(page).getByRole('button', { name: 'Add to open session' }).click();
   await expect(page).toHaveURL(originalUrl);
-  await expect(strip(page)).toHaveText("You've selected 5 cards");
+  await expect(stripCount(page)).toHaveText('Working from 5 cards');
+  await expect(strip(page).getByRole('button', { name: 'View all 5 cards', exact: true })).toHaveText('2 more');
 
   const all = await sessions();
   expect(all.find(({ id }) => id === originalId)?.reservedNoteIds).toEqual(expect.arrayContaining(ids));
@@ -202,7 +201,7 @@ test('taking cards asks before changing a session and supports both choices', as
   await conversation.hover();
   await page.mouse.wheel(0, 2400);
   await expect.poll(() => conversation.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  await expect(strip(page).getByRole('button', { name: /You've selected/ })).toBeInViewport();
+  await expect(stripCount(page)).toBeInViewport();
   expect(errors).toEqual([]);
 });
 
@@ -210,7 +209,7 @@ test('turn focus and card deletion keep the saved count consistent', async ({ pa
   const { boardId, boardUrl, headers } = await sample(page);
   const ids = await select(page, [first[0]]);
   await launch(page).click();
-  await expect(strip(page)).toHaveText("You've selected 1 card");
+  await expect(stripCount(page)).toHaveText('Working from 1 card');
   const id = page.url().split('/').at(-1)!;
   const other = await browser.newPage();
   try {
@@ -225,12 +224,12 @@ test('turn focus and card deletion keep the saved count consistent', async ({ pa
     const { snapshot } = await saved.json() as Exploration;
     expect(snapshot.reservedNoteIds).toEqual(ids);
     expect(snapshot.focusedNotes).toBeUndefined();
-    await expect(strip(page)).toHaveText("You've selected 1 card");
+    await expect(stripCount(page)).toHaveText('Working from 1 card');
 
     await select(other, [first[0]]);
     await other.keyboard.press('Delete');
     await expect(other.locator('.react-flow__node-sticky').getByText(first[0], { exact: true })).toHaveCount(0);
-    await expect(strip(page)).toHaveText('No cards selected');
+    await expect(stripCount(page)).toHaveText('No cards selected');
     await expect(strip(page).getByRole('listitem')).toHaveCount(0);
     const response = await page.request.get('/api/boards/' + boardId + '/sessions', { headers });
     expect((await response.json()).sessions).toEqual([expect.objectContaining({ id, count: 0 })]);

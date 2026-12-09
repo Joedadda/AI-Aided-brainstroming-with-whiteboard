@@ -45,10 +45,10 @@ test('a saved PDF card drafts only that PDF and a screenshot stays available in 
   expect(await (await research).json()).toMatchObject({ title: 'Invitation research.pdf' });
   await expect(pdfCard.getByRole('alert')).toContainText('Could not connect');
   await pdfCard.getByRole('button', {name:'Retry',exact:true}).click();
-  await pdfCard.getByRole('button', {name:/^Review draft/}).click({timeout:25000});
-  expect(submitted).toHaveLength(1);
+  // The review opens by itself when the draft is ready.
   const draft=page.getByRole('dialog',{name:'Board draft'});
   await expect(draft).toBeVisible({timeout:25000});
+  expect(submitted).toHaveLength(1);
   await expect(page.locator('.react-flow__node-sticky')).toHaveCount(0);
   await draft.getByRole('button',{name:/Add to board/i}).click();
   await expect(page.locator('.react-flow__node-sticky').first()).toBeVisible();
@@ -199,8 +199,8 @@ test('Draft board uses only the current Context input', async ({ page }, info) =
     release();
   }
   const review = panel.getByRole('button', { name: /^Review draft/ });
-  await review.click({ timeout: 25000 });
   const draft = page.getByRole('dialog', { name: 'Board draft' });
+  await expect(draft).toBeVisible({ timeout: 25000 });
   const show = draft.getByRole('button', { name: 'Show notes in Research findings' });
   const edit = draft.getByRole('button', { name: 'Edit text of Research findings, note 1' });
   const include = draft.getByRole('checkbox', { name: 'Include Research findings, note 1' });
@@ -243,8 +243,8 @@ test('a saved PDF card identifies the portion of the PDF used', async ({ page, c
   await panel.getByRole('button', { name: 'Send', exact: true }).click();
   const pdfCard = panel.getByRole('listitem').filter({ hasText: 'Long pricing research.pdf' });
   await pdfCard.getByRole('button', { name: 'Build Board', exact: true }).click();
-  await pdfCard.getByRole('button', { name: /^Review draft/ }).click({ timeout: 25000 });
   const draft = page.getByRole('dialog', { name: 'Board draft' });
+  await expect(draft).toBeVisible({ timeout: 25000 });
   const warning = draft.getByText(/Used the first .* characters from “Long pricing research\.pdf”/);
   await expect(warning).toBeVisible();
   const numbers = (await warning.innerText()).match(/[\d,]+/g)?.map((number) => Number(number.replaceAll(',', ''))) ?? [];
@@ -267,10 +267,34 @@ test('drafting a link from the input reports the portion used', async ({ page })
   });
   await panel.getByRole('textbox', { name: 'Add context' }).fill('https://example.com/help');
   await panel.getByRole('button', { name: 'Draft board', exact: true }).click();
-  await panel.getByRole('button', { name: /^Review draft/ }).click({ timeout: 25000 });
   const draft = page.getByRole('dialog', { name: 'Board draft' });
+  await expect(draft).toBeVisible({ timeout: 25000 });
   await expect(draft.getByText(/Used the first 6,?000 of 9,?800 characters from “Pricing help”/)).toBeVisible();
   await draft.getByRole('button', { name: 'Discard', exact: true }).click();
   await expect(draft).toBeHidden();
   await expect(panel.getByRole('button', { name: /^Review draft/ })).toHaveCount(0);
+});
+
+test('Draft board drafts one board from a queued PDF and image', async ({ page, context }, info) => {
+  const source = await context.newPage();
+  await source.setContent('<main style="font:24px Arial;padding:40px"><h1>Quarterly report</h1><p>Support tickets rose 30 percent after the billing change. Most were about duplicate charges.</p></main>');
+  const screenshot = await source.locator('main').screenshot({ path: info.outputPath('report.png') });
+  const pdf = await source.pdf();
+  await source.close();
+  const panel = await blankBoard(page);
+  await page.getByRole('button', { name: 'Context', exact: true }).click();
+  const picker = panel.getByLabel('Context attachments');
+  await picker.setInputFiles({ name: 'Quarterly report.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await picker.setInputFiles({ name: 'report.png', mimeType: 'image/png', buffer: screenshot });
+  const draftBoard = panel.getByRole('button', { name: 'Draft board', exact: true });
+  await expect(draftBoard).toBeEnabled();
+  const research = page.waitForResponse((r) => r.url().endsWith('/research-source') && r.ok());
+  await draftBoard.click();
+  const response = await research;
+  expect(response.request().postDataJSON().chipIds).toHaveLength(2);
+  await expect(panel.getByRole('list', { name: 'Attachments to send' })).toHaveCount(0);
+  const draft = page.getByRole('dialog', { name: 'Board draft' });
+  await expect(draft).toBeVisible({ timeout: 25000 });
+  await draft.getByRole('button', { name: 'Add to board' }).click();
+  await expect(page.locator('.react-flow__node-sticky').first()).toBeVisible();
 });

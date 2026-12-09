@@ -1,4 +1,4 @@
-import { ArrowLeft01Icon, Cancel01Icon, MinimizeScreenIcon } from '@hugeicons/core-free-icons';
+import { AiChat02Icon, ArrowLeft01Icon, Cancel01Icon, MinimizeScreenIcon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Exploration } from '../../shared/types.ts';
@@ -176,7 +176,15 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
   return (
     <div className="agent-expanded-panel flex min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center justify-between gap-4 ps-4 pe-2">
-        <SessionHeading as="h1" boardId={boardId} explorationId={ex.id} initialName={ex.name ?? null} editable />
+        {/* Outside a decision chat the title leads the session brief below, so the header just says where you are. */}
+        {deciding ? (
+          <SessionHeading as="h1" boardId={boardId} explorationId={ex.id} initialName={ex.name ?? null} editable />
+        ) : (
+          <p className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-ink-2">
+            <HugeiconsIcon icon={AiChat02Icon} aria-hidden size={16} className="shrink-0" />
+            Private session
+          </p>
+        )}
         <div className="flex shrink-0 items-center gap-1">
           <p className="me-2 text-[13px] text-ink-3">{deciding ? 'Your chat and draft are private. Locking shares your decision with the board.' : 'Only you see this until you apply a plan or approve a report.'}</p>
           {!deciding && (
@@ -223,7 +231,13 @@ function CanvasView({ boardId, ex, setEx, reviewReport }: { boardId: string; ex:
 
       <div className="flex min-h-0 flex-1">
         <section aria-label="Chat with the AI" className="flex min-w-0 flex-1 flex-col">
-          {!deciding && <SelectedCardsBar explorationId={ex.id} cards={selectedCards} />}
+          {!deciding && (
+            <SelectedCardsBar
+              explorationId={ex.id}
+              cards={selectedCards}
+              title={<SessionHeading as="h1" variant="title" boardId={boardId} explorationId={ex.id} initialName={ex.name ?? null} editable />}
+            />
+          )}
           <AgentChat
             boardId={boardId}
             ex={ex}

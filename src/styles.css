@@ -985,3 +985,47 @@ body:has(> [data-board-setup-flight]) [data-context-input]:focus-within {
   .problem-typing-caret { animation: caret-blink 1s step-end 4; }
 }
 
+
+/* Session brief at the top of the expanded chat (user, 10 Dec): the title, then the cards it works from. */
+.session-title-in {
+  animation: brief-in 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.card-tag {
+  --paper: var(--color-paper-white);
+  --corner: var(--color-paper-white-corner);
+  background: color-mix(in srgb, var(--paper) 55%, var(--color-surface));
+  border-color: color-mix(in srgb, var(--corner) 60%, transparent);
+  transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1), border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.card-tag:hover {
+  background: var(--paper);
+  border-color: var(--corner);
+}
+.card-tag[data-color='yellow'] { --paper: var(--color-paper-yellow); --corner: var(--color-paper-yellow-corner); }
+.card-tag[data-color='pink'] { --paper: var(--color-paper-pink); --corner: var(--color-paper-pink-corner); }
+.card-tag[data-color='blue'] { --paper: var(--color-paper-blue); --corner: var(--color-paper-blue-corner); }
+.card-tag[data-color='green'] { --paper: var(--color-paper-green); --corner: var(--color-paper-green-corner); }
+.card-tag-dot { background: var(--corner); }
+.card-tags > li {
+  animation: brief-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.brief-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 300ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms cubic-bezier(0.4, 0, 1, 1);
+}
+.brief-fold[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 320ms cubic-bezier(0.16, 1, 0.3, 1), opacity 260ms cubic-bezier(0.16, 1, 0.3, 1) 60ms;
+}
+.brief-fold > * { min-height: 0; overflow: hidden; }
+@keyframes brief-in {
+  from { opacity: 0; translate: 0 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-title-in, .card-tags > li { animation: none; }
+  .brief-fold, .brief-fold[data-open] { transition: none; }
+}

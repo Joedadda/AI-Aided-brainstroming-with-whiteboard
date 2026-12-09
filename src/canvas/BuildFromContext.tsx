@@ -3,7 +3,7 @@ import { HugeiconsIcon } from '@hugeicons/react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { board } from '../lib/board.ts';
-import { buildSession, resumeDraft } from '../lib/meeting.ts';
+import { buildSession, openSheet, resumeDraft } from '../lib/meeting.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 
@@ -30,16 +30,19 @@ export function useContextDrafts(boardId: string) {
     return () => { active = false; };
   }, [boardId, tick]);
 
-  const build = async (entry: string, chipId: string, existingSourceId?: string) => {
+  const build = async (entry: string, chips: string | string[], existingSourceId?: string) => {
+    const chipIds = typeof chips === 'string' ? [chips] : chips;
     if (running.current.has(entry)) return;
     running.current.add(entry);
     const setAttempt = (attempt: DraftState) => setAttempts((previous) => ({ ...previous, [entry]: attempt }));
     setAttempt({ status: 'building' });
+    // Focus goes back here when the review closes. The Draft board or Build Board button stays on screen.
+    const trigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
     let sourceId = existingSourceId;
     try {
       if (!sourceId) {
         await board.waitForSync(boardId);
-        sourceId = (await api.researchSource(boardId, [chipId])).sourceId;
+        sourceId = (await api.researchSource(boardId, chipIds)).sourceId;
       }
       if (useStore.getState().boardId !== boardId) return;
       const result = await buildSession(sourceId, `research:${sourceId}`);
@@ -49,13 +52,15 @@ export function useContextDrafts(boardId: string) {
       savedVersion.current += 1;
       setDrafts((saved) => [draft, ...saved.filter((item) => item.draftId !== draft.draftId)]);
       setAttempt({ status: 'ready', draft });
+      // Open the review as soon as the draft is ready (user, 10 Dec), unless another review is already open.
+      if (!useStore.getState().meetingSheet) openSheet(sourceId, `research:${sourceId}`, trigger);
     } catch (error) {
       if (useStore.getState().boardId !== boardId) return;
       setAttempt({
         status: 'error',
         message: error instanceof Error ? error.message : 'Could not draft this board.',
-        retry: () => void build(entry, chipId, sourceId),
-        sourceAvailable: Boolean(sourceId) || useStore.getState().chips.some((chip) => chip.id === chipId),
+        retry: () => void build(entry, chipIds, sourceId),
+        sourceAvailable: Boolean(sourceId) || useStore.getState().chips.some((chip) => chipIds.includes(chip.id)),
       });
     } finally {
       running.current.delete(entry);

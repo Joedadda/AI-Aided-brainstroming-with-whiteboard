@@ -2,7 +2,37 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated Thu 10 Dec 2026 (Renaming context items).
+Last updated Thu 10 Dec 2026 (Draft board from any source).
+
+
+
+## Draft board from any source, Thu 10 Dec
+
+- Asked: Draft board should work from anything (PDFs, reports, images, links, text), not just meetings, because Orbit is now also a "see it first, then brainstorm" tool. Draft board was disabled whenever a file was queued. Also remove the Context tip.
+- Draft board is now enabled when there is text, queued files, or both. It saves everything in the box to shared context (as Send does), then drafts one board from all of it and opens the review. Up to four files plus the text, within the server's limit of six sources. Sources that fail stay in the box with an error. The board is drafted from the ones that saved. Meeting-like text still asks "Is this from a meeting?". Yes there still goes through the meeting builder, separately from the files.
+- Removed the one-time tip under the box ("Add it as context, or use it to draft the board.") and its code. The help line for queued files now reads "Send adds these files to shared context. Draft board also drafts a board from them."
+- Changed `src/canvas/ContextComposer.tsx` (saves return chip ids, one `onDraft(chipIds)` after the loop, tip removed, `active` prop dropped), `src/canvas/BuildFromContext.tsx` (`build` takes one or more chip ids), `src/canvas/Dock.tsx`. Tests: the tip test is now a check that no tip shows, the image-paste test expects Draft board enabled, and the new `research-context.spec.ts` test drafts one board from a queued PDF and image.
+- Checked: TypeScript; full browser suite 76 of 80, and the four failures (board cursor, private chat cards, shift-select, fix-list 1.2) passed on a one-worker rerun. With the real AI (app-alt), a queued PDF report plus Draft board opened a review with 8 notes in 3 sections in 3.6 seconds. Not checked: unit tests, a PDF and a meeting file sent together, a second user's view. Not committed.
+
+## Draft board opens its review, Thu 10 Dec
+
+- Asked: Draft board in Context "does nothing, it just disappears", and the review never comes up even when no popup is in the way.
+- Found two causes. (1) With meeting-like text, the "Do you want to build a board?" popup sat on top of the Draft board button, and any press outside the popup closed it on pointer-down, so the press could miss. (2) With the real AI the draft was actually made in a few seconds, but the box just cleared and a small "Review draft" row appeared. The review never opened by itself, so it looked like nothing happened.
+- Fixes: the meeting question now sits in the page flow under the box instead of over Draft board, and pressing Draft board while it is open goes straight to "Is this from a meeting?". When a draft started from Draft board or Build Board is ready, the Board draft review opens by itself (unless another review is already open). Closing it returns focus to the button pressed and leaves the Review draft row.
+- Changed `src/canvas/ContextComposer.tsx` (question placement, `data-keeps-question` on Draft board), `src/canvas/BuildFromContext.tsx` (auto-open via `openSheet`), `e2e/context-composer.spec.ts` (new test: Draft board while the meeting question is open), `e2e/research-context.spec.ts` (four tests now expect the review to open by itself).
+- Checked: TypeScript; the full browser suite on port 5395, 75 of 79 passed and the four failures (home bin, board cursor, private chat cards, shift-select) all passed on a one-worker rerun. In the browser pane with the real AI (app-alt, port 5183), plain text plus Draft board opened the review in under 10 seconds. Not checked: the meeting path (Yes) with the real AI, unit tests. Not committed. Another process was clearing `test-results/` during runs, so test output went to the scratchpad.
+
+## Session brief in the private chat, Thu 10 Dec
+
+- Asked: the "You've selected 2 cards" strip in the expanded Agent view was too small to trust. Wanted a title section (auto-named), up to three cards as tags, then "View more". Used the design-with-taste skill.
+- The strip is now a brief (`src/canvas/SelectedCardsBar.tsx`). In the expanded chat it leads with the session title at 22px (`SessionHeading` gained `variant="title"`, still click to rename). Before the first reply it reads "Untitled session" in grey with "The AI names it after its first reply. Click the title to name it yourself." The name fades in when it arrives.
+- Under it: "Working from N cards", then up to three cards as 14px tags in their board colours on one row, then "N more" (accessible name "View all N cards"). Any tag or "N more" opens the existing Selected cards overlay. "Summary" (top right of the brief) folds open the AI summary with a height animation; it is still only asked for the first time it opens.
+- The expanded header now shows "Private session" instead of the name, since the title moved into the brief. Decision chats have no brief, so they keep the name in the header.
+- The sidebar uses the same brief without the title: one tag plus "N more", 13px, so it stays one row in 300px.
+- CSS in `src/styles.css` (`.card-tag`, `.card-tags`, `.brief-fold`, `.session-title-in`, `brief-in`), all off under reduced motion.
+- Tests: `e2e/private-chat-context.spec.ts` updated for the new copy and controls, plus checks that the three tags sit on one row at 14px and that "2 more" shows for five cards.
+- Checked: typecheck, 144 unit tests, full browser suite 66 of 79 at default workers; the 13 failures all passed on a one-worker rerun (same load flakiness as before). Screenshots checked by eye for new, named, summary open, overlay and sidebar. Not checked: very long single-word card text in tags, dark mode, a second user's view. Not committed.
+- Note: something cleared `test-results/` mid-run (probably another session's test run), so scratch screenshots went to the scratchpad instead.
 
 ## Renaming context items, Thu 10 Dec
 
@@ -2540,6 +2570,9 @@ TypeScript, the production bundle, and the diff check passed. Browser interactio
 
 ## Next steps
 
+- Draft board (10 Dec): opens its review by itself, works from files as well as text, and the Context tip is gone. User to try it in their own browser with a real PDF. Not committed.
+
+- Session brief (10 Dec): user to review the new title and card tags in the expanded chat. Not committed. Check long one-word card text in a tag.
 - Context (10 Dec): the meeting popup and renaming changes are not committed.
 - Context (7 Dec): PDF and screenshot intake and single- and multi-source drafts are implemented. A follow-up user test can check how well the draft represents conflicting sources.
 - Browser suite (7 Dec): investigate the missing section position in the section-drag test. The previously failing private-report selector passed in the sidebar overlay run.

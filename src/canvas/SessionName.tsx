@@ -17,8 +17,10 @@ import { cx } from '../ui/cx.ts';
   one. The name is the control: click, Enter or Space edits it in place; Enter or leaving saves,
   Escape cancels. Both headings read the same store, so they always agree. The look is the owner's.
 */
-export function SessionHeading({ as: Tag = 'h2', boardId, explorationId, initialName, editable }: {
+export function SessionHeading({ as: Tag = 'h2', boardId, explorationId, initialName, editable, variant = 'bar' }: {
   as?: 'h1' | 'h2';
+  /** 'title' is the large session title at the top of the expanded chat (user, 10 Dec). */
+  variant?: 'bar' | 'title';
   boardId: string;
   explorationId: string | null;
   /** The name the loaded session came with, used until the store has one. */
@@ -30,7 +32,8 @@ export function SessionHeading({ as: Tag = 'h2', boardId, explorationId, initial
     if (explorationId && stored === undefined && initialName !== undefined) setSessionName(explorationId, initialName);
   }, [explorationId, stored, initialName]);
   const name = (stored === undefined ? initialName : stored) || null;
-  const label = name ?? 'Agent';
+  const big = variant === 'title';
+  const label = name ?? (big ? 'Untitled session' : 'Agent');
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
@@ -72,10 +75,10 @@ export function SessionHeading({ as: Tag = 'h2', boardId, explorationId, initial
 
   // As the sidebar panel title (h2) it is one step up the scale, like the other panel titles (user, 7 Dec).
   // The private session page header (h1) keeps 14px.
-  const size = Tag === 'h2' ? 'text-[15px]' : 'text-[14px]';
-  return (
+  const size = big ? 'text-[22px] leading-[1.25] tracking-[-0.01em]' : Tag === 'h2' ? 'text-[15px]' : 'text-[14px]';
+  const heading = (
     <Tag className={cx('flex min-w-0 items-center gap-2 font-semibold', size)}>
-      {Tag === 'h1' && <HugeiconsIcon icon={AiChat02Icon} aria-hidden size={16} className="shrink-0" />}
+      {Tag === 'h1' && !big && <HugeiconsIcon icon={AiChat02Icon} aria-hidden size={16} className="shrink-0" />}
       {editing ? (
         <input
           ref={field}
@@ -96,7 +99,7 @@ export function SessionHeading({ as: Tag = 'h2', boardId, explorationId, initial
               requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
             }
           }}
-          className={cx('session-name-field h-7 min-w-0 flex-1 rounded-sm border border-line-strong bg-surface px-1.5 font-semibold', size)}
+          className={cx('session-name-field min-w-0', big ? 'h-9 px-2 -mx-2' : 'h-7 px-1.5', ' flex-1 rounded-sm border border-line-strong bg-surface font-semibold', size)}
         />
       ) : explorationId && editable ? (
         <button
@@ -106,15 +109,23 @@ export function SessionHeading({ as: Tag = 'h2', boardId, explorationId, initial
           aria-label={`Rename session: ${label}`}
           title={label}
           data-testid="session-name"
-          className={cx('session-name min-w-0 truncate rounded-sm px-1 py-0.5 -mx-1 text-start hover:bg-surface-2')}
+          className={cx('session-name min-w-0 truncate rounded-sm text-start hover:bg-surface-2', big ? 'px-2 py-0.5 -mx-2' : 'px-1 py-0.5 -mx-1', big && !name && 'text-ink-3')}
         >
-          {label}
+          {/* Keyed so a name that arrives after the first reply fades in rather than snapping. */}
+          <span key={label} className={big ? 'session-title-in' : undefined}>{label}</span>
         </button>
       ) : (
         <span className="min-w-0 truncate" title={label} data-testid="session-name">{label}</span>
       )}
       {error && <span role="alert" className="shrink-0 text-[12px] font-normal text-danger">{error}</span>}
     </Tag>
+  );
+  if (!big) return heading;
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      {heading}
+      {!name && !editing && <p className="text-[13px] text-ink-3">The AI names it after its first reply. Click the title to name it yourself.</p>}
+    </div>
   );
 }
 

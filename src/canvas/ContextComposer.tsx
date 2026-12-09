@@ -1,4 +1,4 @@
-import { Add01Icon, ArrowDown01Icon, ArrowUp02Icon, Cancel01Icon, Tick02Icon } from '@hugeicons/core-free-icons';
+import { Add01Icon, ArrowDown01Icon, ArrowUp02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { Menu } from '@base-ui/react/menu';
 import { AnimatePresence } from 'motion/react';
@@ -9,7 +9,6 @@ import { board } from '../lib/board.ts';
 import { prepareImage } from '../lib/context-image.ts';
 import { readChipPeople } from '../lib/key-people.ts';
 import { buildSession } from '../lib/meeting.ts';
-import { useProfile } from '../lib/profile.ts';
 import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
@@ -59,11 +58,10 @@ export function attachmentError(kind: AttachmentKind, file: File) {
   return '';
 }
 
-export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onFileDrop }: {
+export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop }: {
   boardId: string;
-  active: boolean;
   onAdd: () => void;
-  onDraft: (chipId: string) => void;
+  onDraft: (chipIds: string[]) => void;
   drafting: boolean;
   onFileDrop?: () => void;
 }) {
@@ -80,7 +78,6 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const nextAttachmentId = useRef(0);
   const submitting = useRef(false);
-  const profileId = useProfile((s) => s.profile?.userId);
   const draftRequested = useStore((s) => s.boardDraftRequested);
 
   useEffect(() => {
@@ -111,10 +108,13 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
   };
 
   // Clicking anywhere else closes the question. Capture phase, because the canvas stops some events.
+  // Draft board is left out: closing on its pointerdown moved the button before the click landed.
   useEffect(() => {
     if (!asking) return;
     const away = (event: PointerEvent) => {
-      if (!questionRef.current?.contains(event.target as Node)) closeQuestion();
+      const target = event.target as Element;
+      if (questionRef.current?.contains(target) || target.closest?.('[data-keeps-question]')) return;
+      closeQuestion();
     };
     document.addEventListener('pointerdown', away, true);
     return () => document.removeEventListener('pointerdown', away, true);
@@ -190,7 +190,8 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
     return id;
   };
 
-  const saveText = async (source: TextSource, action: ContextAction) => {
+  // Returns the saved chip's id, for Draft board. A meeting builds its own draft, so it returns nothing.
+  const saveText = async (source: TextSource, action: ContextAction): Promise<string | undefined> => {
     const { kind, value, meetingName, attachment } = source;
     if (kind === 'meeting') {
       const chipId = attachment ? null : addChip('meeting', meetingName);
@@ -218,7 +219,7 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
         const message = r.message ?? 'Could not read this source.';
         if (!chipId || action === 'draft') throw new Error(message);
         board.updateChip(chipId, { status: 'error', message });
-        return;
+        return undefined;
       }
       const sourceTextLength = type === 'text' && sent.length < value.length
         ? source.sourceTextLength ?? value.length
@@ -230,20 +231,19 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
         ...(fullText ? { fullText } : {}),
         ...(sourceTextLength ? { sourceTextLength } : {}),
       });
-      if (action === 'draft') onDraft(id);
+      return id;
     } catch (err) {
       if (chipId && isCurrentBoard()) board.dropChip(chipId);
       throw err;
     }
   };
 
-  const saveSource = async (source: Source, action: ContextAction) => {
+  const saveSource = async (source: Source, action: ContextAction): Promise<string | undefined> => {
     if ('value' in source) return saveText(source, action);
     const { file } = source.attachment;
     if (source.kind === 'pdf') {
       const { text } = await api.pdfText(boardId, file.slice(0, file.size, 'application/pdf'));
-      if (isCurrentBoard()) await saveText({ kind: 'text', value: text, meetingName: '', attachment: source.attachment }, action);
-      return;
+      return isCurrentBoard() ? saveText({ kind: 'text', value: text, meetingName: '', attachment: source.attachment }, action) : undefined;
     }
     const prepared = await prepareImage(file);
     if (!isCurrentBoard()) return;
@@ -252,7 +252,9 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
       void api.deleteImage(result.imageId).catch(() => {});
       return;
     }
-    board.updateChip(addChip('image', file.name), { ...result, status: 'ready' });
+    const id = addChip('image', file.name);
+    board.updateChip(id, { ...result, status: 'ready' });
+    return id;
   };
 
   const runSubmission = async (getSubmission: () => Promise<Submission>) => {
@@ -270,11 +272,13 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
         requestAnimationFrame(() => yesRef.current?.focus({ preventScroll: true }));
         return;
       }
+      const saved: string[] = [];
       for (const source of submission.sources) {
         if (!isCurrentBoard()) return;
         const attachment = source.attachment;
         try {
-          await saveSource(source, submission.action);
+          const id = await saveSource(source, submission.action);
+          if (id) saved.push(id);
           if (!isCurrentBoard()) return;
           if (attachment) setAttachments((current) => current.filter(({ id }) => id !== attachment.id));
           else resetText();
@@ -283,6 +287,8 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
           errors.push(attachment ? `${attachment.file.name}: ${message}` : message);
         }
       }
+      // One draft from everything sent together. Sources that failed stay in the box to send again.
+      if (submission.action === 'draft' && saved.length && isCurrentBoard()) onDraft(saved);
     } catch (err) {
       errors.push(err instanceof Error ? err.message : 'Could not read this attachment. Try again.');
     } finally {
@@ -313,13 +319,13 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
   const submit = (e: FormEvent, action: ContextAction = 'add') => {
     e.preventDefault();
     if (submitting.current || pending || (!value && !hasAttachments)) return;
-    if (action === 'draft' && (!value || hasAttachments || drafting)) return;
+    if (action === 'draft' && drafting) return;
     void runSubmission(() => prepare(action));
   };
 
   const tooLongForText = kind === 'text' && value.length > TEXT_MAX;
   const help = hasAttachments
-    ? 'Send to add these files to shared context. You can build from them once added.'
+    ? 'Send adds these files to shared context. Draft board also drafts a board from them.'
     : !value
       ? ''
       : kind === 'meeting'
@@ -436,7 +442,7 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
                 document.getElementById('add-context')?.focus();
               }
             }}
-            className="menu-pop absolute top-full right-0 z-30 mt-1.5 flex w-[min(100%,260px)] flex-col gap-2 rounded-[11px] border border-line bg-surface p-3 shadow-raised"
+            className="menu-pop mt-1.5 flex flex-col gap-2 rounded-[11px] border border-line bg-surface p-3 shadow-raised"
           >
             <p id="meeting-question" className="text-[13px] font-semibold text-ink">
               {pending?.action === 'draft' ? 'Is this from a meeting?' : 'Do you want to build a board?'}
@@ -462,9 +468,6 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
           </div>
         )}
       </div>
-      {active && profileId && !asking && !busy && (
-        <ContextSendHint key={profileId} profileId={profileId} onDismiss={() => inputRef.current?.focus({ preventScroll: true })} />
-      )}
       {(busy || help) && (
         <p id="context-help" role="status" className="text-[12px] leading-relaxed text-ink-3">
           {busy ? 'Adding context…' : help}
@@ -475,56 +478,12 @@ export function ContextComposer({ boardId, active, onAdd, onDraft, drafting, onF
           {error}
         </p>
       )}
-      <Button type="button" variant="primary" className="w-full" disabled={!value || hasAttachments || busy || drafting || Boolean(pending)}
+      <Button type="button" variant="primary" className="w-full" data-keeps-question disabled={(!value && !hasAttachments) || busy || drafting || Boolean(pending)}
         onClick={(event) => submit(event, 'draft')}
       >
         Draft board
       </Button>
     </form>
-  );
-}
-
-const seenContextHints = new Set<string>();
-
-function ContextSendHint({ profileId, onDismiss }: { profileId: string; onDismiss: () => void }) {
-  const storageKey = `orbit:context-send-hint:${profileId}`;
-  const [visible, setVisible] = useState(() => {
-    if (seenContextHints.has(profileId)) return false;
-    try {
-      return localStorage.getItem(storageKey) !== '1';
-    } catch {
-      return true;
-    }
-  });
-
-  useEffect(() => {
-    if (!visible) return;
-    seenContextHints.add(profileId);
-    try {
-      localStorage.setItem(storageKey, '1');
-    } catch {
-      // Keep the hint one-time for this page if local storage is unavailable.
-    }
-  }, [profileId, storageKey, visible]);
-
-  if (!visible) return null;
-
-  return (
-    <div role="note" aria-label="Context tip" className="relative mt-0.5 flex w-full max-w-64 items-start gap-1 self-end rounded-md border border-accent/30 bg-accent-soft ps-3 pe-1 text-ink motion-safe:transition-opacity motion-safe:duration-150 motion-safe:starting:opacity-0">
-      <span aria-hidden className="pointer-events-none absolute -top-[5px] end-[17px] size-2 rotate-45 border-s border-t border-accent/30 bg-accent-soft" />
-      <p className="flex-1 py-2 text-[12px] leading-snug">Add it as context, or use it to draft the board.</p>
-      <button
-        type="button"
-        aria-label="Dismiss context tip"
-        onClick={() => {
-          setVisible(false);
-          onDismiss();
-        }}
-        className="pressable key-quiet mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[6px] text-ink-2 hover:bg-accent/10 hover:text-ink"
-      >
-        <HugeiconsIcon icon={Cancel01Icon} aria-hidden size={14} strokeWidth={1.75} />
-      </button>
-    </div>
   );
 }
 
