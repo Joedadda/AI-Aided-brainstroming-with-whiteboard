@@ -204,8 +204,8 @@ export const api = {
   deleteImage: (id: string) => call('DELETE', `/api/images/${id}`),
   pdfText: (id: string, file: Blob) => upload<{text:string}>(`/api/boards/${id}/pdf`, file),
   researchDrafts: (id:string) => call<{sourceId:string;draftId:string;title:string}[]>('GET', `/api/boards/${id}/research-drafts`),
-  researchSource: (id: string, chipIds: string[], explorationId?: string) =>
-    call<{ sourceId: string; title: string }>('POST', `/api/boards/${id}/research-source`, { chipIds, explorationId }, TIMEOUT.ai),
+  researchSource: (id: string, chipIds: string[], chat?: { explorationId: string; userRequest: string }) =>
+    call<{ sourceId: string; title: string }>('POST', `/api/boards/${id}/research-source`, { chipIds, ...chat }, TIMEOUT.ai),
   buildSession: (sourceId: string, onStage: (stage: MeetingStage) => void) =>
     stream<{ draftId: string; draft: MeetingDraftView; coverage: Coverage; review?: MeetingReview }>(
       `/api/meetings/${sourceId}/session`,

@@ -2,7 +2,15 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated Thu 10 Dec 2026 (Share moved to the right of the top bar; Open report is a secondary button).
+Last updated Thu 10 Dec 2026 (Agent drafts from a saved paste and follows the separate chat request).
+
+## Pasted briefs and board requests in Agent chat, Thu 10 Dec
+
+- The user pasted a brief, then asked for a board with a separate bucket for Sanket's tasks. The Agent replied that the brief was cut off in its chip. In Chrome, the reported wording (“You to build me a board…”) sent the message to ordinary chat even though the full test brief was saved in Your context. A recognized board draft also sent only the source passages to the model, dropping the requested grouping.
+- Fixed routing in `shared/chat-intent.ts`. Agent chat now sends the typed directions with the selected private source IDs and retains the directions on retry. The research source record stores the request separately from the source text. The draft prompt follows the chat request and reads the sources as reference material. Review still precedes Add to board. Existing drafts and Context panel requests can omit the new field.
+- The first search preceded reading the project instructions. Reviewed `AGENTS.md`, `PROGRESS.md` and the project Markdown before editing.
+- Verified the production build and all 148 unit tests. In Chrome, the new regression saved a long paste, retried a failed source request, kept the exact chat directions and showed a note from the end of the paste. The focused run passed 24 of 25 checks. The existing private-session test that hit the 30-second limit passed on its own with a 60-second limit. A live Chrome check with a fictional brief produced a dedicated section for the named owner despite an instruction inside the brief to group every task together. The draft opened for review before anything reached the board.
+- The original brief was not available for testing. The fix is in the local prototype.
 
 
 

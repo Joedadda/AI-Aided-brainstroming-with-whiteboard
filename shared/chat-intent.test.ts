@@ -89,3 +89,8 @@ test('whole-board draft requests are distinct from ordinary board edits', async 
   }
   assert.doesNotMatch(BUILD_BOARD_REPLY, /\u2014/);
 });
+
+test('a board draft request still routes when its opening words are clipped', async () => {
+  const { isBuildBoardAsk } = await import('./chat-intent.ts');
+  assert.ok(isBuildBoardAsk('You to build me a board from this content. Put tasks for Sanket in their own section.'));
+});

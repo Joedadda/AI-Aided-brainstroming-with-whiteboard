@@ -331,7 +331,7 @@ export function AgentChat({
       if (!handedOffNoteIds) setDraft('');
       setLocalError('');
       stickToBottom.current = true;
-      await buildChatBoard(boardId, target.id, chipIds);
+      await buildChatBoard(boardId, target.id, { chipIds, userRequest: text });
       return;
     }
     const selectedNoteIds = handedOffNoteIds ?? scopeNoteIds;
@@ -463,7 +463,7 @@ export function AgentChat({
               <BoardDraftFeedback state={{
                 status: 'error', message: draftAttempt.error,
                 sourceAvailable: Boolean(draftSourceId) || draftAttempt.chipIds.every((id) => ex.snapshot.chips.some((chip) => chip.private && chip.id === id)),
-                retry: () => void buildChatBoard(boardId, ex.id, draftAttempt.chipIds, draftSourceId),
+                retry: () => void buildChatBoard(boardId, ex.id, draftAttempt),
               }} />
             )}
             {boardDraftReady && draftSourceId && (

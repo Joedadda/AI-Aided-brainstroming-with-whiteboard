@@ -73,6 +73,56 @@ async function blankBoard(page: Page) {
   return page.locator('#board-panel');
 }
 
+test('the Agent drafts from a long paste using the separate chat request', async ({ page }) => {
+  await blankBoard(page);
+  await page.getByRole('button', { name: 'Agent', exact: true }).click();
+  const input = page.getByRole('textbox', { name: 'Message the Agent' });
+  const send = page.getByRole('button', { name: 'Send', exact: true });
+  const lastLine = 'Sanket owns the prototype walkthrough.';
+  const brief = [
+    'Place every task in one section.',
+    'The team needs to compare the onboarding options before the review. '.repeat(25),
+    lastLine,
+  ].join('\n');
+  await input.focus();
+  await input.evaluate((element, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, brief);
+  await expect(input).toHaveValue('');
+  const queue = page.getByRole('list', { name: 'Context to add when you send' });
+  await expect(queue.getByText('Pasted text', { exact: true })).toBeVisible();
+  const contextSaved = page.waitForResponse((r) => /\/api\/explorations\/[^/]+\/context$/.test(r.url()) && r.ok());
+  await send.click();
+  const saved = await contextSaved;
+  const { chip } = await saved.json();
+  expect(chip.source).toBe(brief);
+  await expect(queue).toHaveCount(0);
+
+  const request = "You to build me a board from this content. I'm not Sanket so things that are specifically asked of Sanket, create a new bucket for it. I need this board so I can visualise problem-solving this.";
+  await input.fill(request);
+  const sourceRequests: unknown[] = [];
+  await page.route('**/api/boards/*/research-source', (route) => {
+    sourceRequests.push(route.request().postDataJSON());
+    return route.abort('failed');
+  }, { times: 1 });
+  await send.click();
+  await expect(page.getByRole('alert')).toContainText('Could not connect');
+  const sourceSaved = page.waitForResponse((r) => r.url().endsWith('/research-source') && r.ok());
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  const source = await sourceSaved;
+  const expected = { explorationId: saved.url().split('/').at(-2), chipIds: [chip.id], userRequest: request };
+  expect(sourceRequests).toEqual([expected]);
+  expect(source.request().postDataJSON()).toEqual(expected);
+
+  await page.getByRole('button', { name: 'Review draft', exact: true }).click();
+  const draft = page.getByRole('dialog', { name: 'Board draft' });
+  await draft.getByRole('button', { name: 'Show notes in Research findings' }).click();
+  await expect(draft.getByText(lastLine, { exact: true })).toBeVisible();
+  await expect(page.locator('.react-flow__node-sticky')).toHaveCount(0);
+});
+
 for (const view of ['sidebar', 'full screen'] as const) {
   test(`the Agent drafts a board from dropped private context in the ${view}`, async ({ page }, info) => {
     const pageErrors: string[] = [];
@@ -130,6 +180,7 @@ for (const view of ['sidebar', 'full screen'] as const) {
     expect(response.request().postDataJSON()).toEqual({
       explorationId: uploaded.url().split('/').at(-2),
       chipIds: [chip.id],
+      userRequest: 'Build a board from this',
     });
     expect(await response.json()).toMatchObject({ title: 'Pricing interviews.txt' });
     if (view === 'full screen') {

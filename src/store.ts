@@ -10,6 +10,7 @@ export type MeetingBuild =
 
 export type ChatBoardDraft = {
   chipIds: string[];
+  userRequest: string;
   sourceId?: string;
   pending: boolean;
   error?: string;

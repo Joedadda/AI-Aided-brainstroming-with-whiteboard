@@ -120,7 +120,7 @@ CREATE INDEX IF NOT EXISTS idx_suggestions_board_user ON suggestions(board_id, u
 CREATE INDEX IF NOT EXISTS idx_ai_calls_user_board ON ai_calls(user_id, board_id, created_at);
 `);
 
-for (const [table, column] of [['meeting_drafts', 'review_json'], ['meeting_sources', 'coverage_json']]) {
+for (const [table, column] of [['meeting_drafts', 'review_json'], ['meeting_sources', 'coverage_json'], ['meeting_sources', 'user_request']]) {
   if (!db.prepare(`PRAGMA table_info(${table})`).all().some((col) => col.name === column)) {
     db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT NULL`);
   }

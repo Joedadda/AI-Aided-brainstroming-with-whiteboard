@@ -63,25 +63,29 @@ export async function buildSession(sourceId: string, chipId: string) {
 }
 
 /** Keep the request with its chat so switching between sidebar and full screen preserves it. */
-export async function buildChatBoard(boardId: string, explorationId: string, chipIds: string[], existingSourceId?: string) {
+export async function buildChatBoard(
+  boardId: string,
+  explorationId: string,
+  { chipIds, userRequest, sourceId: existingSourceId }: Pick<ChatBoardDraft, 'chipIds' | 'userRequest' | 'sourceId'>,
+) {
   const state = useStore.getState();
   if (state.boardId !== boardId || state.chatBoardDrafts[explorationId]?.pending) return;
   const setAttempt = (attempt: ChatBoardDraft) => useStore.setState((s) => ({
     chatBoardDrafts: { ...s.chatBoardDrafts, [explorationId]: attempt },
   }));
-  const attempt = { chipIds, pending: true };
+  const attempt = { chipIds, userRequest, pending: true };
   setAttempt(attempt);
   const current = () => useStore.getState().chatBoardDrafts[explorationId] === attempt;
   let sourceId = existingSourceId;
   try {
-    sourceId ??= (await api.researchSource(boardId, chipIds, explorationId)).sourceId;
+    sourceId ??= (await api.researchSource(boardId, chipIds, { explorationId, userRequest })).sourceId;
     if (!current()) return;
     const result = await buildSession(sourceId, `research:${sourceId}`);
     if (result?.status !== 'ready') throw new Error(result?.error ?? 'Could not draft this board. Try again.');
-    if (current()) setAttempt({ chipIds, sourceId, pending: false });
+    if (current()) setAttempt({ ...attempt, sourceId, pending: false });
   } catch (err) {
     if (current()) setAttempt({
-      chipIds, sourceId, pending: false,
+      ...attempt, sourceId, pending: false,
       error: err instanceof Error ? err.message : 'Could not draft this board. Try again.',
     });
   }

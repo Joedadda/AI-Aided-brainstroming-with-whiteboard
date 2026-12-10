@@ -65,7 +65,7 @@ export function isIdeasAsk(text: string) {
 /** Whole-board requests open the board draft flow. Section edits stay with the planner. */
 export function isBuildBoardAsk(text: string) {
   const board = String.raw`(?:(?:a|the|this|my|our|new|whole|entire)\s+)*(?:board|whiteboard|canvas)\b`;
-  const ask = new RegExp(String.raw`${LEAD}(?:(?:create|make|build|draft|set\s+up|generate|start|fill|populate)\s+(?:(?:me|us)\s+)?|turn\s+[^.!?\n]+?\s+into\s+)${board}`, 'i');
+  const ask = new RegExp(String.raw`${LEAD}(?:you\s+to\s+)?(?:(?:create|make|build|draft|set\s+up|generate|start|fill|populate)\s+(?:(?:me|us)\s+)?|turn\s+[^.!?\n]+?\s+into\s+)${board}`, 'i');
   return ask.test(text) || sentences(text).some((sentence) => ask.test(sentence));
 }
 
