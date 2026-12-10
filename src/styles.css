@@ -1044,3 +1044,7 @@ body:has(> [data-board-setup-flight]) [data-context-input]:focus-within {
 }
 .brief-in-late { animation: brief-in 320ms cubic-bezier(0.16, 1, 0.3, 1) 160ms both; }
 @media (prefers-reduced-motion: reduce) { .brief-in-late { animation: none; } }
+
+/* Sharing (10 Dec): the version beside the share chat settles in when the AI changes it. */
+.share-swap { animation: brief-in 320ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .share-swap { animation: none; } }

@@ -2,6 +2,7 @@ import type { ReportBody, Snapshot } from '../shared/types.ts';
 import { cardsForTurn } from '../shared/session-cards.ts';
 import type { BoardContext } from './prompts.ts';
 import type { DraftChatAnswer, DraftItems } from '../shared/draft-chat.ts';
+import type { ShareBody, ShareChatAnswer } from '../shared/share-schema.ts';
 
 // Canned replies for offline demos (no SARVAM_API_KEY, or MOCK_AI=1).
 // The app shows an "Offline demo" badge whenever these are in use, so they are never
@@ -394,4 +395,39 @@ export function draftChatMock(items: DraftItems, message: string): DraftChatAnsw
   if (cut) return { reply: 'Which part should go? Name a section or describe the notes, and I will untick them.', changes: [], board: '' };
   const titles = groups.map(({ g }) => g.title).filter(Boolean);
   return { reply: `This draft has ${titles.length} ${titles.length === 1 ? 'section' : 'sections'}: ${titles.join(', ')}. Tell me what you do not need and I will untick it.`, changes: [], board: '' };
+}
+
+/**
+  Share chat offline stand-in (10 Dec). "remove/drop/cut/leave out ... <section words>" drops the section
+  whose heading shares a word with the message; "shorter" keeps the first sentence of the summary and the
+  first two points of each section; "put back ..." restores a section from the original; anything else
+  answers without changing the version.
+*/
+export function shareChatMock(version: ShareBody, original: ShareBody, message: string): ShareChatAnswer {
+  const t = message.toLowerCase();
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3);
+  const said = new Set(words(message));
+  const named = (b: ShareBody) => b.sections.find((s) => words(s.heading).some((w) => said.has(w) || said.has(`${w}s`) || said.has(w.replace(/s$/, ''))));
+  if (/\b(put back|bring back|restore|add back)\b/.test(t)) {
+    const s = named(original);
+    if (s && !version.sections.some((x) => x.heading === s.heading)) {
+      return { reply: `Put "${s.heading}" back as it was in the original.`, body: { ...version, sections: [...version.sections, s] } };
+    }
+  }
+  if (/\b(remove|drop|cut|delete|leave out|take out|hide)\b/.test(t)) {
+    const s = named(version);
+    if (s) return { reply: `Left out "${s.heading}". The rest is unchanged.`, body: { ...version, sections: version.sections.filter((x) => x !== s) } };
+    return { reply: 'Which part should I leave out? Name a section, for example "Evidence" or "Objections".', body: null };
+  }
+  if (/\b(short|shorter|shorten|brief|trim)\b/.test(t)) {
+    const first = /^.*?[.!?](\s|$)/.exec(version.summary)?.[0].trim() ?? version.summary;
+    return {
+      reply: 'Made it shorter: the summary keeps its first sentence and each section keeps its first two points.',
+      body: { ...version, summary: first, sections: version.sections.map((s) => ({ ...s, items: s.items.slice(0, 2) })) },
+    };
+  }
+  return {
+    reply: `This version has ${version.sections.length} ${version.sections.length === 1 ? 'section' : 'sections'}: ${version.sections.map((s) => s.heading).join(', ') || 'none'}. Tell me what to leave out or reword.`,
+    body: null,
+  };
 }

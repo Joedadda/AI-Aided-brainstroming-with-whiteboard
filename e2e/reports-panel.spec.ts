@@ -53,6 +53,23 @@ test('a note placed next to Reports leaves Reports and Decisions where they are'
   expect(await boxOf(page, 'reports')).toMatchObject({ x: reports.x, y: reports.y });
 });
 
+test('Open report on a board report card is the white secondary button and opens the report', async ({ page }) => {
+  await openExample(page);
+  const card = page.locator('.react-flow__node[data-id="reports"]');
+  const open = card.getByRole('button', { name: /^Open report / }).first();
+  await open.scrollIntoViewIfNeeded();
+  // Secondary: white, with a border (user, 10 Dec), not an underlined text link.
+  const look = await open.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { bg: s.backgroundColor, border: s.borderTopWidth, height: el.getBoundingClientRect().height };
+  });
+  expect(look.bg).toBe('rgb(255, 255, 255)');
+  expect(look.border).toBe('1px');
+  await card.screenshot({ path: test.info().outputPath('reports-card.png') });
+  await open.click();
+  await expect(page).toHaveURL(/\/report\//);
+});
+
 test('the sidebar tab shows Reports and Decisions and finds them on the board', async ({ page }) => {
   await openExample(page);
   const rail = page.getByRole('navigation', { name: 'Sidebar panels' });

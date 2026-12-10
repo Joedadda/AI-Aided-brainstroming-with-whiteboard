@@ -2,11 +2,50 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated Thu 10 Dec 2026 (Brief layout: Summary beside the tags).
+Last updated Thu 10 Dec 2026 (Share moved to the right of the top bar; Open report is a secondary button).
+
+
+
+## Share on the right, Open report as a button, Thu 10 Dec
+
+- **Asked (two messages):** move the Share button to the right side of the top bar (screenshot of the report page bar). Then make "Open report" a secondary button, "the one with the white tactile feel" (screenshot of the underlined text link).
+- **Changed:** `src/screens/ReportView.tsx` and `src/screens/DecisionCard.tsx`: Share is wrapped in `ml-auto`, at the right end of the top bar on the report page and the decision page. Lock as decision and the back arrow stay on the left. The "Locked: ..." status line now sits before Share. `src/canvas/nodes.tsx`: Open report on the board's report cards is now `<Button size="sm">` (secondary: white, bordered, `key` press), not an underlined text link. It is the only Open report text link. The sidebar rows open a report from their title and were not changed.
+- **Tests:** `e2e/share.spec.ts` checks that Share ends within 48px of the right edge and Lock stays in the left quarter. New test in `e2e/reports-panel.spec.ts` checks that Open report is white with a 1px border and opens the report.
+- **Checked:** typecheck. `share.spec.ts` 4 of 4. `reports-panel`, `fix-list` and `private-report` specs 13 of 13 on one worker. Looked at screenshots of the report bar and the board's Reports card (scratchpad only). Not checked: the decision page bar by eye (same change), and the full suite.
+- **Not committed** (the user said not yet).
 
 
 
 
+
+## Share for reports and decisions, Thu 10 Dec
+
+- **Asked:** a Share button (share icon). Clicking it opens a chat with a fresh context that knows the whole report, so the person can tell it to remove something or reword it. A way to see every earlier shared version inside the report or decision. Use the relevant skills (used design-with-taste and overlays).
+- **How it reads now (my reading of the request, not confirmed with the user):** "share" means a link to one version that shows only that version, not the board. Anyone with the link can read it, with no profile. This answers the earlier question below.
+- **Flow:** the report page and the decision page have **Share** (Share08 icon) in their top bar. It opens a full-screen sheet, "Share this report" or "Share this decision". On the left is the version that will be shared. On the right is "Ask the AI", a fresh chat each time the sheet opens, with three starter prompts. A change lands in the version at once, with a line ("Removed “Evidence”.") and an Undo button. The footer has Cancel and Share. After sharing, the footer shows "Version N shared. Anyone with the link can read it.", the link and Copy link. Closing with changes that have not been shared asks first (`confirm`, as DraftSheet does).
+- **Shared versions:** a "Shared versions N" section under the report and the decision lists every version, newest first. Each row shows who shared it and when, with Copy link and Open (new tab). It folds open to show that version, with "Edit from this version". Share starts from the last shared version, with "Start from the report instead". Everyone on the board sees the list. The chat is not kept.
+- **Shared page:** `/s/<id>` shows only Orbit's name, "Shared report" or "Shared decision", the version, and "Version N, shared by X on date". It does not need a profile. A wrong link reads "This shared page was not found".
+- **Data:** a new `shares` table in SQLite (`server/db.ts`). It is not in Yjs, so it is not board content. One shape for both kinds, in `shared/share-schema.ts`: a title, a summary, and sections with a heading and points. A report keeps its parts in order, with reasons as "Why:" and sources. A decision keeps its reasons and written-up parts, plus the titles of the reports behind it. The server rebuilds the original from the shared doc, so a client cannot change what the AI is told.
+- **AI:** new `shareChat` task (glm5.3-flash, fallback gemma4, 3000 tokens). The prompt and its user block are `SHARE_CHAT_SYSTEM` and `shareChatUser` in `server/prompts.ts`. The model is given the original, up to 40 notes behind it, the current version and the last 12 turns. It returns the whole new version or null. The server tidies the version and drops it if nothing changed. The offline stand-in is `shareChatMock` in `server/mock.ts` (leave out a named section, shorter, put back).
+- **Routes:** `POST /api/boards/:id/shares/chat`, `POST /api/boards/:id/shares`, `GET /api/boards/:id/shares?kind&itemId` and `GET /api/shares/:shareId` (public, no board id, item id or user id). The built app now also serves `/s/`.
+- **Files:** new `shared/share-schema.ts`, `shared/share-schema.test.ts` (added to `npm test`), `src/screens/Share.tsx`, `e2e/share.spec.ts`. Changed `server/index.ts`, `server/db.ts`, `server/prompts.ts`, `server/mock.ts`, `server/models.config.ts`, `src/App.tsx` (the shared route renders before the profile gate), `src/lib/router.ts` (`shared` route, `shareLink`), `src/lib/api.ts`, `src/lib/sessions.ts` (route check now works with the board-less route), `src/screens/ReportView.tsx`, `src/screens/DecisionCard.tsx`, `src/styles.css` (`.share-swap`).
+- **Checked:** typecheck. Unit tests: 147 of 147. `e2e/share.spec.ts`: 4 of 4. Those tests cover leaving out a section, Undo, Share, the link, the listed version, starting again from version 1, the link in a context with no profile, a decision from a starter, a wrong link, the phone layout at 375px, and the close guard. In the browser pane at 1440x900 I checked the sheet, the chat change, the share footer, the open version row and the shared page. Full suite: 56 of 87 passed at default workers. 30 of the 31 failures passed on a one-worker rerun. The one left, `locked-notes.spec.ts:47` (Scrap and Restore on the board's Decisions card), fails the same way with my changes stashed: the decision list covers the Scrapped toggle. It was already failing before this work and is not fixed. I deleted three `images/` folders my test run left.
+- **Not checked:** the live AI (only the offline stand-in ran), a second person's view of Shared versions, and Copy link on the clipboard in a real browser. The pane's phone emulation did not change the layout, so the phone check is the Playwright screenshot only. Not committed.
+- **Open:** anyone with a shared link can read it, and there is no way to stop sharing a version yet. The Share button is only on the report and decision pages, not on the board's cards or the sidebar rows.
+- **Commit:** offered; the user said "Not yet" (10 Dec). Leave it uncommitted until they ask.
+- **Next steps:** decide whether a version can be unshared. Try the share chat with the live AI. Look into the Scrapped toggle on the board's Decisions card being covered (`locked-notes.spec.ts:47`).
+
+## Sharing only reports and decisions? Thu 10 Dec (no change)
+
+- **Asked:** is there a way to share just reports and decisions, without the rest of the board?
+- **Answer from code (read only):** no. The only share paths are:
+  - **Board link** (`ShareLink` in `src/ui/BoardHeader.tsx`, MP-8 in `Build_PRD-1.md`): anyone with the link sees the whole shared board, including its reports and decisions. There is no per-item or filtered link.
+  - **Approve and share** in `src/screens/DraftSheet.tsx`: this is how a private report goes to the board. It sends the approved report, and the saved decision carries over with it (the confirm text at line 157 says so). It is the only way a report reaches the board, so it works as "share one report", but it shares that report with the whole board, not on its own.
+  - Decisions reach the board by locking notes or decisions on the board. There is no separate share for a decision.
+- **Not found:** no export, print, Markdown or PDF of reports or decisions in `src` or `server` (searched for share, export, copy, download, print, markdown and pdf).
+- **Not checked:** the running app, and whether Approve and share really sends the decision in the saved data (read from the confirm text and the code path only).
+- **Not changed.** No code or PRD edits.
+- **Next steps:** if a filtered or exported share is wanted, it needs a decision from the user first (PRD section 2 says a person approves what reaches the board, so the scope of a share is a product call).
 
 ## Agent applied step: View Changes and Undo, Thu 10 Dec
 

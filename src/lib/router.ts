@@ -7,9 +7,13 @@ export type Route =
   | { name: 'board'; boardId: string }
   | { name: 'canvas'; boardId: string; explorationId: string; reviewReport?: boolean; handoff?: { viewerId: string; exploration: Exploration } }
   | { name: 'report'; boardId: string; reportId: string }
-  | { name: 'decision'; boardId: string; decisionId: string };
+  | { name: 'decision'; boardId: string; decisionId: string }
+  // A shared version of a report or decision: readable by its link alone, outside any board.
+  | { name: 'shared'; shareId: string };
 
 export function parse(path: string): Route {
+  const shared = /^\/s\/([A-Za-z0-9_-]+)\/?$/.exec(path);
+  if (shared) return { name: 'shared', shareId: shared[1] };
   const m = /^\/b\/([A-Za-z0-9_-]+)(?:\/(canvas|report|decision)\/([A-Za-z0-9_-]+))?\/?$/.exec(path);
   if (!m) return { name: 'home' };
   const [, boardId, kind, id] = m;
@@ -31,6 +35,8 @@ export function pathOf(r: Route): string {
       return `/b/${r.boardId}/report/${r.reportId}`;
     case 'decision':
       return `/b/${r.boardId}/decision/${r.decisionId}`;
+    case 'shared':
+      return `/s/${r.shareId}`;
   }
 }
 
@@ -45,3 +51,4 @@ export function go(r: Route, replace = false) {
 window.addEventListener('popstate', () => useRoute.setState({ route: parse(location.pathname) }));
 
 export const boardLink = (boardId: string) => `${location.origin}/b/${boardId}`;
+export const shareLink = (shareId: string) => `${location.origin}/s/${shareId}`;

@@ -70,6 +70,8 @@ export const TASKS = {
   // Draft chat (10 Dec): the Agent beside a board draft. glm5.3-flash first: in a live check DeepSeek Flash
   // broke its JSON in 5 of 7 turns and refused changes it can make.
   draftChat: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 1500, temperature: 0.2 },
+  // Share chat (10 Dec): leave out and reword parts of a report or decision before sharing it. Same models as draft chat.
+  shareChat: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 3000, temperature: 0.2 },
   agentIdeas: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'low', maxTokens: 600 },
   imageParse: { primary: MODELS.glm, fallback: MODELS.gemma, reasoning: 'off', maxTokens: 1600 },
 } satisfies Record<string, TaskConfig>;

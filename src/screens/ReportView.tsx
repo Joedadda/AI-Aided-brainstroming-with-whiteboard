@@ -9,6 +9,7 @@ import { useStore } from '../store.ts';
 import { Button } from '../ui/Button.tsx';
 import { ReportBodyView } from '../ui/ReportBody.tsx';
 import { ReportHeader } from '../ui/ReportHeader.tsx';
+import { ShareButton, SharedVersions } from './Share.tsx';
 
 /** How a teammate reads an approved report (PC-7): summary first, sections on demand. */
 export function ReportView({ boardId, reportId }: { boardId: string; reportId: string }) {
@@ -65,6 +66,10 @@ export function ReportView({ boardId, reportId }: { boardId: string; reportId: s
             Locked: "{shorten(locked, 60)}". It is in the Decisions area on the board.
           </p>
         )}
+        {/* Share (user, 10 Dec): a version of this report, shaped with the AI, readable by its own link. At the right end of the bar (user, 10 Dec). */}
+        <span className="ml-auto">
+          <ShareButton boardId={boardId} kind="report" itemId={report.id} />
+        </span>
       </div>
       <article ref={headingRef} tabIndex={-1} aria-labelledby="report-title" className="mx-auto flex max-w-[680px] flex-col gap-8 px-8 py-10 outline-none">
         <ReportHeader
@@ -95,6 +100,7 @@ export function ReportView({ boardId, reportId }: { boardId: string; reportId: s
         )}
         <ReportBodyView body={report.body} />
         <p className="text-[13px] leading-relaxed text-ink-3">Questions for the author are not built in this prototype. Raise them with them directly.</p>
+        <SharedVersions boardId={boardId} kind="report" itemId={report.id} />
       </article>
     </div>
   );

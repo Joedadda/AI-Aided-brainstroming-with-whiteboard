@@ -12,6 +12,7 @@ import { Badge } from '../ui/Badge.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Tooltip } from '../ui/Tooltip.tsx';
 import { cx } from '../ui/cx.ts';
+import { ShareButton, SharedVersions } from './Share.tsx';
 
 /**
  * Framework step 5, Decision: the Decisions area (Locked_Decisions_PRD_v2.md 6.2). Decisions in
@@ -126,16 +127,25 @@ export function DecisionView({ boardId, decisionId }: { boardId: string; decisio
 
   return (
     <div className="screen-enter flex-1 bg-surface">
-      <header className="sticky top-0 z-10 flex items-center border-b border-line bg-surface px-8 py-3">
+      <header className="sticky top-0 z-10 flex items-center gap-3 border-b border-line bg-surface px-8 py-3">
         <Tooltip label="Back to board">
           <Button variant="ghost" size="sm" className="w-8 px-0" aria-label="Back to board" onClick={() => go({ name: 'board', boardId })}>
             <HugeiconsIcon icon={ArrowLeft01Icon} aria-hidden size={18} />
           </Button>
         </Tooltip>
+        {/* Share (user, 10 Dec), at the right end of the bar. The old static mock decision has nothing to share. */}
+        {decision && (
+          <span className="ml-auto">
+            <ShareButton boardId={boardId} kind="decision" itemId={decision.id} />
+          </span>
+        )}
       </header>
       <div ref={content} className="mx-auto max-w-[680px] px-8 py-10">
         {decision ? (
-          <DecisionRow d={decision} boardId={boardId} detail />
+          <div className="flex flex-col gap-10">
+            <DecisionRow d={decision} boardId={boardId} detail />
+            <SharedVersions boardId={boardId} kind="decision" itemId={decision.id} />
+          </div>
         ) : legacy ? (
           <Decided d={legacy} boardId={boardId} detail />
         ) : (

@@ -56,7 +56,7 @@ export async function refreshSessions(boardId: string) {
   try {
     const { sessions } = await api.sessions(boardId);
     const route = useRoute.getState().route;
-    if (version === request && getProfile()?.userId === viewer && route.name !== 'home' && route.boardId === boardId) {
+    if (version === request && getProfile()?.userId === viewer && 'boardId' in route && route.boardId === boardId) {
       useStore.setState({ sessions, sessionScope: `${viewer}:${boardId}` });
       for (const session of sessions) setSessionName(session.id, session.name);
     }

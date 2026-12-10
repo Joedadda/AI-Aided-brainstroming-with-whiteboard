@@ -180,6 +180,22 @@ CREATE TABLE IF NOT EXISTS agent_runs (
 CREATE INDEX IF NOT EXISTS idx_agent_runs_user_board ON agent_runs(user_id, board_id, created_at);
 `);
 
+// Shared versions (10 Dec): a report or decision as someone chose to share it, readable by its link alone.
+db.exec(`
+CREATE TABLE IF NOT EXISTS shares (
+  id TEXT PRIMARY KEY,
+  board_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  user_name TEXT NOT NULL,
+  user_color TEXT NOT NULL,
+  body_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_shares_item ON shares(board_id, kind, item_id, created_at);
+`);
+
 export type Row = Record<string, unknown>;
 
 export const q = {

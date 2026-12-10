@@ -607,18 +607,19 @@ export function ReportsList({ heading: H = 'h2', plain = false }: { heading?: 'h
                     <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: r.approvedByColor }} />
                     From {r.approvedBy === me ? 'you' : r.approvedByName}
                   </span>
-                  <button
-                    type="button"
+                  {/* The white secondary button, not a text link (user, 10 Dec). */}
+                  <Button
+                    size="sm"
                     onClick={(e) => {
                       e.stopPropagation();
                       useStore.setState({ justLanded: undefined });
                       go({ name: 'report', boardId, reportId: r.id });
                     }}
                     aria-label={`Open report ${r.body.title}`}
-                    className="pressable rounded-sm px-1 text-[13px] font-medium text-ink hover:underline"
+                    className="nodrag"
                   >
                     Open report
-                  </button>
+                  </Button>
                 </span>
               </span>
             </div>

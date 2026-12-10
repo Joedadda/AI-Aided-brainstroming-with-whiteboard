@@ -13,6 +13,7 @@ import { DecisionView } from './screens/DecisionCard.tsx';
 import { Home } from './screens/Home.tsx';
 import { ProfileCard } from './screens/ProfileCard.tsx';
 import { ReportView } from './screens/ReportView.tsx';
+import { SharedPage } from './screens/Share.tsx';
 import { useStore } from './store.ts';
 import { Badge } from './ui/Badge.tsx';
 import { Button } from './ui/Button.tsx';
@@ -30,7 +31,7 @@ export function App() {
       .catch(() => {});
   }, []);
 
-  const boardId = route.name === 'home' ? null : route.boardId;
+  const boardId = route.name === 'home' || route.name === 'shared' ? null : route.boardId;
   const userId = profile?.userId;
   useEffect(() => setAgentWorkspace(boardId && userId ? `${userId}:${boardId}` : null), [boardId, userId]);
 
@@ -57,9 +58,11 @@ export function App() {
   const notFound = useStore((s) => s.status === 'refused') && Boolean(boardId);
 
   // Client-side route changes reset nothing, so do it by hand: a title per view, and focus to its heading.
-  const routeKey = route.name === 'home' ? 'home' : route.name === 'board' ? 'board' : route.name === 'canvas' ? route.explorationId : route.name === 'decision' ? route.decisionId : route.reportId;
+  const routeKey = route.name === 'home' ? 'home' : route.name === 'shared' ? route.shareId : route.name === 'board' ? 'board' : route.name === 'canvas' ? route.explorationId : route.name === 'decision' ? route.decisionId : route.reportId;
   const firstRender = useRef(true);
   useEffect(() => {
+    // The shared page names itself once its version loads.
+    if (route.name === 'shared') return;
     const view = notFound
       ? 'Board not found'
       : route.name === 'home' ? 'Start' : route.name === 'board' ? boardTitle || 'Untitled board' : route.name === 'canvas' ? 'Private session' : route.name === 'decision' ? (decisionTitle ?? 'Decision') : (reportTitle ?? 'Report');
@@ -70,6 +73,15 @@ export function App() {
     }
     if (route.name === 'board') requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-route-focus]')?.focus());
   }, [routeKey, reportTitle, decisionTitle, route.name, boardTitle, notFound]);
+
+  // A shared version is for anyone with its link: no profile, no board, no app header.
+  if (route.name === 'shared') {
+    return (
+      <TooltipProvider delay={400}>
+        <SharedPage key={route.shareId} shareId={route.shareId} />
+      </TooltipProvider>
+    );
+  }
 
   if (!profile) {
     return (

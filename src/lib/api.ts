@@ -2,6 +2,7 @@ import type { KeyPerson } from '../../shared/key-people.ts';
 import type { DraftChange, DraftChatTurn, DraftItems } from '../../shared/draft-chat.ts';
 import type { BoardKind, DraftReport, Exploration, OpinionAsk, ReportBody, Snapshot, SnapshotChip, Suggestion } from '../../shared/types.ts';
 import type { Coverage, MeetingDraftView, MeetingReview, Passage } from '../../shared/meeting-schema.ts';
+import type { ShareBody, ShareChatTurn, ShareKind, SharedVersion } from '../../shared/share-schema.ts';
 import { getProfile } from './profile.ts';
 
 // Every request carries the profile token (Build PRD 12). A hung request must end in an
@@ -227,6 +228,16 @@ export const api = {
   discardMeetingDraft: (draftId: string) => call<{ ok: true }>('POST', `/api/meeting-drafts/${draftId}/discard`, {}),
   passages: (sourceId: string, ids: string[]) => call<{ passages: Passage[] }>('GET', `/api/meetings/${sourceId}/passages?ids=${encodeURIComponent(ids.join(','))}`),
   deleteMeeting: (sourceId: string) => call<{ ok: true }>('DELETE', `/api/meetings/${sourceId}`),
+
+  // ---- sharing a report or decision ----
+  shareChat: (boardId: string, body: { kind: ShareKind; itemId: string; body: ShareBody; message: string; history: ShareChatTurn[] }) =>
+    call<{ reply: string; body: ShareBody | null }>('POST', `/api/boards/${boardId}/shares/chat`, body, TIMEOUT.ai),
+  share: (boardId: string, body: { kind: ShareKind; itemId: string; body: ShareBody }) =>
+    call<{ share: SharedVersion }>('POST', `/api/boards/${boardId}/shares`, body),
+  shares: (boardId: string, kind: ShareKind, itemId: string) =>
+    call<{ shares: SharedVersion[] }>('GET', `/api/boards/${boardId}/shares?kind=${kind}&itemId=${encodeURIComponent(itemId)}`),
+  sharedVersion: (shareId: string) =>
+    call<{ share: Omit<SharedVersion, 'boardId' | 'itemId' | 'sharedBy'> }>('GET', `/api/shares/${encodeURIComponent(shareId)}`),
 
   closeExploration: (id: string) => call<{ ok: true; noteIds: string[] }>('POST', `/api/explorations/${id}/close`, {}),
 };

@@ -18,7 +18,8 @@ import { cardsForTurn, cardsInSession } from '../shared/session-cards.ts';
 import { refreshReservations } from './exploration-reservations.ts';
 import { scopeLine, shouldContinue, takeCards, withLiveChips } from './exploration-scope.ts';
 import { FetchError, fetchPage, LINK_TEXT_LIMIT } from './fetch-page.ts';
-import { draftChatMock, meetingMock, mock } from './mock.ts';
+import { draftChatMock, meetingMock, mock, shareChatMock } from './mock.ts';
+import { SHARE_LIMITS, ShareBodySchema, ShareChatAnswer, ShareChatTurnSchema, decisionToShare, reportToShare, sameBody, shareOutline, tidyBody, type ShareKind, type SharedVersion } from '../shared/share-schema.ts';
 import { DRAFT_CHAT_LIMITS, DraftChatAnswer, DraftChatTurnSchema, DraftItemsSchema, applyDraftChanges, draftOutline, plainNote } from '../shared/draft-chat.ts';
 import { InvalidDraft, checkDraft, filterConflict, withPassages } from './meeting/draft.ts';
 import { MEETING_MAX_CHARS, MeetingInputError, segment, type Segment } from './meeting/segment.ts';
@@ -27,7 +28,7 @@ import { KIND_CHECK_CHARS } from '../shared/context-kind.ts';
 import { rankPeople, type KeyPerson } from '../shared/key-people.ts';
 import { SESSION_NAME_MAX, cleanSessionName, fallbackSessionName, fitSessionName } from '../shared/session-name.ts';
 import { TASKS } from './models.config.ts';
-import { DRAFT_CHAT_SYSTEM, draftChatUser, OPINION_ASKS, RULES, meetingPrompts, prompts, snapshotBlock, dropSearchDenials, fitSummary, searchReminder, type BoardContext, type DecisionCtx, type WebTurn } from './prompts.ts';
+import { DRAFT_CHAT_SYSTEM, SHARE_CHAT_SYSTEM, draftChatUser, shareChatUser, OPINION_ASKS, RULES, meetingPrompts, prompts, snapshotBlock, dropSearchDenials, fitSummary, searchReminder, type BoardContext, type DecisionCtx, type WebTurn } from './prompts.ts';
 import { inForce, writeDecision } from '../shared/decision-schema.ts';
 import { agentRouter } from './agent/router.ts';
 import { AGENT_LIMITS } from '../shared/agent-schema.ts';
@@ -1585,6 +1586,120 @@ app.delete(
   }),
 );
 
+// ---------- Sharing a report or decision (shared/share-schema.ts) ----------
+
+const ShareItemSchema = z.object({ kind: z.enum(['report', 'decision']), itemId: z.string().min(1).max(80) });
+
+/** The report or decision as it is on the board, built on the server so a client cannot change the original. */
+function shareSource(boardId: string, kind: ShareKind, itemId: string) {
+  const doc = boardDoc(boardId);
+  if (!doc) return null;
+  const b = readBoard(doc);
+  const noteText = (ids: string[]) => ids.map((id) => b.notes.find((n) => n.id === id)?.text.trim()).filter((t): t is string => Boolean(t)).slice(0, 40);
+  if (kind === 'report') {
+    const r = b.reports.find((x) => x.id === itemId);
+    return r ? { original: reportToShare(r.body), notes: noteText(r.cardNoteIds) } : null;
+  }
+  const d = b.decisions.find((x) => x.id === itemId);
+  if (!d) return null;
+  const titles = d.reportIds.map((id) => b.reports.find((r) => r.id === id)?.body.title).filter((t): t is string => Boolean(t));
+  return { original: decisionToShare(d, titles), notes: noteText(d.sourceNoteIds) };
+}
+
+type ShareRow = { id: string; board_id: string; kind: ShareKind; item_id: string; user_id: string; user_name: string; user_color: string; body_json: string; created_at: number };
+function sharedVersion(row: ShareRow): SharedVersion {
+  const version = q.get<{ n: number }>('SELECT COUNT(*) AS n FROM shares WHERE board_id = ? AND kind = ? AND item_id = ? AND created_at <= ? AND (created_at < ? OR id <= ?)', row.board_id, row.kind, row.item_id, row.created_at, row.created_at, row.id)!.n;
+  return {
+    id: row.id,
+    boardId: row.board_id,
+    kind: row.kind,
+    itemId: row.item_id,
+    version,
+    body: ShareBodySchema.parse(JSON.parse(row.body_json)),
+    sharedBy: row.user_id,
+    sharedByName: row.user_name,
+    sharedByColor: row.user_color,
+    createdAt: row.created_at,
+  };
+}
+
+app.post(
+  '/api/boards/:id/shares/chat',
+  requireUser,
+  h(async (req, res) => {
+    const boardId = String(req.params.id);
+    const body = ShareItemSchema.extend({
+      body: ShareBodySchema,
+      message: z.string().trim().min(1).max(SHARE_LIMITS.message),
+      history: z.array(ShareChatTurnSchema).max(40).default([]),
+    }).parse(req.body);
+    const src = boardExists(boardId) ? shareSource(boardId, body.kind, body.itemId) : null;
+    if (!src) return notFound(res);
+    const ctx = ctxOf(req, boardId);
+    checkLimit(ctx);
+    const { data } = await json(
+      'shareChat',
+      [
+        { role: 'system', content: SHARE_CHAT_SYSTEM },
+        {
+          role: 'user',
+          content: shareChatUser({
+            kind: body.kind,
+            original: shareOutline(src.original),
+            notes: src.notes,
+            version: shareOutline(body.body),
+            history: body.history.slice(-SHARE_LIMITS.history).map((m) => ({ role: m.role, text: m.applied ? `${m.text}\n(${m.applied})` : m.text })),
+            message: body.message,
+          }),
+        },
+      ],
+      ShareChatAnswer,
+      ctx,
+      () => shareChatMock(body.body, src.original, body.message),
+    );
+    const next = data.body ? tidyBody(data.body, body.body.title) : null;
+    res.json({ reply: data.reply.trim() || 'Done.', body: next && !sameBody(next, body.body) ? next : null });
+  }),
+);
+
+app.post(
+  '/api/boards/:id/shares',
+  requireUser,
+  h((req, res) => {
+    const boardId = String(req.params.id);
+    const body = ShareItemSchema.extend({ body: ShareBodySchema }).parse(req.body);
+    if (!boardExists(boardId) || !shareSource(boardId, body.kind, body.itemId)) return notFound(res);
+    const id = newId();
+    const u = req.user!;
+    q.run(
+      'INSERT INTO shares (id, board_id, kind, item_id, user_id, user_name, user_color, body_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      id, boardId, body.kind, body.itemId, u.id, u.name, u.color, JSON.stringify(body.body), now(),
+    );
+    res.json({ share: sharedVersion(q.get<ShareRow>('SELECT * FROM shares WHERE id = ?', id)!) });
+  }),
+);
+
+app.get(
+  '/api/boards/:id/shares',
+  requireUser,
+  h((req, res) => {
+    const item = ShareItemSchema.parse(req.query);
+    const rows = q.all<ShareRow>('SELECT * FROM shares WHERE board_id = ? AND kind = ? AND item_id = ? ORDER BY created_at DESC, id DESC', String(req.params.id), item.kind, item.itemId);
+    res.json({ shares: rows.map(sharedVersion) });
+  }),
+);
+
+// The shared page: anyone with the link reads this one version, with no profile and no access to the board.
+app.get(
+  '/api/shares/:shareId',
+  h((req, res) => {
+    const row = q.get<ShareRow>('SELECT * FROM shares WHERE id = ?', String(req.params.shareId));
+    if (!row) return notFound(res);
+    const { boardId: _b, itemId: _i, sharedBy: _s, ...share } = sharedVersion(row);
+    res.json({ share });
+  }),
+);
+
 app.use('/api', contextFiles);
 
 // ---------- Whiteboard agent (server/agent/router.ts) ----------
@@ -1602,7 +1717,7 @@ if (process.argv.includes('--serve-built-app')) {
   // Let missing API endpoints return a 404 before serving the frontend.
   app.use('/api', (_req, res) => res.sendStatus(404));
   app.use(express.static(dist));
-  app.get(/^\/b\//, (_req, res) => res.sendFile('index.html', { root: dist }));
+  app.get(/^\/(b|s)\//, (_req, res) => res.sendFile('index.html', { root: dist }));
 
   // Reuse Hocuspocus's HTTP server so its existing upgrade and shutdown handlers stay in place.
   collab.httpServer.removeListener('request', collab.requestHandler);
