@@ -2,7 +2,13 @@
 
 Hand-off doc for any new session. Read this, then `Build_PRD-1.md` (the build spec, wins over older docs), then `project_context.md` (background). For the meeting feature, also `Adithya added docs/Meeting_Session_Build_PRD_.md`. **Updated at the end of every turn, with no exceptions** (rule in `CLAUDE.md`, set by the user on 25 Nov).
 
-Last updated Thu 10 Dec 2026 (Agent drafts from a saved paste and follows the separate chat request).
+Last updated Fri 11 Dec 2026 (Draft board goes directly to review for meeting notes).
+
+## Draft board skips the meeting question, Fri 11 Dec
+
+- The user asked to remove the Yes/No meeting confirmation from the board-building flow. In Context, pasting a guessed meeting no longer opens a question. Draft board saves the meeting source and includes it in the same draft as any other queued context, then opens the standard Board draft review. Add and Send still ask before starting a meeting draft on their own.
+- Updated `src/canvas/ContextComposer.tsx` and `e2e/context-composer.spec.ts`. Reproduced the old prompt in Chrome, then verified that a pasted meeting opens review in one click and an attached meeting appears alongside other text in one review.
+- Typecheck, diff check and all 148 unit tests passed. The other 21 focused Playwright checks passed in the initial run. The two draft checks opened review in that run and passed on rerun after the tests were updated to expand the collapsed notes section before reading its content. Playwright used the mock AI.
 
 ## Pasted briefs and board requests in Agent chat, Thu 10 Dec
 

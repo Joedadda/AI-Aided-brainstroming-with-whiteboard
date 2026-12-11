@@ -21,7 +21,7 @@ import { FileDrop } from './FileDrop.tsx';
   The one Context box (user, 6 Dec). It takes a link, pasted text or a meeting. A label above the
   box says which kind the app thinks it is, in that kind's colour and icon, and the person can change
   it. Draft attachments and text stay local. On send, long text the rules cannot place is checked
-  by the AI. A guessed meeting always asks for confirmation before building notes.
+  by the AI. Adding a guessed meeting asks before starting a draft automatically.
 */
 
 const MEETING_MAX = 200_000;
@@ -70,7 +70,6 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<ContextKind | null>(null);
-  const [askedFor, setAskedFor] = useState('');
   const [pending, setPending] = useState<Submission | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const yesRef = useRef<HTMLButtonElement>(null);
@@ -92,18 +91,16 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
   const meetingToConfirm = pending?.sources.find(
     (source): source is TextSource => 'value' in source && Boolean(source.confirmMeeting),
   );
-  const asking = Boolean(meetingToConfirm) || (!picked && kind === 'meeting' && askedFor !== value);
+  const asking = Boolean(meetingToConfirm);
   const hasAttachments = attachments.length > 0;
   const isCurrentBoard = () => useStore.getState().boardId === boardId;
 
   const resetText = () => {
     setText('');
     setPicked(null);
-    setAskedFor('');
   };
 
   const closeQuestion = () => {
-    setAskedFor(value);
     setPending(null);
   };
 
@@ -118,7 +115,7 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
     };
     document.addEventListener('pointerdown', away, true);
     return () => document.removeEventListener('pointerdown', away, true);
-  }, [asking, value]);
+  }, [asking]);
 
   const pick = (next: ContextKind) => {
     setPicked(next);
@@ -190,7 +187,7 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
     return id;
   };
 
-  // Returns the saved chip's id, for Draft board. A meeting builds its own draft, so it returns nothing.
+  // Draft board collects the IDs of all saved sources. Adding a meeting can also build it on its own.
   const saveText = async (source: TextSource, action: ContextAction): Promise<string | undefined> => {
     const { kind, value, meetingName, attachment } = source;
     if (kind === 'meeting') {
@@ -201,12 +198,12 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
         const id = chipId ?? addChip('meeting', meetingName);
         board.updateChip(id, { title: r.title, summary: r.summary, status: 'ready', sourceId: r.sourceId, sourceName: meetingName, fullText: r.text });
         void readChipPeople(boardId, id, r.text);
-        void buildSession(r.sourceId, id);
+        if (action === 'add') void buildSession(r.sourceId, id);
+        return id;
       } catch (err) {
         if (chipId && isCurrentBoard()) board.dropChip(chipId);
         throw err;
       }
-      return;
     }
 
     const type = kind === 'link' && isLink(value) ? 'link' : 'text';
@@ -267,7 +264,7 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
     try {
       const submission = await getSubmission();
       if (!isCurrentBoard()) return;
-      if (submission.sources.some((source) => 'value' in source && source.confirmMeeting)) {
+      if (submission.action === 'add' && submission.sources.some((source) => 'value' in source && source.confirmMeeting)) {
         setPending(submission);
         requestAnimationFrame(() => yesRef.current?.focus({ preventScroll: true }));
         return;
@@ -301,24 +298,21 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
   };
 
   const answer = (meeting: boolean) => {
+    if (!pending || !meetingToConfirm) return;
     const kind = meeting ? 'meeting' : 'text';
-    if (pending && meetingToConfirm) {
-      if (!meetingToConfirm.attachment) pick(kind);
-      void runSubmission(async () => ({
-        ...pending,
-        sources: pending.sources.map((source) => source === meetingToConfirm
-          ? { ...meetingToConfirm, kind, confirmMeeting: false }
-          : source),
-      }));
-      return;
-    }
-    pick(kind);
-    requestAnimationFrame(() => inputRef.current?.focus());
+    if (!meetingToConfirm.attachment) pick(kind);
+    void runSubmission(async () => ({
+      ...pending,
+      sources: pending.sources.map((source) => source === meetingToConfirm
+        ? { ...meetingToConfirm, kind, confirmMeeting: false }
+        : source),
+    }));
   };
 
   const submit = (e: FormEvent, action: ContextAction = 'add') => {
     e.preventDefault();
-    if (submitting.current || pending || (!value && !hasAttachments)) return;
+    if (submitting.current || (!value && !hasAttachments)) return;
+    if (action === 'add' && pending) return;
     if (action === 'draft' && drafting) return;
     void runSubmission(() => prepare(action));
   };
@@ -445,7 +439,7 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
             className="menu-pop mt-1.5 flex flex-col gap-2 rounded-[11px] border border-line bg-surface p-3 shadow-raised"
           >
             <p id="meeting-question" className="text-[13px] font-semibold text-ink">
-              {pending?.action === 'draft' ? 'Is this from a meeting?' : 'Do you want to build a board?'}
+              Do you want to build a board?
             </p>
             {meetingToConfirm?.attachment && (
               <p className="truncate text-[12px] text-ink-2" title={meetingToConfirm.attachment.file.name}>
@@ -453,9 +447,7 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
               </p>
             )}
             <p className="text-[12px] leading-relaxed text-ink-2">
-              {pending?.action === 'draft'
-                ? 'Choose whether to review it as a meeting or as general context.'
-                : 'It sounds like this content is from a meeting.'}
+              It sounds like this content is from a meeting.
             </p>
             <div className="flex gap-1.5">
               <Button ref={yesRef} type="button" size="sm" variant="primary" onClick={() => answer(true)}>
@@ -478,7 +470,7 @@ export function ContextComposer({ boardId, onAdd, onDraft, drafting, onFileDrop 
           {error}
         </p>
       )}
-      <Button type="button" variant="primary" className="w-full" data-keeps-question disabled={(!value && !hasAttachments) || busy || drafting || Boolean(pending)}
+      <Button type="button" variant="primary" className="w-full" data-keeps-question disabled={(!value && !hasAttachments) || busy || drafting}
         onClick={(event) => submit(event, 'draft')}
       >
         Draft board
